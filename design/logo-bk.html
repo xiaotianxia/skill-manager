@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lynx — Logo v7 参考风格重绘</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --teal:#0d7e89; --teal-deep:#095a63; --amber:#f6a21d; --slate:#131e27;
+    --bg:#eef1f4; --panel:#ffffff; --ink:#1a242c; --ink-2:#5a6a76; --ink-3:#8a97a2; --line:#dce2e8;
+    --font-d:"Space Grotesk","PingFang SC",sans-serif; --font-b:"IBM Plex Sans","PingFang SC",sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:var(--font-b);color:var(--ink);-webkit-font-smoothing:antialiased;background:var(--bg)}
+  .wrap{max-width:860px;margin:0 auto;padding:36px 24px 56px}
+  .head{margin-bottom:28px}
+  .eyebrow{font-family:var(--font-d);font-weight:600;font-size:12px;letter-spacing:.5px;color:var(--teal);text-transform:uppercase}
+  .head h1{font-family:var(--font-d);font-weight:700;font-size:28px;letter-spacing:-.4px;margin-top:8px}
+  .head p{color:var(--ink-2);font-size:14px;margin-top:8px;max-width:56ch;line-height:1.6}
+  .grid{display:grid;gap:16px}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:30px;display:flex;flex-direction:column;align-items:center;gap:18px}
+  .card .lbl{font-family:var(--font-d);font-weight:600;font-size:12px;color:var(--ink-3);text-transform:uppercase;letter-spacing:.4px}
+  .dark{background:var(--slate);border-color:#24303a}
+  .dark .lbl{color:#5f6f7d}
+  .stage-hero{background:radial-gradient(circle at 50% 0%,#e7f0f2 0%,var(--bg) 70%);padding:44px 28px}
+  .story{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:26px 30px;margin-top:16px}
+  .story h2{font-family:var(--font-d);font-weight:700;font-size:17px;margin-bottom:10px}
+  .story p{color:var(--ink-2);font-size:13.5px;line-height:1.7;max-width:70ch}
+  .story b{color:var(--ink)}
+  @media(max-width:680px){.row2{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="head">
+    <div class="eyebrow">Lynx · brand mark v7</div>
+    <h1>参考风格重绘</h1>
+    <p>贴近参考图的比例关系：<b>大三角耳</b>高出头顶、<b>耳尖三叉毛簇</b>、<b>大而深的圆眼</b>、<b>额头斑点</b>、宽圆脸、奶油口鼻、长胡须。同一几何给自然色 / 品牌色 / 深色底三种配色。</p>
+  </div>
+
+  <div class="grid">
+    <!-- 自然色主 mark -->
+    <div class="card stage-hero">
+      <div class="lbl">主 logo · 自然色（参考图风格）</div>
+      <svg width="310" height="284" viewBox="0 0 240 220" fill="none" aria-label="Lynx cute natural">
+        <!-- 耳尖三叉毛簇 -->
+        <path d="M34 18 C31 12 27 7 22 3 C28 6 33 13 36 17 Z" fill="#2b241f"/>
+        <path d="M37 17 C37 10 36 4 34 2 C38 6 40 12 40 17 Z" fill="#2b241f"/>
+        <path d="M39 18 C42 12 47 6 53 3 C49 9 44 16 42 19 Z" fill="#2b241f"/>
+        <path d="M206 18 C209 12 213 7 218 3 C212 6 207 13 204 17 Z" fill="#2b241f"/>
+        <path d="M203 17 C203 10 204 4 206 2 C202 6 200 12 200 17 Z" fill="#2b241f"/>
+        <path d="M201 18 C198 12 193 6 187 3 C191 9 196 16 198 19 Z" fill="#2b241f"/>
+        <!-- 大三角耳 -->
+        <path d="M30 15 C34 45 42 72 58 92 C76 82 92 70 104 60 C82 42 58 26 30 15 Z" fill="#4d4038"/>
+        <path d="M42 34 C46 56 52 72 64 86 C76 78 88 68 97 60 C82 48 62 38 42 34 Z" fill="#ecd9c8"/>
+        <path d="M210 15 C206 45 198 72 182 92 C164 82 148 70 136 60 C158 42 182 26 210 15 Z" fill="#4d4038"/>
+        <path d="M198 34 C194 56 188 72 176 86 C164 78 152 68 143 60 C158 48 178 38 198 34 Z" fill="#ecd9c8"/>
+        <!-- 头 -->
+        <path d="M120 55 C88 55 62 66 50 92 L38 102 L54 107 L42 120 L58 125 C64 152 88 178 120 178 C152 178 176 152 182 125 L198 120 L186 107 L202 102 L190 92 C178 66 152 55 120 55 Z" fill="#a89c8e" stroke="#453830" stroke-width="3"/>
+        <!-- 额头 + 脸颊斑点 -->
+        <g fill="#6b5d52">
+          <circle cx="108" cy="72" r="3"/><circle cx="122" cy="68" r="2.5"/><circle cx="134" cy="76" r="3"/>
+          <circle cx="114" cy="82" r="2.5"/><circle cx="140" cy="88" r="2.5"/><circle cx="126" cy="92" r="3"/>
+          <circle cx="100" cy="80" r="2.5"/><circle cx="110" cy="96" r="2.5"/><circle cx="146" cy="98" r="2"/>
+          <circle cx="94" cy="72" r="2"/><circle cx="66" cy="118" r="2.5"/><circle cx="74" cy="130" r="2"/>
+          <circle cx="174" cy="118" r="2.5"/><circle cx="166" cy="130" r="2"/>
+        </g>
+        <!-- 口鼻 -->
+        <ellipse cx="120" cy="158" rx="46" ry="30" fill="#f2e4d6"/>
+        <!-- 大圆眼 -->
+        <ellipse cx="92" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#453830" stroke-width="3"/>
+        <ellipse cx="94" cy="114" rx="16" ry="18" fill="#3a2d26"/>
+        <circle cx="86" cy="104" r="6" fill="#ffffff"/>
+        <circle cx="99" cy="121" r="2.5" fill="#ffffff"/>
+        <ellipse cx="148" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#453830" stroke-width="3"/>
+        <ellipse cx="146" cy="114" rx="16" ry="18" fill="#3a2d26"/>
+        <circle cx="140" cy="104" r="6" fill="#ffffff"/>
+        <circle cx="153" cy="121" r="2.5" fill="#ffffff"/>
+        <!-- 鼻 + 嘴 -->
+        <path d="M112 142 C112 139 116 137 120 137 C124 137 128 139 128 142 C128 147 124 151 120 152 C116 151 112 147 112 142 Z" fill="#3a2d26"/>
+        <path d="M120 152 L120 156" stroke="#3a2d26" stroke-width="2.5" stroke-linecap="round"/>
+        <path d="M120 156 C120 160 116 163 111 162 C108 161 107 159 107 157" stroke="#3a2d26" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <path d="M120 156 C120 160 124 163 129 162 C132 161 133 159 133 157" stroke="#3a2d26" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <!-- 胡须 -->
+        <g stroke="#4a3c33" stroke-width="2.5" stroke-linecap="round" fill="none">
+          <path d="M64 140 C52 136 40 136 26 140"/>
+          <path d="M66 150 C54 150 42 154 32 160"/>
+          <path d="M68 160 C58 164 48 170 40 178"/>
+          <path d="M176 140 C188 136 200 136 214 140"/>
+          <path d="M174 150 C186 150 198 154 208 160"/>
+          <path d="M172 160 C182 164 192 170 200 178"/>
+        </g>
+      </svg>
+      <div class="lbl" style="text-transform:none;letter-spacing:0;font-size:13px">大三角耳 · 耳尖三叉毛簇 · 深色大圆眼 · 额头斑点</div>
+    </div>
+
+    <!-- 品牌色 + 深色底 -->
+    <div class="row2">
+      <div class="card">
+        <div class="lbl">品牌色版</div>
+        <svg width="225" height="206" viewBox="0 0 240 220" fill="none">
+          <path d="M34 18 C31 12 27 7 22 3 C28 6 33 13 36 17 Z" fill="#131e27"/>
+          <path d="M37 17 C37 10 36 4 34 2 C38 6 40 12 40 17 Z" fill="#131e27"/>
+          <path d="M39 18 C42 12 47 6 53 3 C49 9 44 16 42 19 Z" fill="#131e27"/>
+          <path d="M206 18 C209 12 213 7 218 3 C212 6 207 13 204 17 Z" fill="#131e27"/>
+          <path d="M203 17 C203 10 204 4 206 2 C202 6 200 12 200 17 Z" fill="#131e27"/>
+          <path d="M201 18 C198 12 193 6 187 3 C191 9 196 16 198 19 Z" fill="#131e27"/>
+          <path d="M30 15 C34 45 42 72 58 92 C76 82 92 70 104 60 C82 42 58 26 30 15 Z" fill="#095a63"/>
+          <path d="M42 34 C46 56 52 72 64 86 C76 78 88 68 97 60 C82 48 62 38 42 34 Z" fill="#8fd0d6"/>
+          <path d="M210 15 C206 45 198 72 182 92 C164 82 148 70 136 60 C158 42 182 26 210 15 Z" fill="#095a63"/>
+          <path d="M198 34 C194 56 188 72 176 86 C164 78 152 68 143 60 C158 48 178 38 198 34 Z" fill="#8fd0d6"/>
+          <path d="M120 55 C88 55 62 66 50 92 L38 102 L54 107 L42 120 L58 125 C64 152 88 178 120 178 C152 178 176 152 182 125 L198 120 L186 107 L202 102 L190 92 C178 66 152 55 120 55 Z" fill="#0d7e89" stroke="#095a63" stroke-width="3"/>
+          <g fill="#095a63">
+            <circle cx="108" cy="72" r="3"/><circle cx="122" cy="68" r="2.5"/><circle cx="134" cy="76" r="3"/>
+            <circle cx="114" cy="82" r="2.5"/><circle cx="140" cy="88" r="2.5"/><circle cx="126" cy="92" r="3"/>
+            <circle cx="100" cy="80" r="2.5"/><circle cx="110" cy="96" r="2.5"/><circle cx="146" cy="98" r="2"/>
+            <circle cx="94" cy="72" r="2"/><circle cx="66" cy="118" r="2.5"/><circle cx="74" cy="130" r="2"/>
+            <circle cx="174" cy="118" r="2.5"/><circle cx="166" cy="130" r="2"/>
+          </g>
+          <ellipse cx="120" cy="158" rx="46" ry="30" fill="#eaf3f4"/>
+          <ellipse cx="92" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#095a63" stroke-width="3"/>
+          <ellipse cx="94" cy="114" rx="16" ry="18" fill="#f6a21d"/>
+          <ellipse cx="95" cy="115" rx="7" ry="8.5" fill="#131e27"/>
+          <circle cx="86" cy="104" r="6" fill="#ffffff"/>
+          <circle cx="99" cy="121" r="2.5" fill="#ffffff"/>
+          <ellipse cx="148" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#095a63" stroke-width="3"/>
+          <ellipse cx="146" cy="114" rx="16" ry="18" fill="#f6a21d"/>
+          <ellipse cx="145" cy="115" rx="7" ry="8.5" fill="#131e27"/>
+          <circle cx="140" cy="104" r="6" fill="#ffffff"/>
+          <circle cx="153" cy="121" r="2.5" fill="#ffffff"/>
+          <path d="M112 142 C112 139 116 137 120 137 C124 137 128 139 128 142 C128 147 124 151 120 152 C116 151 112 147 112 142 Z" fill="#131e27"/>
+          <path d="M120 152 L120 156" stroke="#131e27" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M120 156 C120 160 116 163 111 162 C108 161 107 159 107 157" stroke="#131e27" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <path d="M120 156 C120 160 124 163 129 162 C132 161 133 159 133 157" stroke="#131e27" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <g stroke="#095a63" stroke-width="2.5" stroke-linecap="round" fill="none">
+            <path d="M64 140 C52 136 40 136 26 140"/>
+            <path d="M66 150 C54 150 42 154 32 160"/>
+            <path d="M68 160 C58 164 48 170 40 178"/>
+            <path d="M176 140 C188 136 200 136 214 140"/>
+            <path d="M174 150 C186 150 198 154 208 160"/>
+            <path d="M172 160 C182 164 192 170 200 178"/>
+          </g>
+        </svg>
+      </div>
+      <div class="card dark">
+        <div class="lbl">深色底 · 反白</div>
+        <svg width="170" height="156" viewBox="0 0 240 220" fill="none">
+          <path d="M34 18 C31 12 27 7 22 3 C28 6 33 13 36 17 Z" fill="#f6a21d"/>
+          <path d="M37 17 C37 10 36 4 34 2 C38 6 40 12 40 17 Z" fill="#f6a21d"/>
+          <path d="M39 18 C42 12 47 6 53 3 C49 9 44 16 42 19 Z" fill="#f6a21d"/>
+          <path d="M206 18 C209 12 213 7 218 3 C212 6 207 13 204 17 Z" fill="#f6a21d"/>
+          <path d="M203 17 C203 10 204 4 206 2 C202 6 200 12 200 17 Z" fill="#f6a21d"/>
+          <path d="M201 18 C198 12 193 6 187 3 C191 9 196 16 198 19 Z" fill="#f6a21d"/>
+          <path d="M30 15 C34 45 42 72 58 92 C76 82 92 70 104 60 C82 42 58 26 30 15 Z" fill="#eef2f5"/>
+          <path d="M42 34 C46 56 52 72 64 86 C76 78 88 68 97 60 C82 48 62 38 42 34 Z" fill="#55636e"/>
+          <path d="M210 15 C206 45 198 72 182 92 C164 82 148 70 136 60 C158 42 182 26 210 15 Z" fill="#eef2f5"/>
+          <path d="M198 34 C194 56 188 72 176 86 C164 78 152 68 143 60 C158 48 178 38 198 34 Z" fill="#55636e"/>
+          <path d="M120 55 C88 55 62 66 50 92 L38 102 L54 107 L42 120 L58 125 C64 152 88 178 120 178 C152 178 176 152 182 125 L198 120 L186 107 L202 102 L190 92 C178 66 152 55 120 55 Z" fill="#eef2f5" stroke="#b9c6cf" stroke-width="3"/>
+          <g fill="#9fb0ba">
+            <circle cx="108" cy="72" r="3"/><circle cx="122" cy="68" r="2.5"/><circle cx="134" cy="76" r="3"/>
+            <circle cx="114" cy="82" r="2.5"/><circle cx="140" cy="88" r="2.5"/><circle cx="126" cy="92" r="3"/>
+            <circle cx="100" cy="80" r="2.5"/><circle cx="110" cy="96" r="2.5"/><circle cx="146" cy="98" r="2"/>
+            <circle cx="94" cy="72" r="2"/><circle cx="66" cy="118" r="2.5"/><circle cx="74" cy="130" r="2"/>
+            <circle cx="174" cy="118" r="2.5"/><circle cx="166" cy="130" r="2"/>
+          </g>
+          <ellipse cx="120" cy="158" rx="46" ry="30" fill="#c6d2d8"/>
+          <ellipse cx="92" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#3d4a55" stroke-width="3"/>
+          <ellipse cx="94" cy="114" rx="16" ry="18" fill="#f6a21d"/>
+          <ellipse cx="95" cy="115" rx="7" ry="8.5" fill="#131e27"/>
+          <circle cx="86" cy="104" r="6" fill="#ffffff"/>
+          <circle cx="99" cy="121" r="2.5" fill="#ffffff"/>
+          <ellipse cx="148" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#3d4a55" stroke-width="3"/>
+          <ellipse cx="146" cy="114" rx="16" ry="18" fill="#f6a21d"/>
+          <ellipse cx="145" cy="115" rx="7" ry="8.5" fill="#131e27"/>
+          <circle cx="140" cy="104" r="6" fill="#ffffff"/>
+          <circle cx="153" cy="121" r="2.5" fill="#ffffff"/>
+          <path d="M112 142 C112 139 116 137 120 137 C124 137 128 139 128 142 C128 147 124 151 120 152 C116 151 112 147 112 142 Z" fill="#2b343c"/>
+          <path d="M120 152 L120 156" stroke="#2b343c" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M120 156 C120 160 116 163 111 162 C108 161 107 159 107 157" stroke="#2b343c" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <path d="M120 156 C120 160 124 163 129 162 C132 161 133 159 133 157" stroke="#2b343c" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+          <g stroke="#c6d2d8" stroke-width="2.5" stroke-linecap="round" fill="none">
+            <path d="M64 140 C52 136 40 136 26 140"/>
+            <path d="M66 150 C54 150 42 154 32 160"/>
+            <path d="M68 160 C58 164 48 170 40 178"/>
+            <path d="M176 140 C188 136 200 136 214 140"/>
+            <path d="M174 150 C186 150 198 154 208 160"/>
+            <path d="M172 160 C182 164 192 170 200 178"/>
+          </g>
+        </svg>
+      </div>
+    </div>
+
+    <!-- app icon + wordmark -->
+    <div class="row2">
+      <div class="card">
+        <div class="lbl">app icon</div>
+        <svg width="120" height="110" viewBox="0 0 240 220" fill="none">
+          <rect width="240" height="220" rx="48" fill="#0d7e89"/>
+          <g transform="translate(20 22) scale(0.82)">
+            <path d="M34 18 C31 12 27 7 22 3 C28 6 33 13 36 17 Z" fill="#131e27"/>
+            <path d="M37 17 C37 10 36 4 34 2 C38 6 40 12 40 17 Z" fill="#131e27"/>
+            <path d="M39 18 C42 12 47 6 53 3 C49 9 44 16 42 19 Z" fill="#131e27"/>
+            <path d="M206 18 C209 12 213 7 218 3 C212 6 207 13 204 17 Z" fill="#131e27"/>
+            <path d="M203 17 C203 10 204 4 206 2 C202 6 200 12 200 17 Z" fill="#131e27"/>
+            <path d="M201 18 C198 12 193 6 187 3 C191 9 196 16 198 19 Z" fill="#131e27"/>
+            <path d="M30 15 C34 45 42 72 58 92 C76 82 92 70 104 60 C82 42 58 26 30 15 Z" fill="#eef2f5"/>
+            <path d="M42 34 C46 56 52 72 64 86 C76 78 88 68 97 60 C82 48 62 38 42 34 Z" fill="#8fd0d6"/>
+            <path d="M210 15 C206 45 198 72 182 92 C164 82 148 70 136 60 C158 42 182 26 210 15 Z" fill="#eef2f5"/>
+            <path d="M198 34 C194 56 188 72 176 86 C164 78 152 68 143 60 C158 48 178 38 198 34 Z" fill="#8fd0d6"/>
+            <path d="M120 55 C88 55 62 66 50 92 L38 102 L54 107 L42 120 L58 125 C64 152 88 178 120 178 C152 178 176 152 182 125 L198 120 L186 107 L202 102 L190 92 C178 66 152 55 120 55 Z" fill="#eef2f5" stroke="#cfe2e5" stroke-width="3"/>
+            <g fill="#9fc6cb">
+              <circle cx="108" cy="72" r="3"/><circle cx="122" cy="68" r="2.5"/><circle cx="134" cy="76" r="3"/>
+              <circle cx="114" cy="82" r="2.5"/><circle cx="140" cy="88" r="2.5"/><circle cx="126" cy="92" r="3"/>
+              <circle cx="100" cy="80" r="2.5"/><circle cx="110" cy="96" r="2.5"/><circle cx="146" cy="98" r="2"/>
+              <circle cx="94" cy="72" r="2"/><circle cx="66" cy="118" r="2.5"/><circle cx="74" cy="130" r="2"/>
+              <circle cx="174" cy="118" r="2.5"/><circle cx="166" cy="130" r="2"/>
+            </g>
+            <ellipse cx="120" cy="158" rx="46" ry="30" fill="#eaf3f4"/>
+            <ellipse cx="92" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#0d7e89" stroke-width="3"/>
+            <ellipse cx="94" cy="114" rx="16" ry="18" fill="#f6a21d"/>
+            <ellipse cx="95" cy="115" rx="7" ry="8.5" fill="#131e27"/>
+            <circle cx="86" cy="104" r="6" fill="#ffffff"/>
+            <circle cx="99" cy="121" r="2.5" fill="#ffffff"/>
+            <ellipse cx="148" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#0d7e89" stroke-width="3"/>
+            <ellipse cx="146" cy="114" rx="16" ry="18" fill="#f6a21d"/>
+            <ellipse cx="145" cy="115" rx="7" ry="8.5" fill="#131e27"/>
+            <circle cx="140" cy="104" r="6" fill="#ffffff"/>
+            <circle cx="153" cy="121" r="2.5" fill="#ffffff"/>
+            <path d="M112 142 C112 139 116 137 120 137 C124 137 128 139 128 142 C128 147 124 151 120 152 C116 151 112 147 112 142 Z" fill="#131e27"/>
+            <path d="M120 152 L120 156" stroke="#131e27" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M120 156 C120 160 116 163 111 162 C108 161 107 159 107 157" stroke="#131e27" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <path d="M120 156 C120 160 124 163 129 162 C132 161 133 159 133 157" stroke="#131e27" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <g stroke="#8fd0d6" stroke-width="2.5" stroke-linecap="round" fill="none">
+              <path d="M64 140 C52 136 40 136 26 140"/>
+              <path d="M66 150 C54 150 42 154 32 160"/>
+              <path d="M68 160 C58 164 48 170 40 178"/>
+              <path d="M176 140 C188 136 200 136 214 140"/>
+              <path d="M174 150 C186 150 198 154 208 160"/>
+              <path d="M172 160 C182 164 192 170 200 178"/>
+            </g>
+          </g>
+        </svg>
+      </div>
+      <div class="card">
+        <div class="lbl">wordmark</div>
+        <div style="display:flex;align-items:center;gap:14px">
+          <svg width="55" height="50" viewBox="0 0 240 220" fill="none">
+            <path d="M34 18 C31 12 27 7 22 3 C28 6 33 13 36 17 Z" fill="#131e27"/>
+            <path d="M37 17 C37 10 36 4 34 2 C38 6 40 12 40 17 Z" fill="#131e27"/>
+            <path d="M39 18 C42 12 47 6 53 3 C49 9 44 16 42 19 Z" fill="#131e27"/>
+            <path d="M206 18 C209 12 213 7 218 3 C212 6 207 13 204 17 Z" fill="#131e27"/>
+            <path d="M203 17 C203 10 204 4 206 2 C202 6 200 12 200 17 Z" fill="#131e27"/>
+            <path d="M201 18 C198 12 193 6 187 3 C191 9 196 16 198 19 Z" fill="#131e27"/>
+            <path d="M30 15 C34 45 42 72 58 92 C76 82 92 70 104 60 C82 42 58 26 30 15 Z" fill="#095a63"/>
+            <path d="M42 34 C46 56 52 72 64 86 C76 78 88 68 97 60 C82 48 62 38 42 34 Z" fill="#8fd0d6"/>
+            <path d="M210 15 C206 45 198 72 182 92 C164 82 148 70 136 60 C158 42 182 26 210 15 Z" fill="#095a63"/>
+            <path d="M198 34 C194 56 188 72 176 86 C164 78 152 68 143 60 C158 48 178 38 198 34 Z" fill="#8fd0d6"/>
+            <path d="M120 55 C88 55 62 66 50 92 L38 102 L54 107 L42 120 L58 125 C64 152 88 178 120 178 C152 178 176 152 182 125 L198 120 L186 107 L202 102 L190 92 C178 66 152 55 120 55 Z" fill="#0d7e89" stroke="#095a63" stroke-width="3"/>
+            <g fill="#095a63">
+              <circle cx="108" cy="72" r="3"/><circle cx="122" cy="68" r="2.5"/><circle cx="134" cy="76" r="3"/>
+              <circle cx="114" cy="82" r="2.5"/><circle cx="140" cy="88" r="2.5"/><circle cx="126" cy="92" r="3"/>
+              <circle cx="100" cy="80" r="2.5"/><circle cx="110" cy="96" r="2.5"/><circle cx="146" cy="98" r="2"/>
+              <circle cx="94" cy="72" r="2"/><circle cx="66" cy="118" r="2.5"/><circle cx="74" cy="130" r="2"/>
+              <circle cx="174" cy="118" r="2.5"/><circle cx="166" cy="130" r="2"/>
+            </g>
+            <ellipse cx="120" cy="158" rx="46" ry="30" fill="#eaf3f4"/>
+            <ellipse cx="92" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#095a63" stroke-width="3"/>
+            <ellipse cx="94" cy="114" rx="16" ry="18" fill="#f6a21d"/>
+            <ellipse cx="95" cy="115" rx="7" ry="8.5" fill="#131e27"/>
+            <circle cx="86" cy="104" r="6" fill="#ffffff"/>
+            <circle cx="99" cy="121" r="2.5" fill="#ffffff"/>
+            <ellipse cx="148" cy="112" rx="22" ry="24" fill="#ffffff" stroke="#095a63" stroke-width="3"/>
+            <ellipse cx="146" cy="114" rx="16" ry="18" fill="#f6a21d"/>
+            <ellipse cx="145" cy="115" rx="7" ry="8.5" fill="#131e27"/>
+            <circle cx="140" cy="104" r="6" fill="#ffffff"/>
+            <circle cx="153" cy="121" r="2.5" fill="#ffffff"/>
+            <path d="M112 142 C112 139 116 137 120 137 C124 137 128 139 128 142 C128 147 124 151 120 152 C116 151 112 147 112 142 Z" fill="#131e27"/>
+            <path d="M120 152 L120 156" stroke="#131e27" stroke-width="2.5" stroke-linecap="round"/>
+            <path d="M120 156 C120 160 116 163 111 162 C108 161 107 159 107 157" stroke="#131e27" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <path d="M120 156 C120 160 124 163 129 162 C132 161 133 159 133 157" stroke="#131e27" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+            <g stroke="#095a63" stroke-width="2.5" stroke-linecap="round" fill="none">
+              <path d="M64 140 C52 136 40 136 26 140"/>
+              <path d="M66 150 C54 150 42 154 32 160"/>
+              <path d="M68 160 C58 164 48 170 40 178"/>
+              <path d="M176 140 C188 136 200 136 214 140"/>
+              <path d="M174 150 C186 150 198 154 208 160"/>
+              <path d="M172 160 C182 164 192 170 200 178"/>
+            </g>
+          </svg>
+          <div style="font-family:var(--font-d);font-weight:700;font-size:38px;letter-spacing:-.5px;line-height:1">Lynx</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 色板 -->
+    <div class="card">
+      <div class="lbl">双色板</div>
+      <div style="display:flex;flex-wrap:wrap;gap:14px;justify-content:center">
+        <div style="width:74px;text-align:center"><div style="height:56px;border-radius:12px;border:1px solid var(--line);margin-bottom:7px;background:#a89c8e"></div><div style="font-family:var(--font-d);font-weight:600;font-size:11.5px">#A89C8E</div><div style="font-size:10.5px;color:var(--ink-3)">暖灰 · 自然主体</div></div>
+        <div style="width:74px;text-align:center"><div style="height:56px;border-radius:12px;border:1px solid var(--line);margin-bottom:7px;background:#4d4038"></div><div style="font-family:var(--font-d);font-weight:600;font-size:11.5px">#4D4038</div><div style="font-size:10.5px;color:var(--ink-3)">深棕 · 耳廓</div></div>
+        <div style="width:74px;text-align:center"><div style="height:56px;border-radius:12px;border:1px solid var(--line);margin-bottom:7px;background:#f2e4d6"></div><div style="font-family:var(--font-d);font-weight:600;font-size:11.5px">#F2E4D6</div><div style="font-size:10.5px;color:var(--ink-3)">奶油 · 口鼻</div></div>
+        <div style="width:74px;text-align:center"><div style="height:56px;border-radius:12px;border:1px solid var(--line);margin-bottom:7px;background:#0d7e89"></div><div style="font-family:var(--font-d);font-weight:600;font-size:11.5px">#0D7E89</div><div style="font-size:10.5px;color:var(--ink-3)">冰湖青 · 品牌</div></div>
+        <div style="width:74px;text-align:center"><div style="height:56px;border-radius:12px;border:1px solid var(--line);margin-bottom:7px;background:#f6a21d"></div><div style="font-family:var(--font-d);font-weight:600;font-size:11.5px">#F6A21D</div><div style="font-size:10.5px;color:var(--ink-3)">琥珀 · 虹膜</div></div>
+        <div style="width:74px;text-align:center"><div style="height:56px;border-radius:12px;border:1px solid var(--line);margin-bottom:7px;background:#131e27"></div><div style="font-family:var(--font-d);font-weight:600;font-size:11.5px">#131E27</div><div style="font-size:10.5px;color:var(--ink-3)">石板 · 毛簇</div></div>
+      </div>
+    </div>
+
+    <div class="story">
+      <h2>设计说明</h2>
+      <p>对照参考图调整的三处比例：<b>耳朵放大</b>——大三角耳高出头顶近 40px，深色耳廓 + 奶油耳内，是猞猁感的来源；<b>眼睛放大加深</b>——深色虹膜占满眼眶，只留左上大高光与右下小高光，去掉过多眼白；<b>脸颊斑点内移</b>——斑点集中在额头与近颊，不再散布边缘。耳尖三叉毛簇、w 形微笑、六根长胡须保持参考图的处理。</p>
+    </div>
+  </div>
+
+</div>
+</body>
+</html>

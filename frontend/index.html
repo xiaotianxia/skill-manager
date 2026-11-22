@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lynx</title>
+  <style>
+    :root {
+      --bg: #f7f7f5;
+      --elev: #ffffff;
+      --fg: #141413;
+      --muted: #73736e;
+      --line: #e8e8e3;
+      --ink: #141413;
+      --ink-fg: #f7f7f5;
+      --good: #1f8a4c;
+      --warn: #b7791f;
+      --bad: #c53d3d;
+      --info: #3a6ea5;
+      --r: 16px;
+      --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+      --mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111110; --elev: #1a1a18; --fg: #f4f4f0; --muted: #9a9a92;
+        --line: #2c2c28; --ink: #f4f4f0; --ink-fg: #111110;
+        --good: #3dbf72; --warn: #d4a017; --bad: #e05b5b; --info: #6b9fd4;
+      }
+    }
+    * { margin: 0; box-sizing: border-box; }
+    html, body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; -webkit-font-smoothing: antialiased; }
+    button { font-family: inherit; cursor: pointer; }
+    .shell { min-height: 100dvh; display: flex; flex-direction: column; }
+
+    .nav { display: flex; align-items: center; justify-content: space-between; padding: 20px 28px; gap: 16px; }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; letter-spacing: -0.02em; }
+    .logo { width: 28px; height: 28px; display: block; }
+    .nav-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+    .btn { padding: 8px 14px; border-radius: 11px; border: 1px solid var(--line); background: transparent; color: var(--fg); font-size: 13px; font-weight: 500; transition: transform .15s, background .15s, opacity .15s; }
+    .btn:hover { background: var(--line); }
+    .btn:active { transform: scale(.98); }
+    .btn.primary { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
+    .btn.primary:hover { opacity: .9; background: var(--ink); }
+    .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
+    .demo-select {
+      appearance: none; font: inherit; font-size: 12px; color: var(--muted);
+      background: var(--elev); border: 1px solid var(--line); border-radius: 999px;
+      padding: 7px 28px 7px 12px; outline: none;
+      background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
+      background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
+      background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
+    }
+
+    .main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px 24px 40px; gap: 36px; }
+
+    .ring-wrap { position: relative; width: 216px; height: 216px; }
+    .ring { transform: rotate(-90deg); }
+    .ring-bg { fill: none; stroke: var(--line); stroke-width: 9; }
+    .ring-fg { fill: none; stroke: var(--good); stroke-width: 9; stroke-linecap: round;
+      stroke-dasharray: 565.48; stroke-dashoffset: 565.48;
+      transition: stroke-dashoffset 1s cubic-bezier(.2,0,.2,1), stroke .4s; }
+    .ring-center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+    .ring-stack { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .ring-num { font-size: 52px; font-weight: 700; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; }
+    .ring-label { font-size: 13px; color: var(--muted); }
+    .pulse { position: absolute; inset: -10px; border-radius: 50%; border: 1.5px solid currentColor; opacity: 0; pointer-events: none; }
+    .pulse.on { animation: pulse 2.4s ease-out infinite; }
+    @keyframes pulse { 0% { transform: scale(.94); opacity: .45; } 100% { transform: scale(1.12); opacity: 0; } }
+
+    .skeleton-ring { width: 180px; height: 180px; border-radius: 50%; border: 9px solid var(--line); border-top-color: var(--muted); animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) {
+      .pulse.on, .skeleton-ring, .ring-fg { animation: none !important; transition: none !important; }
+    }
+
+    .summary { display: flex; gap: 28px; align-items: baseline; flex-wrap: wrap; justify-content: center; }
+    .stat { text-align: center; min-width: 72px; }
+    .stat-num { font-size: 22px; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+    .stat-label { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    .pipeline { width: 100%; max-width: 560px; }
+    .pipeline-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .pipeline-title { font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; }
+    .pipeline-count { font-family: var(--mono); font-size: 12px; color: var(--muted); }
+    .steps { display: flex; flex-direction: column; gap: 8px; }
+    .step {
+      display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
+      padding: 14px 16px; background: var(--elev); border: 1px solid var(--line);
+      border-radius: var(--r); color: inherit; transition: transform .15s, border-color .15s;
+    }
+    .step:hover { border-color: color-mix(in srgb, var(--fg) 28%, var(--line)); transform: translateY(-1px); }
+    .step:active { transform: scale(.99); }
+    .step.static { cursor: default; }
+    .step.static:hover { transform: none; border-color: var(--line); }
+    .step-icon { flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .step-icon.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
+    .step-icon.info { background: color-mix(in srgb, var(--info) 14%, transparent); color: var(--info); }
+    .step-icon.critical { background: color-mix(in srgb, var(--bad) 14%, transparent); color: var(--bad); }
+    .step-icon.ok { background: color-mix(in srgb, var(--good) 14%, transparent); color: var(--good); }
+    .step-body { flex: 1; min-width: 0; }
+    .step-msg { font-size: 14px; font-weight: 500; letter-spacing: -.01em; }
+    .step-meta { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-top: 2px; }
+    .step-arrow { color: var(--muted); transition: transform .15s; }
+    .step:hover .step-arrow { transform: translateX(3px); }
+
+    .state-card {
+      width: 100%; max-width: 420px; background: var(--elev); border: 1px solid var(--line);
+      border-radius: 20px; padding: 28px 24px; text-align: center;
+    }
+    .state-title { font-size: 20px; font-weight: 700; letter-spacing: -.02em; margin-bottom: 8px; }
+    .state-copy { color: var(--muted); font-size: 14px; line-height: 1.6; margin-bottom: 18px; }
+    .state-actions { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+
+    .fix-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+    .fix-item {
+      display: flex; align-items: center; gap: 10px; padding: 12px 14px;
+      border: 1px solid var(--line); border-radius: 12px; background: var(--elev); text-align: left;
+    }
+    .fix-check { width: 16px; height: 16px; }
+    .fix-name { font-family: var(--mono); font-size: 12px; flex: 1; }
+    .fix-detail { font-size: 12px; color: var(--muted); }
+
+    .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.28); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 40; }
+    .overlay.show { opacity: 1; pointer-events: auto; }
+    .drawer {
+      position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 94vw);
+      background: var(--elev); border-left: 1px solid var(--line); z-index: 50;
+      transform: translateX(100%); transition: transform .3s cubic-bezier(.2,0,.2,1);
+      display: flex; flex-direction: column; padding: 24px; overflow-y: auto;
+    }
+    .drawer.show { transform: translateX(0); }
+    .drawer-close { align-self: flex-end; width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 18px; }
+    .drawer-title { font-size: 22px; font-weight: 700; letter-spacing: -.02em; margin: 10px 0 4px; }
+    .drawer-sub { font-family: var(--mono); font-size: 12px; color: var(--muted); margin-bottom: 18px; }
+    .drawer-section { padding: 14px 0; border-top: 1px solid var(--line); }
+    .drawer-label { font-size: 11px; color: var(--muted); letter-spacing: .08em; text-transform: uppercase; margin-bottom: 8px; }
+    .drawer-value { font-size: 14px; line-height: 1.6; }
+    .chip { display: inline-block; font-family: var(--mono); font-size: 12px; padding: 3px 8px; background: var(--line); border-radius: 7px; margin: 2px 4px 2px 0; }
+
+    .status { padding: 12px 28px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; font-size: 12px; color: var(--muted); }
+    .dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; vertical-align: middle; }
+    .dot.on { background: var(--good); box-shadow: 0 0 0 2px color-mix(in srgb, var(--good) 22%, transparent); }
+    .dot.off { background: var(--bad); }
+
+    @media (max-width: 720px) {
+      .nav { padding: 16px; }
+      .main { padding: 8px 16px 28px; gap: 28px; }
+      .summary { gap: 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <nav class="nav">
+      <div class="brand"><img class="logo" src="logo.svg" alt="Lynx"><span>Lynx</span></div>
+      <div class="nav-right">
+        <select class="demo-select" id="demo-state" title="原型状态切换">
+          <option value="live">实时数据</option>
+          <option value="loading">加载中</option>
+          <option value="offline">引擎离线</option>
+          <option value="empty">空态</option>
+          <option value="healthy">完全健康</option>
+          <option value="attention">需要治理</option>
+          <option value="fixing">修复中</option>
+          <option value="fix-preview">修复预览</option>
+          <option value="fixed">修复完成</option>
+        </select>
+        <button class="btn" id="btn-rescan">重新扫描</button>
+        <button class="btn primary" id="btn-fix">修复</button>
+      </div>
+    </nav>
+
+    <main class="main" id="main"></main>
+
+    <div class="status">
+      <span id="status-left"><span class="dot off"></span>引擎未连接</span>
+      <span id="status-right">原型状态：实时数据</span>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay"></div>
+  <aside class="drawer" id="drawer">
+    <button class="drawer-close" id="drawer-close" aria-label="关闭">&times;</button>
+    <div class="drawer-title" id="d-title">—</div>
+    <div class="drawer-sub" id="d-sub">—</div>
+    <div id="d-body"></div>
+  </aside>
+
+  <script>
+    const API = "http://127.0.0.1:8765";
+    const RING_LEN = 2 * Math.PI * 90;
+    const TITLE = {
+      "duplicate-description": "功能重复",
+      "missing-version": "缺少版本号",
+      "missing-description": "缺少描述",
+      "missing-dependency": "依赖缺失",
+      "same-name": "同名冲突",
+      "version-conflict": "版本冲突",
+      "vague-description": "描述含糊",
+      "nonstandard-location": "目录不规范",
+    };
+
+    const MOCK = {
+      attention: {
+        total: 79, issue_count: 59,
+        issues: [
+          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 96%）", skills: ["lark-minutes", "lark-note"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
+          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 92%）", skills: ["lark-minutes", "lark-vc"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
+          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 91%）", skills: ["lark-minutes", "lark-vc-agent"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
+          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 94%）", skills: ["lark-note", "lark-vc"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
+          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 93%）", skills: ["lark-note", "lark-vc-agent"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
+          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 95%）", skills: ["lark-vc", "lark-vc-agent"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
+          ...Array.from({ length: 52 }, (_, i) => ({
+            rule: "missing-version", severity: "warn", message: "缺少 version 字段",
+            skills: [["design-taste-frontend","find-skills","frontend-design","grill-me","html-ppt","lark-doc","magpie-quota","meegle","skill-creator","treg","browser","image-gen"][i % 12]],
+            suggestion: "在 SKILL.md frontmatter 里补 version: x.y.z"
+          })),
+          { rule: "vague-description", severity: "info", message: "描述过短（18 字符）", skills: ["lark-attendance"], suggestion: "补充触发场景和反例" },
+        ],
+        skills: Array.from({ length: 79 }, (_, i) => ({ name: "skill-" + i, source: i < 37 ? "claude-code" : "bundled", version: i < 27 ? "1.0.0" : null })),
+        health: 32,
+      },
+      healthy: {
+        total: 42, issue_count: 0, issues: [],
+        skills: Array.from({ length: 42 }, (_, i) => ({ name: "skill-" + i, source: "bundled", version: "1.0.0" })),
+        health: 100,
+      },
+      empty: { total: 0, issue_count: 0, issues: [], skills: [] },
+    };
+
+    let mode = "live";
+    let online = false;
+    let state = { total: 0, issue_count: 0, issues: [], skills: [] };
+    let fixPreview = [];
+
+    async function api(path, body) {
+      const res = await fetch(API + path, {
+        method: body ? "POST" : "GET",
+        headers: { "Content-Type": "application/json" },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
+      return res.json();
+    }
+
+    function healthScore(st) {
+      if (!st.total) return 100;
+      if (st.health !== undefined) return st.health;
+      // 按 skill 加权：每个 skill 只计它最严重的问题，避免海量同类 warn 把分数清零
+      const rank = { critical: 0, error: 1, warn: 2, info: 3 };
+      const weight = [0, 0.3, 0.6, 0.85]; // 对应 rank 0..3 的干净度
+      const worst = new Map();
+      st.issues.forEach(i => {
+        const r = rank[i.severity] ?? 3;
+        i.skills.forEach(s => {
+          if (!worst.has(s) || r < worst.get(s)) worst.set(s, r);
+        });
+      });
+      let total = 0;
+      st.skills.forEach(s => {
+        const r = worst.get(s.name);
+        total += r === undefined ? 1 : weight[r];
+      });
+      return Math.round(100 * total / st.total);
+    }
+    function healthColor(score) {
+      if (score >= 80) return "var(--good)";
+      if (score >= 50) return "var(--warn)";
+      return "var(--bad)";
+    }
+    function healthText(score) {
+      if (score >= 80) return "健康";
+      if (score >= 50) return "需要关注";
+      return "亟需治理";
+    }
+    function groupIssues(issues) {
+      const map = new Map();
+      issues.forEach(i => {
+        if (!map.has(i.rule)) map.set(i.rule, { rule: i.rule, severity: i.severity, count: 0, issues: [], sample: i });
+        const g = map.get(i.rule); g.count++; g.issues.push(i);
+      });
+      return Array.from(map.values()).sort((a, b) => b.count - a.count);
+    }
+    function setStatus(msg) {
+      document.getElementById("status-left").innerHTML =
+        `<span class="dot ${online ? "on" : "off"}"></span>${online ? "引擎已连接" : "引擎未连接"}`;
+      document.getElementById("status-right").textContent = msg || "";
+    }
+
+    function renderRing(score, animate) {
+      const color = healthColor(score);
+      return `
+        <div class="ring-wrap" style="color:${color}">
+          <svg class="ring" width="216" height="216" viewBox="0 0 220 220">
+            <circle class="ring-bg" cx="110" cy="110" r="90"/>
+            <circle class="ring-fg" id="ring-fg" cx="110" cy="110" r="90"
+              style="stroke:${color};stroke-dashoffset:${animate ? RING_LEN : RING_LEN * (1 - score / 100)}"/>
+          </svg>
+          <div class="ring-center"><div class="ring-stack">
+            <div class="ring-num" style="color:${color}">${score}</div>
+            <div class="ring-label" style="color:${color}">${healthText(score)}</div>
+          </div></div>
+          <div class="pulse ${score < 100 ? "on" : ""}"></div>
+        </div>`;
+    }
+
+    function renderSummary() {
+      return `
+        <div class="summary">
+          <div class="stat"><div class="stat-num">${state.total}</div><div class="stat-label">skill 总数</div></div>
+          <div class="stat"><div class="stat-num">${state.issue_count}</div><div class="stat-label">发现问题</div></div>
+          <div class="stat"><div class="stat-num">${state.issues.filter(i => i.rule === "duplicate-description").length}</div><div class="stat-label">功能重复</div></div>
+          <div class="stat"><div class="stat-num">${state.issues.filter(i => i.rule === "missing-version").length}</div><div class="stat-label">缺版本号</div></div>
+        </div>`;
+    }
+
+    function renderPipeline() {
+      const groups = groupIssues(state.issues);
+      if (!groups.length) {
+        return `
+          <div class="pipeline">
+            <div class="pipeline-head"><span class="pipeline-title">待处理</span><span class="pipeline-count">0 项</span></div>
+            <div class="steps">
+              <div class="step static">
+                <div class="step-icon ok">✓</div>
+                <div class="step-body"><div class="step-msg">一切正常</div><div class="step-meta">没有发现任何问题</div></div>
+              </div>
+            </div>
+          </div>`;
+      }
+      return `
+        <div class="pipeline">
+          <div class="pipeline-head"><span class="pipeline-title">待处理</span><span class="pipeline-count">${state.issue_count} 项</span></div>
+          <div class="steps">
+            ${groups.map((g, idx) => {
+              const icon = (g.severity === "critical" || g.severity === "error") ? "critical" : g.severity === "warn" ? "warn" : "info";
+              return `<button class="step" data-group="${idx}">
+                <div class="step-icon ${icon}">${g.count}</div>
+                <div class="step-body">
+                  <div class="step-msg">${TITLE[g.rule] || g.rule}</div>
+                  <div class="step-meta">${g.rule} · ${g.count} 项</div>
+                </div>
+                <div class="step-arrow">→</div>
+              </button>`;
+            }).join("")}
+          </div>
+        </div>`;
+    }
+
+    function renderMain() {
+      const main = document.getElementById("main");
+      const rescan = document.getElementById("btn-rescan");
+      const fix = document.getElementById("btn-fix");
+      rescan.disabled = false; fix.disabled = false; fix.textContent = "修复";
+
+      if (mode === "loading" || mode === "fixing") {
+        rescan.disabled = true; fix.disabled = true;
+        if (mode === "fixing") fix.textContent = "修复中…";
+        main.innerHTML = `
+          <div class="skeleton-ring" aria-hidden="true"></div>
+          <div class="state-card">
+            <div class="state-title">${mode === "loading" ? "正在体检" : "正在修复"}</div>
+            <div class="state-copy">${mode === "loading" ? "扫描本地 skill 目录，解析元数据与依赖关系。" : "正在对可安全修复的项做 dry-run 预览。"}</div>
+          </div>`;
+        setStatus(mode === "loading" ? "扫描中…" : "修复中…");
+        return;
+      }
+
+      if (mode === "offline") {
+        online = false;
+        main.innerHTML = `
+          <div class="state-card">
+            <div class="state-title">引擎未连接</div>
+            <div class="state-copy">本地 API 没有响应。先启动引擎，再回来扫描。</div>
+            <div class="state-actions">
+              <button class="btn primary" id="btn-retry">重试连接</button>
+            </div>
+            <div class="drawer-section" style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px;text-align:left">
+              <div class="drawer-label">启动命令</div>
+              <div class="drawer-value"><span class="chip">python -m skillmanager.api 8765</span></div>
+            </div>
+          </div>`;
+        document.getElementById("btn-retry").onclick = () => { mode = "live"; document.getElementById("demo-state").value = "live"; scan(); };
+        setStatus("请启动引擎：python -m skillmanager.api 8765");
+        return;
+      }
+
+      if (mode === "empty") {
+        state = MOCK.empty;
+        main.innerHTML = `
+          ${renderRing(100, false)}
+          <div class="state-card">
+            <div class="state-title">还没有 skill</div>
+            <div class="state-copy">当前扫描目录是空的。装一个 skill，或换一个目录再扫一次。</div>
+            <div class="state-actions">
+              <button class="btn" id="btn-empty-scan">重新扫描</button>
+            </div>
+          </div>`;
+        document.getElementById("btn-empty-scan").onclick = () => scan();
+        requestAnimationFrame(() => animateRing(100));
+        setStatus("空态预览");
+        return;
+      }
+
+      if (mode === "healthy" || (mode === "live" && state.issue_count === 0 && state.total > 0) || mode === "fixed") {
+        if (mode === "healthy") state = MOCK.healthy;
+        const score = 100;
+        main.innerHTML = `
+          ${renderRing(score, true)}
+          ${renderSummary()}
+          <div class="pipeline">
+            <div class="pipeline-head"><span class="pipeline-title">状态</span><span class="pipeline-count">完成</span></div>
+            <div class="steps">
+              <div class="step static">
+                <div class="step-icon ok">✓</div>
+                <div class="step-body">
+                  <div class="step-msg">${mode === "fixed" ? "修复完成" : "一切正常"}</div>
+                  <div class="step-meta">${mode === "fixed" ? "安全修复已应用，健康度回到满分" : "没有发现任何问题"}</div>
+                </div>
+              </div>
+            </div>
+          </div>`;
+        requestAnimationFrame(() => animateRing(score));
+        setStatus(mode === "fixed" ? "修复完成" : `健康 · ${state.total} 个 skill`);
+        return;
+      }
+
+      if (mode === "fix-preview") {
+        if (!fixPreview.length) {
+          fixPreview = [
+            { skill: "design-taste-frontend", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
+            { skill: "find-skills", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
+            { skill: "frontend-design", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
+            { skill: "grill-me", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
+            { skill: "html-ppt", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
+          ];
+        }
+        main.innerHTML = `
+          <div class="state-card" style="max-width:560px;text-align:left">
+            <div class="state-title" style="text-align:left">修复预览</div>
+            <div class="state-copy" style="text-align:left">这些改动是安全的。当前仍是 dry-run，不会写入磁盘。</div>
+            <div class="fix-list">
+              ${fixPreview.map((r, i) => `
+                <label class="fix-item">
+                  <input class="fix-check" type="checkbox" checked data-idx="${i}">
+                  <span class="fix-name">${r.skill}</span>
+                  <span class="fix-detail">${r.detail}</span>
+                </label>`).join("")}
+            </div>
+            <div class="state-actions" style="margin-top:18px;justify-content:flex-start">
+              <button class="btn" id="btn-cancel-fix">取消</button>
+              <button class="btn primary" id="btn-apply-fix">应用所选</button>
+            </div>
+          </div>`;
+        document.getElementById("btn-cancel-fix").onclick = () => { mode = online ? "live" : "attention"; document.getElementById("demo-state").value = mode === "live" ? "live" : "attention"; renderMain(); };
+        document.getElementById("btn-apply-fix").onclick = () => { mode = "fixed"; document.getElementById("demo-state").value = "fixed"; state = MOCK.healthy; renderMain(); };
+        setStatus(`修复预览 · ${fixPreview.length} 项`);
+        return;
+      }
+
+      // attention / live with issues
+      if (mode === "attention") state = MOCK.attention;
+      const score = healthScore(state);
+      main.innerHTML = `${renderRing(score, true)}${renderSummary()}${renderPipeline()}`;
+      requestAnimationFrame(() => animateRing(score));
+      document.querySelectorAll(".step[data-group]").forEach(el => {
+        el.onclick = () => openDrawer(groupIssues(state.issues)[Number(el.dataset.group)]);
+      });
+      setStatus(`${state.total} 个 skill · ${state.issue_count} 个问题`);
+    }
+
+    function animateRing(score) {
+      const ring = document.getElementById("ring-fg");
+      if (!ring) return;
+      ring.style.strokeDashoffset = String(RING_LEN);
+      requestAnimationFrame(() => {
+        ring.style.strokeDashoffset = String(RING_LEN * (1 - score / 100));
+      });
+    }
+
+    function openDrawer(group) {
+      document.getElementById("d-title").textContent = TITLE[group.rule] || group.rule;
+      document.getElementById("d-sub").textContent = `${group.rule} · ${group.count} 项 · ${group.severity}`;
+      const body = document.getElementById("d-body");
+      if (group.rule === "missing-version") {
+        const skills = [...new Set(group.issues.flatMap(i => i.skills))];
+        body.innerHTML = `
+          <div class="drawer-section"><div class="drawer-label">影响</div><div class="drawer-value">这些 skill 没有版本号，无法追踪升级，也无法判断新旧。</div></div>
+          <div class="drawer-section"><div class="drawer-label">修复</div><div class="drawer-value">一键修复会补上 <span class="chip">version: 1.0.0</span>，无副作用。</div></div>
+          <div class="drawer-section"><div class="drawer-label">涉及的 skill（${skills.length}）</div><div class="drawer-value">${skills.map(s => `<span class="chip">${s}</span>`).join("")}</div></div>`;
+      } else if (group.rule === "duplicate-description") {
+        body.innerHTML = `
+          <div class="drawer-section"><div class="drawer-label">影响</div><div class="drawer-value">多个 skill 描述高度相似，模型可能选错调用目标。</div></div>
+          <div class="drawer-section"><div class="drawer-label">修复</div><div class="drawer-value">需人工确认。工具不会自动删除或合并。</div></div>
+          <div class="drawer-section"><div class="drawer-label">重复的 skill</div><div class="drawer-value">${group.issues.map(i => `<div class="chip" style="display:block;margin-bottom:6px">${i.skills.join(" ↔ ")}</div>`).join("")}</div></div>`;
+      } else {
+        body.innerHTML = `
+          <div class="drawer-section"><div class="drawer-label">说明</div><div class="drawer-value">${group.sample.suggestion || group.sample.message}</div></div>
+          <div class="drawer-section"><div class="drawer-label">涉及</div><div class="drawer-value">${group.issues.flatMap(i => i.skills).map(s => `<span class="chip">${s}</span>`).join("")}</div></div>`;
+      }
+      document.getElementById("overlay").classList.add("show");
+      document.getElementById("drawer").classList.add("show");
+    }
+    function closeDrawer() {
+      document.getElementById("overlay").classList.remove("show");
+      document.getElementById("drawer").classList.remove("show");
+    }
+
+    async function scan() {
+      if (mode !== "live") { renderMain(); return; }
+      mode = "loading"; renderMain();
+      try {
+        const data = await api("/api/scan", { include_bundled: true });
+        online = true; state = data; mode = "live";
+        document.getElementById("demo-state").value = "live";
+        renderMain();
+      } catch (e) {
+        online = false; mode = "offline";
+        document.getElementById("demo-state").value = "offline";
+        renderMain();
+      }
+    }
+
+    async function fix() {
+      if (mode !== "live" && mode !== "attention") {
+        mode = "fix-preview"; document.getElementById("demo-state").value = "fix-preview"; renderMain(); return;
+      }
+      const prev = mode;
+      mode = "fixing"; renderMain();
+      try {
+        const data = await api("/api/fix", { include_bundled: true, dry_run: true, version: "1.0.0" });
+        online = true; fixPreview = data.results; mode = "fix-preview";
+        document.getElementById("demo-state").value = "fix-preview";
+        renderMain();
+      } catch (e) {
+        online = false; mode = "offline";
+        document.getElementById("demo-state").value = "offline";
+        renderMain();
+      }
+    }
+
+    document.getElementById("btn-rescan").onclick = () => { mode = "live"; document.getElementById("demo-state").value = "live"; scan(); };
+    document.getElementById("btn-fix").onclick = fix;
+    document.getElementById("drawer-close").onclick = closeDrawer;
+    document.getElementById("overlay").onclick = closeDrawer;
+    document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+    document.getElementById("demo-state").onchange = e => {
+      mode = e.target.value;
+      if (mode === "live") scan();
+      else renderMain();
+    };
+
+    // 原型默认先展示“需要治理”，方便你立刻看到完整主态；可切到实时数据
+    mode = "attention";
+    document.getElementById("demo-state").value = "attention";
+    renderMain();
+  </script>
+</body>
+</html>
