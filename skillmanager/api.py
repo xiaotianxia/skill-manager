@@ -1,40 +1,80 @@
 """API: 把引擎（scanner/analyzer/fixer）封装成 HTTP JSON API。
 
 供 GUI 前端（Tauri webview）和未来的自动化工具调用。纯标准库实现，零依赖。
+
+安全模型（/api/fix 能写盘，/api/scan 会暴露本机路径，所以不能对任意网页开放）：
+- 只监听 127.0.0.1，并校验 Host 头（防 DNS rebinding）
+- Origin 白名单：浏览器带 Origin 时必须在白名单内；CORS 只回显白名单内的 Origin
+- /api/scan、/api/fix 必须带 X-SkillManager-Token（启动时随机生成，或由 SKILLMANAGER_TOKEN 注入）
+- 自定义 sources 必须位于允许的根目录之下（默认 $HOME，可用 SKILLMANAGER_ALLOWED_ROOTS 调整）
+- 请求体大小限制；非法输入返回 4xx 而不是悄悄跑默认扫描
 """
 from __future__ import annotations
 
+import hmac
 import json
+import os
+import secrets
+import sys
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from typing import Any
+from typing import Any, Optional
 
-from . import __version__
-from .analyzer import Analyzer
-from .fixer import Fixer
-from .models import Issue
-from .scanner import scan_sources
-from .sources import build_sources
+from . import __version__, config
+from .engine import analyze, build_sources
+from .fixer import Fixer, validate_version
 
-CORS_HEADERS = {
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+TOKEN_HEADER = "X-SkillManager-Token"
+MAX_BODY = 1_000_000
+
+DEFAULT_ALLOWED_ORIGINS = {
+    "tauri://localhost",
+    "http://tauri.localhost",
+    "https://tauri.localhost",
+    "http://localhost:1420",
+    "http://127.0.0.1:1420",
 }
 
 
-def _build_sources(payload: dict[str, Any]) -> dict[str, str]:
-    """从 payload 构建扫描源。"""
-    extra = payload.get("sources") or {}
-    extra = {str(k): str(v) for k, v in extra.items()} if isinstance(extra, dict) else {}
-    return build_sources(extra if extra else None, include_bundled=payload.get("include_bundled", False))
+class ApiError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+# ---------- 业务函数（不依赖 HTTP，可直接测试） ----------
+
+def _scan_options(payload: dict[str, Any]) -> tuple[dict[str, str], bool, bool, float]:
+    custom = payload.get("sources") or {}
+    if not isinstance(custom, dict):
+        raise ApiError(400, "sources 必须是 {label: path} 对象")
+    custom = {str(k): str(v) for k, v in custom.items()}
+    include_bundled = payload.get("include_bundled", False)
+    use_defaults = payload.get("use_defaults", True)
+    if not isinstance(include_bundled, bool) or not isinstance(use_defaults, bool):
+        raise ApiError(400, "include_bundled / use_defaults 必须是布尔值")
+    try:
+        threshold = float(payload.get("dup_threshold", 0.82))
+    except (TypeError, ValueError):
+        raise ApiError(400, "dup_threshold 必须是数字")
+    if not (0 < threshold <= 1):
+        raise ApiError(400, "dup_threshold 必须在 (0, 1] 之间")
+    return custom, include_bundled, use_defaults, threshold
+
+
+def _analyze(payload: dict[str, Any]):
+    custom, include_bundled, use_defaults, threshold = _scan_options(payload)
+    sources = build_sources(custom, include_bundled=include_bundled, use_defaults=use_defaults)
+    return analyze(sources, threshold)
 
 
 def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
-    """执行一次扫描，返回统一结果。payload 可含 sources / include_bundled / dup_threshold。"""
-    sources = _build_sources(payload)
-    threshold = float(payload.get("dup_threshold", 0.82))
-    skills = scan_sources(sources)
-    issues = Analyzer(skills, dup_threshold=threshold).run()
+    """执行一次扫描。payload: sources / use_defaults / include_bundled / dup_threshold。
+
+    自定义 sources 追加到默认目录；use_defaults=false 则只扫自定义目录（与 CLI 语义一致）。
+    """
+    skills, issues = _analyze(payload)
     return {
         "total": len(skills),
         "issue_count": len(issues),
@@ -44,94 +84,194 @@ def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
-    """执行修复。payload: {dry_run, version, ...扫描参数}。"""
-    scan_result = run_scan(payload)
-
-    issues = []
-    for i in scan_result["issues"]:
-        issues.append(Issue(
-            rule=i["rule"],
-            severity={"critical": 0, "error": 1, "warn": 2, "info": 3}[i["severity"]],
-            message=i["message"],
-            skills=i["skills"],
-            suggestion=i.get("suggestion", ""),
-        ))
-
-    # Fixer 需要 Skill 对象列表；重新扫描一次以获得完整对象
-    sources = _build_sources(payload)
-    skills = scan_sources(sources)
-
-    fixer = Fixer(skills, issues)
-    dry_run = bool(payload.get("dry_run", True))
+    """执行修复。payload: {dry_run(默认 true), version, ...扫描参数}。只扫描一次，结果直接交给 Fixer。"""
+    dry_run = payload.get("dry_run", True)
+    if not isinstance(dry_run, bool):
+        raise ApiError(400, "dry_run 必须是布尔值")
     version = str(payload.get("version", "0.1.0"))
+    try:
+        validate_version(version)
+    except ValueError as e:
+        raise ApiError(400, str(e))
+
+    skills, issues = _analyze(payload)
+    fixer = Fixer(skills, issues)
     results = fixer.apply(version=version, dry_run=dry_run)
     return {
         "dry_run": dry_run,
+        "backup_dir": str(fixer.backup_dir) if any(r.applied for r in results) else None,
         "results": [
-            {"skill": r.skill_name, "action": r.action, "applied": r.applied, "detail": r.detail}
+            {
+                "skill": r.skill_name,
+                "skill_id": r.skill_id,
+                "action": r.action,
+                "status": r.status,
+                "applied": r.applied,
+                "detail": r.detail,
+            }
             for r in results
         ],
     }
 
 
+# ---------- HTTP 层 ----------
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "skill-manager/" + __version__
 
+    # -- 响应 --
+
+    def _cors_headers(self) -> dict[str, str]:
+        origin = self.headers.get("Origin")
+        if origin and origin in self.server.allowed_origins:
+            return {
+                "Access-Control-Allow-Origin": origin,
+                "Vary": "Origin",
+                "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                "Access-Control-Allow-Headers": f"Content-Type, {TOKEN_HEADER}",
+            }
+        return {}
+
     def _send(self, code: int, data: Any) -> None:
-        body = json.dumps(data, ensure_ascii=False).encode("utf-8")
+        body = json.dumps(data, ensure_ascii=False, default=str).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        for k, v in CORS_HEADERS.items():
+        for k, v in self._cors_headers().items():
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
 
+    # -- 校验 --
+
+    def _host_ok(self) -> bool:
+        port = self.server.server_address[1]
+        return self.headers.get("Host", "") in {f"127.0.0.1:{port}", f"localhost:{port}"}
+
+    def _origin_ok(self) -> bool:
+        origin = self.headers.get("Origin")
+        return origin is None or origin in self.server.allowed_origins
+
+    def _token_ok(self) -> bool:
+        supplied = self.headers.get(TOKEN_HEADER, "")
+        return hmac.compare_digest(supplied.encode("utf-8"), self.server.token.encode("utf-8"))
+
+    def _gate(self, require_token: bool) -> bool:
+        """通过返回 True；否则已经发送了错误响应。"""
+        if not self._host_ok():
+            self._send(403, {"error": "forbidden host"})
+            return False
+        if not self._origin_ok():
+            self._send(403, {"error": "forbidden origin"})
+            return False
+        if require_token and not self._token_ok():
+            self._send(401, {"error": f"missing or invalid {TOKEN_HEADER}"})
+            return False
+        return True
+
     def _read_json(self) -> dict[str, Any]:
-        length = int(self.headers.get("Content-Length", 0))
-        if length == 0:
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+        except ValueError:
+            raise ApiError(400, "Content-Length 非法")
+        limit = self.server.max_body
+        if length > limit:
+            raise ApiError(413, f"请求体过大（上限 {limit} 字节）")
+        if length <= 0:
             return {}
         raw = self.rfile.read(length)
         try:
-            return json.loads(raw.decode("utf-8"))
-        except json.JSONDecodeError:
-            return {}
+            data = json.loads(raw.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise ApiError(400, "请求体不是合法 JSON")
+        if not isinstance(data, dict):
+            raise ApiError(400, "请求体必须是 JSON 对象")
+        return data
 
-    def do_OPTIONS(self):  # CORS preflight
+    def _check_sources(self, payload: dict[str, Any]) -> None:
+        """自定义 sources 必须位于允许的根目录之下。"""
+        custom = payload.get("sources") or {}
+        if not isinstance(custom, dict):
+            return  # 交给 _scan_options 报 400
+        roots = [os.path.realpath(r) for r in self.server.allowed_roots]
+        for label, path in custom.items():
+            real = os.path.realpath(str(path))
+            if not any(config.is_under(real, r) for r in roots):
+                raise ApiError(403, f"目录不在允许范围内：{label}")
+
+    # -- 路由 --
+
+    def do_OPTIONS(self):  # CORS preflight：浏览器不会带自定义头，所以只校验 Host/Origin
+        if not self._host_ok() or self.headers.get("Origin") not in self.server.allowed_origins:
+            self._send(403, {"error": "forbidden"})
+            return
         self.send_response(204)
-        for k, v in CORS_HEADERS.items():
+        for k, v in self._cors_headers().items():
             self.send_header(k, v)
+        self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_GET(self):
-        if self.path == "/api/health":
+        if not self._gate(require_token=False):
+            return
+        if self.path.split("?", 1)[0] == "/api/health":
             self._send(200, {"ok": True, "version": __version__})
         else:
             self._send(404, {"error": "not found"})
 
     def do_POST(self):
-        if self.path == "/api/scan":
-            try:
-                result = run_scan(self._read_json())
-                self._send(200, result)
-            except Exception as e:
-                self._send(500, {"error": str(e)})
-        elif self.path == "/api/fix":
-            try:
-                result = run_fix(self._read_json())
-                self._send(200, result)
-            except Exception as e:
-                self._send(500, {"error": str(e)})
-        else:
+        if not self._gate(require_token=True):
+            return
+        path = self.path.split("?", 1)[0]
+        handlers = {"/api/scan": run_scan, "/api/fix": run_fix}
+        fn = handlers.get(path)
+        if fn is None:
             self._send(404, {"error": "not found"})
+            return
+        try:
+            payload = self._read_json()
+            self._check_sources(payload)
+            self._send(200, fn(payload))
+        except ApiError as e:
+            self._send(e.status, {"error": e.message})
+        except ValueError as e:
+            self._send(400, {"error": str(e)})
+        except Exception:
+            traceback.print_exc(file=sys.stderr)
+            self._send(500, {"error": "internal error"})
 
     def log_message(self, fmt, *args):  # 静默日志，避免污染 GUI 侧 stdout
         pass
 
 
-def serve(port: int = 8765) -> None:
+def make_server(
+    port: int = 8765,
+    token: Optional[str] = None,
+    allowed_origins: Optional[set[str]] = None,
+    allowed_roots: Optional[list[str]] = None,
+) -> ThreadingHTTPServer:
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
-    print(f"skill-manager API listening on http://127.0.0.1:{port}")
+    server.token = token or secrets.token_urlsafe(32)
+    origins = set(DEFAULT_ALLOWED_ORIGINS if allowed_origins is None else allowed_origins)
+    extra = os.environ.get("SKILLMANAGER_ALLOWED_ORIGINS", "")
+    origins.update(o.strip() for o in extra.split(",") if o.strip())
+    server.allowed_origins = origins
+    if allowed_roots is None:
+        env_roots = os.environ.get("SKILLMANAGER_ALLOWED_ROOTS", "")
+        allowed_roots = [r for r in env_roots.split(os.pathsep) if r] or [config.home()]
+    server.allowed_roots = allowed_roots
+    server.max_body = MAX_BODY
+    return server
+
+
+def serve(port: int = 8765, token: Optional[str] = None) -> None:
+    token = token or os.environ.get("SKILLMANAGER_TOKEN")
+    generated = token is None
+    server = make_server(port, token)
+    print(f"skill-manager API listening on http://127.0.0.1:{server.server_address[1]}", flush=True)
+    if generated:
+        # 随机 token 只在启动时打印一次，供拉起进程（Tauri）读取；也可改用环境变量 SKILLMANAGER_TOKEN 注入
+        print(f"SKILLMANAGER_TOKEN={server.token}", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
@@ -141,6 +281,5 @@ def serve(port: int = 8765) -> None:
 
 
 if __name__ == "__main__":
-    import sys
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
-    serve(port)
+    p = int(sys.argv[1]) if len(sys.argv) > 1 else 8765
+    serve(p)
