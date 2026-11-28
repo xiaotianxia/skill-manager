@@ -5,14 +5,15 @@
 from __future__ import annotations
 
 import json
-import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from . import __version__
 from .analyzer import Analyzer
 from .fixer import Fixer
+from .models import Issue
 from .scanner import scan_sources
+from .sources import build_sources
 
 CORS_HEADERS = {
     "Access-Control-Allow-Origin": "*",
@@ -21,40 +22,16 @@ CORS_HEADERS = {
 }
 
 
-def _default_sources() -> dict[str, str]:
-    home = os.path.expanduser("~")
-    return {
-        "claude-code": os.path.join(home, ".claude", "skills"),
-        "alma-user": os.path.join(home, ".config", "alma", "skills"),
-    }
-
-
-def _discover_bundled() -> str | None:
-    candidates = [
-        "/Applications/Alma.app/Contents/Resources/alma-server/resources/bundled-skills",
-    ]
-    for c in candidates:
-        if os.path.isdir(c):
-            return c
-    return None
+def _build_sources(payload: dict[str, Any]) -> dict[str, str]:
+    """从 payload 构建扫描源。"""
+    extra = payload.get("sources") or {}
+    extra = {str(k): str(v) for k, v in extra.items()} if isinstance(extra, dict) else {}
+    return build_sources(extra if extra else None, include_bundled=payload.get("include_bundled", False))
 
 
 def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
     """执行一次扫描，返回统一结果。payload 可含 sources / include_bundled / dup_threshold。"""
-    extra = payload.get("sources") or {}
-    extra = {str(k): str(v) for k, v in extra.items()} if isinstance(extra, dict) else {}
-
-    # 传了自定义 sources 就用自定义的，否则用默认目录
-    if extra:
-        sources = dict(extra)
-    else:
-        sources = _default_sources()
-
-    if payload.get("include_bundled"):
-        bundled = _discover_bundled()
-        if bundled:
-            sources["bundled"] = bundled
-
+    sources = _build_sources(payload)
     threshold = float(payload.get("dup_threshold", 0.82))
     skills = scan_sources(sources)
     issues = Analyzer(skills, dup_threshold=threshold).run()
@@ -69,8 +46,6 @@ def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
 def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
     """执行修复。payload: {dry_run, version, ...扫描参数}。"""
     scan_result = run_scan(payload)
-    # 用扫描结果重建 Skill 对象供 Fixer 使用（这里直接复用扫描结果里的 issues）
-    from .models import Issue
 
     issues = []
     for i in scan_result["issues"]:
@@ -83,16 +58,7 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
         ))
 
     # Fixer 需要 Skill 对象列表；重新扫描一次以获得完整对象
-    extra = payload.get("sources") or {}
-    extra = {str(k): str(v) for k, v in extra.items()} if isinstance(extra, dict) else {}
-    if extra:
-        sources = dict(extra)
-    else:
-        sources = _default_sources()
-    if payload.get("include_bundled"):
-        bundled = _discover_bundled()
-        if bundled:
-            sources["bundled"] = bundled
+    sources = _build_sources(payload)
     skills = scan_sources(sources)
 
     fixer = Fixer(skills, issues)

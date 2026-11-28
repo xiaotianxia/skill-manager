@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
@@ -12,25 +11,7 @@ from skillmanager.analyzer import Analyzer
 from skillmanager.fixer import Fixer, render_fix_plan, suggest_manual_fixes
 from skillmanager.reporter import build_index, render_report, save_index
 from skillmanager.scanner import scan_sources
-
-
-def _default_sources() -> dict[str, str]:
-    home = os.path.expanduser("~")
-    return {
-        "claude-code": os.path.join(home, ".claude", "skills"),
-        "alma-user": os.path.join(home, ".config", "alma", "skills"),
-    }
-
-
-def _discover_bundled() -> str | None:
-    """自动探测 Alma.app 的 bundled skills 目录。"""
-    candidates = [
-        "/Applications/Alma.app/Contents/Resources/alma-server/resources/bundled-skills",
-    ]
-    for c in candidates:
-        if os.path.isdir(c):
-            return c
-    return None
+from skillmanager.sources import build_sources
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -55,19 +36,17 @@ def main(argv: list[str] | None = None) -> int:
                         help="--fix 补 version 时使用的版本号（默认 0.1.0）")
     args = parser.parse_args(argv)
 
-    sources = _default_sources()
-    if args.include_bundled:
-        bundled = _discover_bundled()
-        if bundled:
-            sources["bundled"] = bundled
-
+    extra_sources: dict[str, str] | None = None
     if args.sources:
+        extra_sources = {}
         for item in args.sources:
             if ":" in item:
                 label, path = item.split(":", 1)
-                sources[label] = path
+                extra_sources[label] = path
             else:
-                sources[item] = item
+                extra_sources[item] = item
+
+    sources = build_sources(extra_sources, include_bundled=args.include_bundled)
 
     skills = scan_sources(sources)
     analyzer = Analyzer(skills, dup_threshold=args.dup_threshold)
