@@ -1,25 +1,39 @@
 """核心数据模型。"""
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field, asdict
 from typing import Any, Optional
 
 
 @dataclass
 class Skill:
-    """一个 skill 的统一视图。"""
+    """一个 skill 的统一视图。
+
+    name 来自 frontmatter，**不保证唯一**；id（source:目录名）才是身份标识。
+    """
 
     name: str
     path: str
     source: str = "unknown"
     description: str = ""
-    version: Optional[str] = None
+    version: Optional[str] = None                          # 统一为 str，缺失为 None
     dependencies: list[str] = field(default_factory=list)  # 依赖的其他 skill 名
     bins: list[str] = field(default_factory=list)          # 依赖的外部 CLI 工具
     license: Optional[str] = None
     disable_model_invocation: bool = False
     file_count: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
+    id: str = ""                                           # 唯一身份：<source>:<目录名>
+    real_path: str = ""                                    # realpath（解软链后）
+    load_error: Optional[str] = None                       # frontmatter/读取失败原因
+    aliases: list[str] = field(default_factory=list)       # 指向同一真实目录的其他路径
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            self.id = f"{self.source}:{os.path.basename(self.path.rstrip('/'))}"
+        if not self.real_path:
+            self.real_path = self.path
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -37,17 +51,22 @@ SEVERITY_NAMES = {
     WARN: "warn",
     INFO: "info",
 }
+SEVERITY_BY_NAME = {v: k for k, v in SEVERITY_NAMES.items()}
 
 
 @dataclass
 class Issue:
-    """一条诊断结果。"""
+    """一条诊断结果。
+
+    skills 是展示用的名字（前端兼容，可能重名）；skill_ids 是精确引用，程序化处理一律用它。
+    """
 
     rule: str
     severity: int
     message: str
     skills: list[str] = field(default_factory=list)
     suggestion: str = ""
+    skill_ids: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -55,5 +74,6 @@ class Issue:
             "severity": SEVERITY_NAMES[self.severity],
             "message": self.message,
             "skills": self.skills,
+            "skill_ids": self.skill_ids,
             "suggestion": self.suggestion,
         }

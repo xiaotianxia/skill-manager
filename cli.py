@@ -4,84 +4,71 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from pathlib import Path
 
-from skillmanager.analyzer import Analyzer
-from skillmanager.fixer import Fixer, render_fix_plan, suggest_manual_fixes
-from skillmanager.reporter import build_index, render_report, save_index
-from skillmanager.scanner import scan_sources
-
-
-def _default_sources() -> dict[str, str]:
-    home = os.path.expanduser("~")
-    return {
-        "claude-code": os.path.join(home, ".claude", "skills"),
-        "alma-user": os.path.join(home, ".config", "alma", "skills"),
-    }
-
-
-def _discover_bundled() -> str | None:
-    """自动探测 Alma.app 的 bundled skills 目录。"""
-    candidates = [
-        "/Applications/Alma.app/Contents/Resources/alma-server/resources/bundled-skills",
-    ]
-    for c in candidates:
-        if os.path.isdir(c):
-            return c
-    return None
+from skillmanager.engine import analyze, build_sources
+from skillmanager.fixer import FAILED, Fixer, render_fix_plan, suggest_manual_fixes, validate_version
+from skillmanager.reporter import render_report, save_index
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="skill-manager",
-        description="电脑里 skill 的体检与管家工具",
+        description="电脑里 skill 的体检与管家工具（以查为主，修复为辅）",
     )
     parser.add_argument("--source", action="append", dest="sources",
-                        help="额外扫描目录，格式 label:path，可重复")
+                        help="额外扫描目录，格式 label:path，可重复；追加到默认目录之外")
+    parser.add_argument("--no-default-sources", action="store_true",
+                        help="不扫默认目录（~/.claude/skills、~/.config/alma/skills），只扫 --source 指定的")
     parser.add_argument("--include-bundled", action="store_true",
-                        help="同时扫描 Alma 内置 bundled skills")
+                        help="同时扫描 Alma 内置 bundled skills（只读，不会被 --fix 修改）")
     parser.add_argument("--json", action="store_true", help="输出 JSON 结果")
     parser.add_argument("--out", default=None, help="体检报告输出文件路径")
     parser.add_argument("--index-out", default=None, help="统一索引 JSON 输出路径")
     parser.add_argument("--dup-threshold", type=float, default=0.82,
                         help="描述相似度阈值，超过视为重复（默认 0.82）")
     parser.add_argument("--fix", action="store_true",
-                        help="执行安全修复（当前只补缺失的 version 字段）")
+                        help="执行安全修复（当前只补缺失的 version 字段；写入前自动备份）")
     parser.add_argument("--fix-dry-run", action="store_true",
                         help="只预览安全修复计划，不落盘")
-    parser.add_argument("--version", default="0.1.0",
-                        help="--fix 补 version 时使用的版本号（默认 0.1.0）")
+    parser.add_argument("--fix-version", "--version", dest="fix_version", default="0.1.0",
+                        help="--fix 补 version 时使用的版本号（默认 0.1.0；--version 为兼容旧用法的别名）")
     args = parser.parse_args(argv)
 
-    sources = _default_sources()
-    if args.include_bundled:
-        bundled = _discover_bundled()
-        if bundled:
-            sources["bundled"] = bundled
+    if not 0 < args.dup_threshold <= 1:
+        parser.error("--dup-threshold 必须在 (0, 1] 之间")
+    try:
+        validate_version(args.fix_version)
+    except ValueError as e:
+        parser.error(str(e))
 
-    if args.sources:
-        for item in args.sources:
-            if ":" in item:
-                label, path = item.split(":", 1)
-                sources[label] = path
-            else:
-                sources[item] = item
+    custom: dict[str, str] = {}
+    for item in args.sources or []:
+        if ":" in item:
+            label, path = item.split(":", 1)
+            custom[label] = path
+        else:
+            custom[item] = item
 
-    skills = scan_sources(sources)
-    analyzer = Analyzer(skills, dup_threshold=args.dup_threshold)
-    issues = analyzer.run()
+    sources = build_sources(
+        custom,
+        include_bundled=args.include_bundled,
+        use_defaults=not args.no_default_sources,
+    )
+    skills, issues = analyze(sources, args.dup_threshold)
 
     # fix 流程：dry-run 预览 或 实际执行
     if args.fix or args.fix_dry_run:
+        dry_run = args.fix_dry_run
         fixer = Fixer(skills, issues)
-        results = fixer.apply(version=args.version, dry_run=args.fix_dry_run)
-        print(render_fix_plan(results))
+        results = fixer.apply(version=args.fix_version, dry_run=dry_run)
+        print(render_fix_plan(results, dry_run=dry_run))
+        if any(r.applied for r in results):
+            print(f"\n原文件已备份到：{fixer.backup_dir}")
         print(suggest_manual_fixes(issues))
-        return 0
+        return 1 if any(r.status == FAILED for r in results) else 0
 
-    index = build_index(skills)
     if args.index_out:
         save_index(skills, args.index_out)
 
@@ -92,7 +79,7 @@ def main(argv: list[str] | None = None) -> int:
             "issues": [i.to_dict() for i in issues],
             "skills": [s.to_dict() for s in skills],
         }
-        print(json.dumps(out, ensure_ascii=False, indent=2))
+        print(json.dumps(out, ensure_ascii=False, indent=2, default=str))
         return 0
 
     report = render_report(skills, issues)

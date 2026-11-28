@@ -1,106 +1,208 @@
-"""Fixer: 半自动治理。安全的改动才自动执行，危险的只出建议。"""
+"""Fixer: 半自动治理。只做安全的改动，危险的只出建议。
+
+安全约束（写盘前全部满足才会动手）：
+- 目标不在受保护位置（bundled / .app 包内）
+- 只改 frontmatter 内部，且 frontmatter 必须从文件第一行开始、能被 YAML 正常解析
+- 先备份原文件，再 temp + os.replace 原子写入，保留换行符/BOM/文件权限
+- 写入前先在内存里验证：新内容解析后，除 version 外其他字段与原来完全一致
+"""
 from __future__ import annotations
 
+import os
 import re
+import shutil
+import tempfile
+import time
+from collections import Counter, defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Optional
 
+from . import config
 from .models import Issue, Skill
+from .scanner import locate_frontmatter, parse_frontmatter
 
-_FM_START = re.compile(r"^(---)\s*\n", re.MULTILINE)
+PLANNED = "planned"    # dry-run：将会执行
+APPLIED = "applied"    # 已写盘
+SKIPPED = "skipped"    # 主动跳过（受保护、已有 version、无法安全修改……）
+FAILED = "failed"      # 想改但出错了
+
+_VERSION_RE = re.compile(r"\d+(\.\d+){0,2}(-[0-9A-Za-z.\-]+)?(\+[0-9A-Za-z.\-]+)?")
+
+
+def validate_version(version: str) -> str:
+    """版本号要写进 YAML，只接受 x / x.y / x.y.z[-pre][+build]，杜绝注入换行或额外字段。"""
+    if not isinstance(version, str) or not _VERSION_RE.fullmatch(version):
+        raise ValueError(f"非法版本号：{version!r}（期望形如 1.0.0）")
+    return version
 
 
 class FixResult:
     """一次修复的结果。"""
 
-    def __init__(self, skill_name: str, action: str, applied: bool, detail: str):
+    def __init__(self, skill_name: str, action: str, status: str, detail: str, skill_id: str = ""):
         self.skill_name = skill_name
         self.action = action
-        self.applied = applied
+        self.status = status
         self.detail = detail
+        self.skill_id = skill_id
+
+    @property
+    def applied(self) -> bool:
+        return self.status == APPLIED
 
     def __repr__(self) -> str:
-        mark = "✓" if self.applied else "·"
+        mark = {APPLIED: "✓", PLANNED: "·", SKIPPED: "-", FAILED: "✗"}.get(self.status, "?")
         return f"{mark} {self.action}  `{self.skill_name}`  {self.detail}"
 
 
 class Fixer:
-    """只做安全修复：补 version。其他危险操作只给建议。"""
+    """目前只做一件事：给缺 version 的 skill 补 version。其他危险操作只给建议。"""
 
-    def __init__(self, skills: list[Skill], issues: list[Issue]):
-        self.skills = {s.name: s for s in skills}
+    def __init__(self, skills: list[Skill], issues: list[Issue], backup_dir: Optional[Path] = None):
+        self.skills = list(skills)
         self.issues = issues
+        self._by_id = {s.id: s for s in self.skills}
+        self._by_name: dict[str, list[Skill]] = defaultdict(list)
+        for s in self.skills:
+            self._by_name[s.name].append(s)
+        root = Path(backup_dir) if backup_dir else config.backup_root()
+        self.backup_dir = root / time.strftime("%Y%m%d-%H%M%S")
+
+    # ---- 目标解析（用 id，不用 name；name 重名时不猜）----
+
+    def _targets(self, issue: Issue) -> list[tuple[Optional[Skill], str]]:
+        out: list[tuple[Optional[Skill], str]] = []
+        if issue.skill_ids:
+            for sid in issue.skill_ids:
+                out.append((self._by_id.get(sid), sid))
+            return out
+        for name in issue.skills:  # 兼容只带 name 的 Issue
+            matches = self._by_name.get(name, [])
+            out.append((matches[0] if len(matches) == 1 else None, name))
+        return out
+
+    # ---- 对外接口 ----
 
     def plan(self, version: str = "0.1.0") -> list[FixResult]:
-        """生成修复计划（dry-run），不落盘。"""
-        results: list[FixResult] = []
-        for issue in self.issues:
-            if issue.rule == "missing-version":
-                for name in issue.skills:
-                    if name in self.skills:
-                        results.append(FixResult(
-                            skill_name=name,
-                            action="add-version",
-                            applied=False,
-                            detail=f"补 version: {version}",
-                        ))
-        return results
+        """生成修复计划，不落盘。"""
+        return self.apply(version=version, dry_run=True)
 
     def apply(self, version: str = "0.1.0", dry_run: bool = False) -> list[FixResult]:
         """执行安全修复。dry_run=True 只返回计划不写盘。"""
+        validate_version(version)
         results: list[FixResult] = []
+        done: set[str] = set()
         for issue in self.issues:
             if issue.rule != "missing-version":
                 continue
-            for name in issue.skills:
-                skill = self.skills.get(name)
-                if not skill:
+            for skill, ref in self._targets(issue):
+                if skill is None:
+                    results.append(FixResult(ref, "add-version", SKIPPED, "找不到唯一对应的 skill（名称重复或已不存在），不自动修改"))
                     continue
-                path = Path(skill.path) / "SKILL.md"
-                if not path.is_file():
-                    results.append(FixResult(name, "add-version", False, "SKILL.md 不存在"))
+                if skill.id in done:
                     continue
-                if dry_run:
-                    results.append(FixResult(name, "add-version", False, f"将补 version: {version}"))
-                    continue
-                ok, detail = self._add_version(path, version)
-                results.append(FixResult(name, "add-version", ok, detail))
+                done.add(skill.id)
+                results.append(self._fix_version(skill, version, dry_run))
         return results
 
-    def _add_version(self, path: Path, version: str) -> tuple[bool, str]:
-        """在 frontmatter 里补 version 字段。返回 (是否成功, 说明)。"""
+    # ---- 实现 ----
+
+    def _fix_version(self, skill: Skill, version: str, dry_run: bool) -> FixResult:
+        def res(status: str, detail: str) -> FixResult:
+            return FixResult(skill.name, "add-version", status, detail, skill.id)
+
+        reason = config.protect_reason(skill)
+        if reason:
+            return res(SKIPPED, f"受保护，不修改：{reason}")
+
+        md = Path(skill.path) / "SKILL.md"
+        if not md.is_file():
+            return res(FAILED, "SKILL.md 不存在")
+        target = Path(os.path.realpath(md))  # 软链时改真实文件，不把软链替换成普通文件
+        reason = config.protect_reason_for_path(str(target))
+        if reason:
+            return res(SKIPPED, f"受保护，不修改：{reason}")
+
         try:
-            text = path.read_text(encoding="utf-8")
+            text = target.read_bytes().decode("utf-8")
         except OSError as e:
-            return False, f"读取失败: {e}"
+            return res(FAILED, f"读取失败: {e}")
+        except UnicodeDecodeError:
+            return res(SKIPPED, "不是 UTF-8 编码，不自动修改")
 
-        if re.search(r"^version:\s*\S+", text, re.MULTILINE):
-            return False, "已有 version，跳过"
+        span = locate_frontmatter(text)
+        if span is None:
+            return res(SKIPPED, "没有有效的 frontmatter（需从文件第一行开始），不自动修改")
+        fm, _body, err = parse_frontmatter(text)
+        if err:
+            return res(SKIPPED, f"frontmatter 无法解析，不自动修改：{err}")
+        if "version" in fm:
+            if fm["version"] is None or str(fm["version"]).strip() == "":
+                return res(SKIPPED, "version 字段存在但为空，请手动填写")
+            return res(SKIPPED, "已有 version，跳过")
 
-        m = _FM_START.search(text)
-        if not m:
-            return False, "无 frontmatter，跳过"
+        new_text = text[:span.insert_at] + f"version: {version}{span.newline}" + text[span.insert_at:]
 
-        insert_pos = m.end()
-        new_text = text[:insert_pos] + f"version: {version}\n" + text[insert_pos:]
+        # 写盘前验证：除 version 外其他字段必须完全不变
+        new_fm, _b, new_err = parse_frontmatter(new_text)
+        got = {k: v for k, v in new_fm.items() if k != "version"}
+        if new_err or got != fm or str(new_fm.get("version")) != version:
+            return res(FAILED, "内部校验未通过（插入后 frontmatter 与预期不一致），已放弃写入")
+
+        if dry_run:
+            return res(PLANNED, f"将补 version: {version}")
 
         try:
-            path.write_text(new_text, encoding="utf-8")
+            backup = self._backup(skill, target)
+            self._atomic_write(target, new_text.encode("utf-8"))
         except OSError as e:
-            return False, f"写入失败: {e}"
-        return True, f"已补 version: {version}"
+            return res(FAILED, f"写入失败: {e}")
+        return res(APPLIED, f"已补 version: {version}（原文件备份：{backup}）")
+
+    def _backup(self, skill: Skill, target: Path) -> Path:
+        base = self.backup_dir / re.sub(r"[^\w.\-]+", "_", skill.id)
+        dest = base
+        n = 1
+        while dest.exists():
+            n += 1
+            dest = base.with_name(f"{base.name}-{n}")
+        dest.mkdir(parents=True)
+        shutil.copy2(target, dest / "SKILL.md")
+        (dest / "ORIGIN.txt").write_text(str(target) + "\n", encoding="utf-8")
+        return dest / "SKILL.md"
+
+    @staticmethod
+    def _atomic_write(target: Path, data: bytes) -> None:
+        fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".SKILL.md.", suffix=".tmp")
+        try:
+            with os.fdopen(fd, "wb") as f:
+                f.write(data)
+                f.flush()
+                os.fsync(f.fileno())
+            shutil.copymode(target, tmp)
+            os.replace(tmp, target)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
 
 
-def render_fix_plan(results: list[FixResult]) -> str:
-    lines = ["# 修复计划"]
-    applied = [r for r in results if r.applied]
-    planned = [r for r in results if not r.applied]
-    lines.append(f"安全修复 {len(planned)} 项（dry-run 预览）")
-    for r in planned:
-        lines.append(f"- {r}")
-    if applied:
-        lines.append(f"\n已执行 {len(applied)} 项：")
-        for r in applied:
+def render_fix_plan(results: list[FixResult], dry_run: Optional[bool] = None) -> str:
+    counts = Counter(r.status for r in results)
+    if dry_run is None:
+        dry_run = counts[PLANNED] > 0 and counts[APPLIED] == 0
+    lines = ["# 修复计划（dry-run，未写盘）" if dry_run else "# 修复结果"]
+    lines.append(
+        f"已修复 {counts[APPLIED]} · 计划 {counts[PLANNED]} · 跳过 {counts[SKIPPED]} · 失败 {counts[FAILED]}"
+    )
+    for status, title in ((APPLIED, "已修复"), (PLANNED, "将修复"), (FAILED, "失败"), (SKIPPED, "跳过")):
+        group = [r for r in results if r.status == status]
+        if not group:
+            continue
+        lines.append(f"\n## {title}（{len(group)}）")
+        for r in group:
             lines.append(f"- {r}")
     return "\n".join(lines)
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import os
-import re
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
@@ -10,28 +10,67 @@ import yaml
 
 from .models import Skill
 
-_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*", re.DOTALL)
+_BOM = "\ufeff"
+_SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache"}
+
+
+@dataclass
+class FrontmatterSpan:
+    """frontmatter 在原文里的位置，Scanner 解析、Fixer 插入共用。"""
+
+    raw: str          # 两条 --- 之间的 YAML 文本
+    insert_at: int    # 开头 --- 行之后的偏移（插入新字段的位置）
+    body_start: int   # 结尾 --- 行之后的偏移（正文起点）
+    newline: str      # 该文件使用的换行符
+
+
+def locate_frontmatter(text: str) -> Optional[FrontmatterSpan]:
+    """frontmatter 必须从文件第一行开始，且以单独一行 --- 闭合；否则返回 None。"""
+    start = 1 if text.startswith(_BOM) else 0
+    lines = text[start:].splitlines(keepends=True)
+    if not lines or lines[0].strip() != "---":
+        return None
+    newline = "\r\n" if lines[0].endswith("\r\n") else "\n"
+    offset = start + len(lines[0])
+    insert_at = offset
+    raw_parts: list[str] = []
+    for line in lines[1:]:
+        if line.strip() == "---":
+            return FrontmatterSpan("".join(raw_parts), insert_at, offset + len(line), newline)
+        raw_parts.append(line)
+        offset += len(line)
+    return None
+
+
+def parse_frontmatter(text: str) -> tuple[dict[str, Any], str, Optional[str]]:
+    """返回 (frontmatter dict, 正文, 错误原因)。错误原因为 None 表示解析正常。"""
+    span = locate_frontmatter(text)
+    if span is None:
+        if text.lstrip(_BOM).startswith("---"):
+            return {}, text, "frontmatter 未闭合（缺少结尾的 ---）"
+        return {}, text, "没有 frontmatter（文件开头不是 ---）"
+    body = text[span.body_start:]
+    try:
+        data = yaml.safe_load(span.raw) or {}
+    except yaml.YAMLError as e:
+        first = (str(e).splitlines() or [""])[0]
+        return {}, body, f"frontmatter YAML 解析失败：{first}"
+    if not isinstance(data, dict):
+        return {}, body, "frontmatter 不是键值映射"
+    return data, body, None
 
 
 def _parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
-    """返回 (frontmatter dict, 去掉 frontmatter 后的正文)。解析失败则返回 ({}, 原文)。"""
-    m = _FRONTMATTER_RE.match(text)
-    if not m:
-        return {}, text
-    raw = m.group(1)
-    body = text[m.end():]
-    try:
-        data = yaml.safe_load(raw) or {}
-    except yaml.YAMLError:
-        data = {}
-    if not isinstance(data, dict):
-        data = {}
-    return data, body
+    """兼容旧接口：返回 (frontmatter dict, 正文)，失败时 dict 为空。"""
+    fm, body, _err = parse_frontmatter(text)
+    return fm, body
 
 
 def _extract_deps(fm: dict[str, Any]) -> tuple[list[str], list[str]]:
     """从 metadata.requires 里提取 skill 依赖和 bin 依赖。"""
     meta = fm.get("metadata") or {}
+    if not isinstance(meta, dict):
+        return [], []
     req = meta.get("requires") or {}
     if not isinstance(req, dict):
         return [], []
@@ -44,50 +83,97 @@ def _extract_deps(fm: dict[str, Any]) -> tuple[list[str], list[str]]:
     return [str(s) for s in skills], [str(b) for b in bins]
 
 
-def scan_skill_dir(dir_path: Path, source: str) -> list[Skill]:
-    """扫描一个目录，把它下面所有含 SKILL.md 的子目录当成 skill。"""
+def _norm_version(v: Any) -> Optional[str]:
+    """YAML 会把 1.0 解析成 float、0 解析成 int；统一成 str，缺失/空为 None。"""
+    if v is None:
+        return None
+    s = str(v).strip()
+    return s or None
+
+
+def _as_bool(v: Any) -> bool:
+    if isinstance(v, str):
+        return v.strip().lower() in ("true", "yes", "1")
+    return bool(v)
+
+
+def _count_files(root: Path) -> int:
+    """统计文件数，跳过 .git / node_modules / .venv 等，且不跟随软链目录。"""
+    n = 0
+    for _dirpath, dirs, files in os.walk(root):
+        dirs[:] = [d for d in dirs if d not in _SKIP_DIRS]
+        n += len(files)
+    return n
+
+
+def scan_skill_dir(
+    dir_path: Path,
+    source: str,
+    seen: Optional[dict[str, Skill]] = None,
+) -> list[Skill]:
+    """扫描一个目录，把它下面所有含 SKILL.md 的子目录当成 skill。
+
+    seen: realpath -> Skill。同一个真实目录经多条路径（软链）出现时只保留第一个，
+    其余路径记入 aliases，避免产生假的 same-name / duplicate。
+    """
     skills: list[Skill] = []
+    if seen is None:
+        seen = {}
     if not dir_path.is_dir():
         return skills
+    try:
+        entries = sorted(dir_path.iterdir())
+    except OSError:
+        return skills
 
-    for entry in sorted(dir_path.iterdir()):
+    for entry in entries:
         if not entry.is_dir():
             continue
         skill_md = entry / "SKILL.md"
         if not skill_md.is_file():
             continue
 
-        try:
-            text = skill_md.read_text(encoding="utf-8", errors="replace")
-        except OSError:
+        real = os.path.realpath(entry)
+        if real in seen:
+            if str(entry) not in seen[real].aliases:
+                seen[real].aliases.append(str(entry))
             continue
 
-        fm, _body = _parse_frontmatter(text)
+        load_error: Optional[str] = None
+        fm: dict[str, Any] = {}
+        try:
+            text = skill_md.read_text(encoding="utf-8", errors="replace")
+        except OSError as e:
+            load_error = f"读取 SKILL.md 失败：{e}"
+        else:
+            fm, _body, load_error = parse_frontmatter(text)
+
         deps, bins = _extract_deps(fm)
-
-        file_count = sum(
-            1 for p in entry.rglob("*") if p.is_file() and ".git" not in p.parts
-        )
-
-        skills.append(Skill(
+        skill = Skill(
             name=str(fm.get("name") or entry.name),
             path=str(entry),
             source=source,
             description=str(fm.get("description") or "").strip(),
-            version=fm.get("version"),
+            version=_norm_version(fm.get("version")),
             dependencies=deps,
             bins=bins,
             license=fm.get("license"),
-            disable_model_invocation=bool(fm.get("disable-model-invocation", False)),
-            file_count=file_count,
+            disable_model_invocation=_as_bool(fm.get("disable-model-invocation", False)),
+            file_count=_count_files(entry),
             raw=fm,
-        ))
+            id=f"{source}:{entry.name}",
+            real_path=real,
+            load_error=load_error,
+        )
+        seen[real] = skill
+        skills.append(skill)
     return skills
 
 
 def scan_sources(sources: dict[str, str]) -> list[Skill]:
     """扫描多个源。sources: {source_label: dir_path}"""
     all_skills: list[Skill] = []
+    seen: dict[str, Skill] = {}
     for label, path in sources.items():
-        all_skills.extend(scan_skill_dir(Path(path), label))
+        all_skills.extend(scan_skill_dir(Path(path), label, seen))
     return all_skills
