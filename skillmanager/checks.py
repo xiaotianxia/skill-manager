@@ -1,0 +1,197 @@
+'''扩展诊断规则：软链、安全、来源、描述触发语、重复分类、同名取舍建议。
+
+和 analyzer.py 的区别：这里的规则要读磁盘或依赖 provenance，由 engine 在扫描之后统一调用；
+Analyzer 本身保持纯函数，便于测试。
+
+取舍原则（2026-11-28 与用户约定）：
+- 多数「重复」不用取舍，先分类：别名不报；同套件兄弟默认只建议改描述；
+- 同名必须取舍时按：内容是否相同 > 版本 > 修改时间；内置 skill 只读；判断不了就只列差异，不下结论；
+- 输出「保留建议 + 理由 + 置信度」，不替用户决定。
+'''
+from __future__ import annotations
+
+import hashlib
+import os
+import re
+from difflib import SequenceMatcher
+from typing import Any
+
+from . import config
+from .models import CRITICAL, ERROR, INFO, WARN, Issue, Skill
+from .security import CRIT, scan_skill
+
+_TRIGGER_RE = re.compile(
+    r'use when|use this|use for|use it|use to |use if|when (?:the )?user|when to use|triggers? (?:on|when)'
+    r'|invoke when|activate when|使用|触发|当用户|用于|适用|调用', re.I)
+_ALIAS_HINT = ('→', '->', 'alias', '别名', '兼容', 'compat', 'forward', '转发', 'redirect')
+
+
+def _short(desc: str) -> bool:
+    if re.search(r'[\u4e00-\u9fff]', desc):
+        return len(desc) < 40
+    return len(desc.split()) < 8
+
+
+def check_symlinks(skills: list[Skill]) -> list[Issue]:
+    out: list[Issue] = []
+    for s in skills:
+        if s.link_broken:
+            out.append(Issue(
+                rule='broken-symlink', severity=ERROR, message='软链指向的目标不存在',
+                skills=[s.name], skill_ids=[s.id],
+                suggestion='目标已被删除或移动：把软链指向真身，或者直接移除这个软链。',
+                data={'chain': s.link_chain}))
+        elif len(s.link_chain) >= 2:
+            out.append(Issue(
+                rule='double-hop-symlink', severity=WARN,
+                message='双跳软链（要解析 %d 次才到真身）' % len(s.link_chain),
+                skills=[s.name], skill_ids=[s.id],
+                suggestion='改成直接指向真身的单跳软链，中间一环失效时不会连带断掉。',
+                data={'chain': s.link_chain, 'target': s.real_path}))
+    return out
+
+
+def check_security(skills: list[Skill]) -> list[Issue]:
+    out: list[Issue] = []
+    for s in skills:
+        if s.link_broken:
+            continue
+        hits = scan_skill(s.real_path or s.path)
+        if not hits:
+            continue
+        crit = any(h['level'] == CRIT for h in hits)
+        labels = '、'.join(sorted({h['label'] for h in hits}))
+        out.append(Issue(
+            rule='security-risk', severity=CRITICAL if crit else ERROR,
+            message='发现 %d 处疑似高风险写法：%s' % (len(hits), labels),
+            skills=[s.name], skill_ids=[s.id],
+            suggestion='这是静态规则匹配，可能有误报：先人工复核命中的行；确认有风险就禁用这个 skill（可回滚）。',
+            data={'hits': hits}))
+    return out
+
+
+def check_provenance(skills: list[Skill]) -> list[Issue]:
+    out: list[Issue] = []
+    for s in skills:
+        if s.link_broken or s.origin or s.source == config.BUNDLED_LABEL:
+            continue
+        out.append(Issue(
+            rule='unknown-source', severity=INFO, message='来源未知，无法追踪更新',
+            skills=[s.name], skill_ids=[s.id],
+            suggestion='如果是自己写或改过的，标为「本地定制」；是别人的，补登记来源后才能做落后检测。'))
+    return out
+
+
+def check_trigger(skills: list[Skill]) -> list[Issue]:
+    out: list[Issue] = []
+    for s in skills:
+        d = s.description
+        if not d or s.load_error or _short(d) or _TRIGGER_RE.search(d):
+            continue
+        out.append(Issue(
+            rule='description-no-trigger', severity=INFO, message='描述里没有写清什么时候该用',
+            skills=[s.name], skill_ids=[s.id],
+            suggestion='加一句触发场景（“用户要……时使用”），再加一句不负责什么，模型才不会乱触发。'))
+    return out
+
+
+# ---------- 重复 / 同名 ----------
+
+def _prefix(name: str) -> str:
+    parts = re.split(r'[-_:.]', name.lower())
+    return parts[0] if len(parts) > 1 and len(parts[0]) >= 3 else ''
+
+
+def is_alias(a: Skill, b: Skill) -> bool:
+    '''a 的描述是在指向 b（兼容入口 / 别名），属于刻意转发，不算重复。'''
+    d = a.description.lower()
+    return b.name.lower() in d and any(k in d for k in _ALIAS_HINT)
+
+
+def content_hash(skill: Skill) -> str:
+    try:
+        with open(os.path.join(skill.real_path or skill.path, 'SKILL.md'), 'rb') as f:
+            return hashlib.sha1(f.read()).hexdigest()
+    except OSError:
+        return ''
+
+
+def _ver(v: Any) -> tuple:
+    return tuple(int(x) for x in re.findall(r'\d+', str(v or ''))[:3])
+
+
+def _mtime(skill: Skill) -> float:
+    try:
+        return os.path.getmtime(os.path.join(skill.real_path or skill.path, 'SKILL.md'))
+    except OSError:
+        return 0.0
+
+
+def decide_keep(a: Skill, b: Skill) -> dict[str, Any]:
+    '''两个冲突的 skill 该留哪个。判断不了就 keep=None，只列差异，不替用户决定。'''
+    none = {'keep': None, 'drop': None, 'confidence': 'none'}
+    if config.protect_reason(a) or config.protect_reason(b):
+        return {**none, 'reason': '其中有内置 skill（只读，随应用升级会被覆盖），请手动决定'}
+    ha, hb = content_hash(a), content_hash(b)
+    if ha and ha == hb:
+        return {'keep': a.id, 'drop': b.id, 'confidence': 'high', 'reason': '两份 SKILL.md 内容完全相同，留一份即可'}
+    va, vb = _ver(a.version), _ver(b.version)
+    if va and vb and va != vb:
+        keep, drop = (a, b) if va > vb else (b, a)
+        return {'keep': keep.id, 'drop': drop.id, 'confidence': 'mid',
+                'reason': '%s 版本更新（%s > %s）；没有核对哪份被本地改过' % (keep.id, keep.version, drop.version)}
+    ma, mb = _mtime(a), _mtime(b)
+    if ma and mb and abs(ma - mb) > 1:
+        keep, drop = (a, b) if ma > mb else (b, a)
+        return {'keep': keep.id, 'drop': drop.id, 'confidence': 'low',
+                'reason': '没有可比较的版本号，只能按修改时间判断（置信度低）'}
+    return {**none, 'reason': '没有足够依据判断，只列出差异供你选择'}
+
+
+def check_duplicates(skills: list[Skill], threshold: float) -> list[Issue]:
+    out: list[Issue] = []
+    cands = [s for s in skills if s.description and not s.load_error]
+    for i in range(len(cands)):
+        a = cands[i]
+        for j in range(i + 1, len(cands)):
+            b = cands[j]
+            if a.name == b.name:
+                continue
+            sm = SequenceMatcher(None, a.description.lower(), b.description.lower())
+            # real_quick_ratio / quick_ratio 是 ratio 的上界，低于阈值可直接跳过
+            if sm.real_quick_ratio() < threshold or sm.quick_ratio() < threshold:
+                continue
+            sim = sm.ratio()
+            if sim < threshold or is_alias(a, b) or is_alias(b, a):
+                continue
+            pa = _prefix(a.name)
+            if pa and pa == _prefix(b.name):
+                out.append(Issue(
+                    rule='sibling-overlap', severity=INFO,
+                    message='同套件 skill 描述高度相似（%d%%），多半来自共用模板，不是功能重复' % round(sim * 100),
+                    skills=[a.name, b.name], skill_ids=[a.id, b.id],
+                    suggestion='不用取舍：把两边的描述改成互斥，写清什么时候用 A、什么时候用 B。',
+                    data={'class': 'sibling', 'sim': round(sim, 3)}))
+                continue
+            out.append(Issue(
+                rule='duplicate-description', severity=WARN,
+                message='功能疑似重复（描述相似度 %d%%）' % round(sim * 100),
+                skills=[a.name, b.name], skill_ids=[a.id, b.id],
+                suggestion='对比两者：先试着把描述分流成互斥；确认是真重复再停用其中一个（可回滚）。',
+                data={'class': 'real', 'sim': round(sim, 3), **decide_keep(a, b)}))
+    return out
+
+
+def enrich_same_name(skills: list[Skill], issues: list[Issue]) -> None:
+    by_id = {s.id: s for s in skills}
+    for i in issues:
+        if i.rule in ('same-name', 'version-conflict') and len(i.skill_ids) == 2:
+            a, b = by_id.get(i.skill_ids[0]), by_id.get(i.skill_ids[1])
+            if a and b:
+                i.data = {'class': 'same-name', **decide_keep(a, b)}
+
+
+def run_extra(skills: list[Skill], issues: list[Issue]) -> list[Issue]:
+    '''Analyzer 之外的规则，返回新增的问题（同时给已有的同名问题补上取舍建议）。'''
+    enrich_same_name(skills, issues)
+    return check_symlinks(skills) + check_security(skills) + check_provenance(skills) + check_trigger(skills)

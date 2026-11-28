@@ -69,3 +69,8 @@ def protect_reason(skill) -> Optional[str]:
     if skill.source == BUNDLED_LABEL:
         return "内置 skill（随应用分发，升级时会被覆盖）"
     return protect_reason_for_path(skill.real_path or skill.path)
+
+
+def registry_path() -> Path:
+    """用户手工登记的来源（本地定制、补登记的 repo 等）。"""
+    return data_dir() / "provenance.json"

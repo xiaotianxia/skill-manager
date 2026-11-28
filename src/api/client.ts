@@ -1,0 +1,54 @@
+import type { FixResult, ScanResult } from "./types";
+
+interface Runtime {
+  api: string;
+  token: string;
+}
+
+declare global {
+  interface Window {
+    /** Tauri 壳在引擎握手后通过 initialization_script 注入 */
+    __LYNX__?: Partial<Runtime>;
+  }
+}
+
+function runtime(): Runtime {
+  const injected = window.__LYNX__ ?? {};
+  return {
+    api: injected.api ?? import.meta.env.VITE_LYNX_API ?? "http://127.0.0.1:8765",
+    token: injected.token ?? import.meta.env.VITE_LYNX_TOKEN ?? "",
+  };
+}
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function request<T>(path: string, body?: unknown): Promise<T> {
+  const { api, token } = runtime();
+  let res: Response;
+  try {
+    res = await fetch(api + path, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { "Content-Type": "application/json", "X-SkillManager-Token": token },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch {
+    throw new ApiError("engine-unreachable");
+  }
+  if (!res.ok) {
+    const payload = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new ApiError(payload.error ?? `HTTP ${res.status}`, res.status);
+  }
+  return (await res.json()) as T;
+}
+
+export const lynxApi = {
+  scan: () => request<ScanResult>("/api/scan", {}),
+  /** 真正写盘：dry_run 必须显式关闭；skillIds 限定只处理这些 skill */
+  fix: (skillIds: string[]) =>
+    request<FixResult>("/api/fix", { dry_run: false, skill_ids: skillIds }),
+};

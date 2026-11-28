@@ -34,7 +34,14 @@ def main(argv: list[str] | None = None) -> int:
                         help="只预览安全修复计划，不落盘")
     parser.add_argument("--fix-version", "--version", dest="fix_version", default="0.1.0",
                         help="--fix 补 version 时使用的版本号（默认 0.1.0；--version 为兼容旧用法的别名）")
+    parser.add_argument("--serve", action="store_true", help="启动本地 HTTP API（桌面应用使用同一个引擎）")
+    parser.add_argument("--port", type=int, default=8765, help="--serve 的端口（0 = 系统分配）")
     args = parser.parse_args(argv)
+
+    if args.serve:
+        from skillmanager.api import serve
+        serve(args.port)
+        return 0
 
     if not 0 < args.dup_threshold <= 1:
         parser.error("--dup-threshold 必须在 (0, 1] 之间")

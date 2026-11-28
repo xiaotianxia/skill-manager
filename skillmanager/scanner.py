@@ -106,6 +106,29 @@ def _count_files(root: Path) -> int:
     return n
 
 
+def _link_chain(entry: Path) -> list[str]:
+    """软链每一跳的目标路径；不是软链返回空列表。"""
+    chain: list[str] = []
+    p = str(entry)
+    while os.path.islink(p) and len(chain) < 10:
+        target = os.readlink(p)
+        p = target if os.path.isabs(target) else os.path.normpath(os.path.join(os.path.dirname(p), target))
+        chain.append(p)
+    return chain
+
+
+def _broken_link_skill(entry: Path, source: str) -> Skill:
+    return Skill(
+        name=entry.name,
+        path=str(entry),
+        source=source,
+        id=f"{source}:{entry.name}",
+        real_path=str(entry),
+        link_broken=True,
+        link_chain=_link_chain(entry),
+    )
+
+
 def scan_skill_dir(
     dir_path: Path,
     source: str,
@@ -127,6 +150,9 @@ def scan_skill_dir(
         return skills
 
     for entry in entries:
+        if entry.is_symlink() and not entry.exists():
+            skills.append(_broken_link_skill(entry, source))
+            continue
         if not entry.is_dir():
             continue
         skill_md = entry / "SKILL.md"
@@ -164,6 +190,7 @@ def scan_skill_dir(
             id=f"{source}:{entry.name}",
             real_path=real,
             load_error=load_error,
+            link_chain=_link_chain(entry),
         )
         seen[real] = skill
         skills.append(skill)

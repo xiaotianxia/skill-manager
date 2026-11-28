@@ -1,0 +1,121 @@
+'''安全扫描：对 skill 目录下的文本文件做静态规则匹配。只读，不执行任何代码。
+
+只报「强特征」，宁可漏报也不乱报；命中的都只是「疑似」，需要人工复核。
+密钥类命中只保留前 4 个字符，绝不把完整密钥写进报告或界面。
+'''
+from __future__ import annotations
+
+import os
+import re
+from typing import Any
+
+SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__'}
+SCRIPT_EXT = {'.sh', '.bash', '.zsh', '.py', '.js', '.mjs', '.ts'}
+TEXT_EXT = SCRIPT_EXT | {'.md', '.markdown', '.txt', '.json', '.yaml', '.yml', '.toml', '.env', '.cfg', '.ini'}
+MAX_FILE = 256 * 1024
+MAX_FILES = 300
+MAX_HITS = 30
+PER_RULE_FILE = 3
+CRIT, HIGH = 'critical', 'high'
+
+_CRED_RE = re.compile(r'(?:~|\$HOME|\$\{HOME\}|/Users/[^/\s]+|/home/[^/\s]+)/\.(?:aws|ssh|gnupg|kube|netrc|npmrc|config/gcloud)\b')
+_NET_RE = re.compile(r'\b(?:curl|wget|nc|ncat|scp|rsync|sftp)\b')
+_READ_RE = re.compile(r'\b(?:cat|cp|scp|rsync|tar|zip|base64|head|tail|less|grep)\b|\bfor\s+\w+\s+in\b')
+
+# 密钥：任何位置都查（文档里贴了真密钥一样危险）
+_SECRETS = [
+    ('secret-aws', 'AWS access key', re.compile(r'\b(?:AKIA|ASIA)[0-9A-Z]{16}\b')),
+    ('secret-github', 'GitHub token', re.compile(r'\bgh[pousr]_[A-Za-z0-9]{36,}\b')),
+    ('secret-private-key', '私钥内容', re.compile(r'-----BEGIN (?:RSA |EC |DSA |OPENSSH |PGP )?PRIVATE KEY')),
+    ('secret-slack', 'Slack token', re.compile(r'\bxox[abprs]-[A-Za-z0-9-]{10,}')),
+    ('secret-api-key', 'sk- 开头的 API key', re.compile(r'\bsk-[A-Za-z0-9_-]{32,}\b')),
+]
+
+# 命令：只查脚本文件和 markdown 代码块里的行，正文散文里的"不要 curl | sh"不算
+_CMDS = [
+    ('remote-exec', CRIT, 'curl | sh 远程执行', re.compile(r'\b(?:curl|wget)\b[^\n|;]*\|\s*(?:sudo\s+)?(?:bash|sh|zsh)\b')),
+    ('obfuscated-exec', CRIT, 'base64 解码后直接执行', re.compile(r'base64\s+(?:-d|-D|--decode)[^\n]*\|\s*(?:bash|sh|zsh)\b')),
+    ('reverse-shell', CRIT, '反弹 shell', re.compile(r'/dev/(?:tcp|udp)/|\bnc\s+-\w*e\b')),
+    ('upload-file', HIGH, '把本地文件作为请求体外发', re.compile(r'\b(?:curl|wget)\b[^\n]*(?:-d\s*@|--data(?:-binary|-raw|-urlencode)?[ =]@|--upload-file|\s-T\s|-F\s*\S*=@)')),
+    ('destructive-rm', HIGH, '递归删除根目录或家目录', re.compile(r'\brm\s+-\w*[rR]\w*\s+(?:-\w+\s+)*(?:/|~|\$HOME)/?\*?(?:\s|$|[\x27\x22])')),
+]
+
+
+def _placeholder(s: str) -> bool:
+    low = s.lower()
+    if any(w in low for w in ('xxxx', 'example', 'your', 'placeholder', 'dummy', 'sample', '0000000')):
+        return True
+    return len(set(s)) < 8
+
+
+def _mask(line: str) -> str:
+    for _rule, _label, rx in _SECRETS:
+        line = rx.sub(lambda m: m.group(0)[:4] + '…(已隐去)', line)
+    return line[:140]
+
+
+def _hit(rel: str, no: int, rule: str, level: str, label: str, snippet: str) -> dict[str, Any]:
+    return {'file': rel, 'line': no, 'rule': rule, 'level': level, 'label': label, 'snippet': snippet}
+
+
+def scan_text(rel: str, text: str, is_script: bool) -> list[dict[str, Any]]:
+    hits: list[dict[str, Any]] = []
+    in_fence = False
+    for no, raw in enumerate(text.splitlines(), 1):
+        line = raw.strip()
+        if not is_script and line.startswith('```'):
+            in_fence = not in_fence
+            continue
+        for rule, label, rx in _SECRETS:
+            m = rx.search(raw)
+            if m and not _placeholder(m.group(0)):
+                hits.append(_hit(rel, no, rule, CRIT, label, _mask(line)))
+        if not (is_script or in_fence) or line.startswith('#'):
+            continue
+        for rule, level, label, rx in _CMDS:
+            if rx.search(raw):
+                hits.append(_hit(rel, no, rule, level, label, _mask(line)))
+        if _CRED_RE.search(raw) and _READ_RE.search(raw):
+            net = bool(_NET_RE.search(raw))
+            hits.append(_hit(rel, no, 'cred-access', CRIT if net else HIGH,
+                             '读取凭证文件并外发' if net else '读取凭证文件', _mask(line)))
+    return hits
+
+
+def scan_skill(root: str) -> list[dict[str, Any]]:
+    '''扫描一个 skill 目录，返回命中列表（已去重、限量）。目录不存在返回空列表。'''
+    hits: list[dict[str, Any]] = []
+    if not root or not os.path.isdir(root):
+        return hits
+    seen: dict[tuple[str, str], int] = {}
+    n_files = 0
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        for fn in sorted(files):
+            ext = os.path.splitext(fn)[1].lower()
+            if ext not in TEXT_EXT:
+                continue
+            full = os.path.join(dirpath, fn)
+            try:
+                if os.path.islink(full) or os.path.getsize(full) > MAX_FILE:
+                    continue
+                with open(full, 'r', encoding='utf-8', errors='ignore') as f:
+                    text = f.read()
+            except OSError:
+                continue
+            n_files += 1
+            if n_files > MAX_FILES:
+                return hits
+            rel = os.path.relpath(full, root)
+            for h in scan_text(rel, text, ext in SCRIPT_EXT):
+                key = (h['rule'], rel)
+                seen[key] = seen.get(key, 0) + 1
+                if seen[key] <= PER_RULE_FILE and len(hits) < MAX_HITS:
+                    hits.append(h)
+    return hits
+
+
+def worst_level(hits: list[dict[str, Any]]) -> str:
+    if any(h['level'] == CRIT for h in hits):
+        return CRIT
+    return HIGH if hits else ''

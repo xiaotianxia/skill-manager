@@ -28,6 +28,9 @@ class Skill:
     real_path: str = ""                                    # realpath（解软链后）
     load_error: Optional[str] = None                       # frontmatter/读取失败原因
     aliases: list[str] = field(default_factory=list)       # 指向同一真实目录的其他路径
+    link_chain: list[str] = field(default_factory=list)    # 软链每一跳的目标路径（非软链为空）
+    link_broken: bool = False                              # 软链指向的目标不存在
+    origin: dict[str, Any] = field(default_factory=dict)   # 来源登记（kind/ref/hash/state…），空表示来源未知
 
     def __post_init__(self) -> None:
         if not self.id:
@@ -59,6 +62,7 @@ class Issue:
     """一条诊断结果。
 
     skills 是展示用的名字（前端兼容，可能重名）；skill_ids 是精确引用，程序化处理一律用它。
+    data 放规则自己的结构化证据（命中行、软链链路、取舍建议……），供 CLI 和界面展示。
     """
 
     rule: str
@@ -67,6 +71,7 @@ class Issue:
     skills: list[str] = field(default_factory=list)
     suggestion: str = ""
     skill_ids: list[str] = field(default_factory=list)
+    data: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -76,4 +81,5 @@ class Issue:
             "skills": self.skills,
             "skill_ids": self.skill_ids,
             "suggestion": self.suggestion,
+            "data": self.data,
         }

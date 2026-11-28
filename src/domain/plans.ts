@@ -1,0 +1,122 @@
+import type { ScanIssue, ScanSkill } from "../api/types";
+import { KINDS, RULE_KIND, type Kind } from "./kinds";
+
+/** 治理向导的数据：每类问题一份方案，逐项列出证据、预览 diff 和默认动作 */
+
+export interface DiffLine {
+  sign: "+" | "-" | " ";
+  text: string;
+}
+
+export interface PlanItem {
+  skillId: string;
+  name: string;
+  evidence: string;
+  code?: string;
+  diff: DiffLine[];
+  /** 默认选中的动作下标 */
+  defaultChoice: number;
+  /** 引擎能真正写入的项（目前只有补 version） */
+  fixable: boolean;
+  /** 在可写方案里，引擎处理不了的项：动作锁定为「跳过」 */
+  locked: boolean;
+}
+
+export interface WizardPlan {
+  kind: Kind;
+  items: PlanItem[];
+  /** 方案里有项可以真正写入；否则整个向导只做预览 */
+  writable: boolean;
+}
+
+const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const asText = (v: unknown): string =>
+  typeof v === "string" || typeof v === "number" ? String(v) : "";
+const asRecord = (v: unknown): Record<string, unknown> =>
+  typeof v === "object" && v !== null ? (v as Record<string, unknown>) : {};
+
+const oneLine = (s: string, max: number): string => {
+  const flat = s.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+};
+
+const nameOf = (issue: ScanIssue): string => issue.skills.join(" ≈ ") || "?";
+
+function baseItem(issue: ScanIssue): PlanItem {
+  return {
+    skillId: issue.skill_ids[0] ?? "",
+    name: nameOf(issue),
+    evidence: issue.message,
+    diff: [],
+    defaultChoice: 0,
+    fixable: false,
+    locked: false,
+  };
+}
+
+function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): PlanItem {
+  const item = baseItem(issue);
+  const data = issue.data ?? {};
+
+  if (kind === "sec") {
+    const hits = asList(data.hits).map(asRecord);
+    if (hits.length) {
+      item.code = hits
+        .map((h) => `${asText(h.file)}:${asText(h.line)}  ${asText(h.snippet)}`)
+        .join("\n");
+      item.diff = hits.map((h) => ({
+        sign: "-" as const,
+        text: `${asText(h.file)}:${asText(h.line)}  ${asText(h.label)}`,
+      }));
+    }
+    item.defaultChoice = issue.severity === "critical" ? 0 : 1;
+  } else if (kind === "brk") {
+    const chain = asList(data.chain).map(asText);
+    const target = asText(data.target);
+    if (chain.length) item.diff.push({ sign: "-", text: chain.join(" -> ") });
+    if (target) item.diff.push({ sign: "+", text: `-> ${target}` });
+  } else if (kind === "weak") {
+    const desc = skills.get(issue.skill_ids[0] ?? "")?.description ?? "";
+    if (desc) item.diff.push({ sign: "-", text: `description: ${oneLine(desc, 120)}` });
+  } else if (kind === "dup") {
+    item.defaultChoice = 2; // 保留：重复判断有误报，默认不动
+  }
+  return item;
+}
+
+function unknownSourceItems(list: ScanIssue[]): PlanItem[] {
+  const merged = new Map<string, { name: string; notes: string[]; fixable: boolean }>();
+  for (const issue of list) {
+    issue.skill_ids.forEach((id, idx) => {
+      const entry = merged.get(id) ?? { name: issue.skills[idx] ?? id, notes: [], fixable: false };
+      entry.notes.push(issue.message);
+      if (issue.rule === "missing-version") entry.fixable = true;
+      merged.set(id, entry);
+    });
+  }
+  return [...merged].map(([id, e]) => ({
+    skillId: id,
+    name: e.name,
+    evidence: e.notes.join("；"),
+    diff: e.fixable ? [{ sign: "+" as const, text: "version: 0.1.0" }] : [],
+    defaultChoice: e.fixable ? 0 : 1,
+    fixable: e.fixable,
+    locked: !e.fixable,
+  }));
+}
+
+export function buildPlans(
+  issues: ScanIssue[],
+  skills: ScanSkill[],
+): Partial<Record<Kind, WizardPlan>> {
+  const byId = new Map(skills.map((s) => [s.id, s] as const));
+  const plans: Partial<Record<Kind, WizardPlan>> = {};
+  for (const kind of KINDS) {
+    const list = issues.filter((i) => RULE_KIND[i.rule] === kind);
+    if (!list.length) continue;
+    const items =
+      kind === "unk" ? unknownSourceItems(list) : list.map((i) => itemFor(kind, i, byId));
+    plans[kind] = { kind, items, writable: items.some((i) => i.fixable) };
+  }
+  return plans;
+}

@@ -95,6 +95,12 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
         raise ApiError(400, str(e))
 
     skills, issues = _analyze(payload)
+    ids = payload.get('skill_ids')
+    if ids is not None:
+        if not isinstance(ids, list) or not all(isinstance(x, str) for x in ids):
+            raise ApiError(400, 'skill_ids 必须是字符串数组')
+        wanted = set(ids)
+        issues = [i for i in issues if wanted & set(i.skill_ids)]
     fixer = Fixer(skills, issues)
     results = fixer.apply(version=version, dry_run=dry_run)
     return {
