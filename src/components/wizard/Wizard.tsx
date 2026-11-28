@@ -1,0 +1,194 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { lynxApi } from '../../api/client';
+import { KIND_TONE } from '../../domain/kinds';
+import type { WizardPlan } from '../../domain/plans';
+import { fixIds, initialChoices, isSkip } from '../../domain/wizard';
+import { useEntered } from '../../hooks/useEntered';
+import { useI18n } from '../../i18n/I18nProvider';
+import { GUIDES, WIZARD_ACTIONS } from '../../i18n/guides';
+import { useToast } from '../common/Toast';
+import type { Row, RowState } from './ActionRows';
+import { ChooseStep } from './ChooseStep';
+import { ConfirmStep } from './ConfirmStep';
+import { DoneStep } from './DoneStep';
+import { ProgressStep } from './ProgressStep';
+import { ReviewStep } from './ReviewStep';
+import { Stepper } from './Stepper';
+import { WizardHeader } from './WizardHeader';
+
+type Phase = 'edit' | 'run' | 'done';
+
+interface Props {
+  plan: WizardPlan;
+  /** 这类问题的总数，显示在抽屉标题左侧 */
+  count: number;
+  onClose: () => void;
+  /** 写盘成功后通知外层重新扫描 */
+  onApplied: () => void;
+}
+
+/** 治理向导抽屉：复核 → 选动作 → 确认写入 → 完成。方案在打开时定格，写盘后重新扫描也不会改变它。 */
+export function Wizard({ plan, count, onClose, onApplied }: Props) {
+  const { lang, t } = useI18n();
+  const toast = useToast();
+  const entered = useEntered();
+  const panel = useRef<HTMLElement>(null);
+
+  const guide = GUIDES[plan.kind][lang];
+  const actions = WIZARD_ACTIONS[plan.kind][lang];
+
+  const [step, setStep] = useState(0);
+  const [phase, setPhase] = useState<Phase>('edit');
+  const [choices, setChoices] = useState<number[]>(() => initialChoices(plan));
+  const [result, setResult] = useState<{ applied: number; snapshot: string } | null>(null);
+
+  const busy = phase === 'run';
+  // 只统计引擎真能写入的项；纯预览的方案（安全、断链等）不能显示成「将改动」
+  const ids = fixIds(plan, choices);
+  const changes = ids.length;
+  const skips = plan.items.length - changes;
+
+  const close = useCallback(() => {
+    if (!busy) onClose();
+  }, [busy, onClose]);
+
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [close]);
+
+  const choose = (item: number, option: number) =>
+    setChoices((prev) => prev.map((c, i) => (i === item ? option : c)));
+
+  const apply = async () => {
+    if (!plan.writable || ids.length === 0) return;
+    setPhase('run');
+    try {
+      const r = await lynxApi.fix(ids);
+      const applied = r.results.filter((x) => x.applied).length;
+      const folder = r.backup_dir ? r.backup_dir.split('/').pop() : undefined;
+      setResult({ applied, snapshot: folder || '-' });
+      setPhase('done');
+      onApplied();
+    } catch (err) {
+      setPhase('edit');
+      setStep(2);
+      toast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const finish = () => {
+    onClose();
+    toast(t('w.finished', { n: result?.applied ?? 0 }));
+  };
+
+  const rowState = (skipped: boolean): RowState => (skipped ? 'skipd' : phase === 'run' ? 'run' : '');
+  const rows: Row[] = plan.items.map((it, i) => ({
+    id: `${i}-${it.skillId}`,
+    name: it.name,
+    action: actions[choices[i] ?? 0] ?? '',
+    state: rowState(isSkip(choices[i] ?? 0, actions.length)),
+  }));
+
+  const current = phase === 'edit' ? step : phase === 'run' ? 2 : 3;
+  const note = plan.kind === 'unk' && (result?.applied ?? 0) > 0 ? t('w.res.unk') : undefined;
+
+  let body: ReactNode;
+  let footer: ReactNode;
+
+  if (phase === 'done' && result) {
+    body = (
+      <DoneStep
+        applied={result.applied}
+        skipped={Math.max(plan.items.length - result.applied, 0)}
+        snapshot={result.snapshot}
+        note={note}
+      />
+    );
+    footer = (
+      <>
+        <span className="ro" />
+        <button type="button" className="b-p" onClick={finish}>
+          {t('w.fin')}
+        </button>
+      </>
+    );
+  } else if (phase === 'run') {
+    body = <ProgressStep rows={rows} />;
+    footer = (
+      <>
+        <span className="ro">{t('w.snap')}</span>
+        <button type="button" className="b-p" disabled>
+          {t('w.running')}
+        </button>
+      </>
+    );
+  } else if (step === 0) {
+    body = <ReviewStep plan={plan} lead={guide.steps[0][1]} />;
+    footer = (
+      <>
+        <button type="button" className="b-g" onClick={close}>
+          {t('w.cancel')}
+        </button>
+        <span className="ro">{t('w.ro')}</span>
+        <button type="button" className="b-p" onClick={() => setStep(1)}>
+          {t('w.next')}
+        </button>
+      </>
+    );
+  } else if (step === 1) {
+    body = <ChooseStep plan={plan} choices={choices} actions={actions} lead={guide.steps[1][1]} onChoose={choose} />;
+    footer = (
+      <>
+        <button type="button" className="b-g" onClick={() => setStep(0)}>
+          {t('w.back')}
+        </button>
+        <span className="ro">{t('w.ro')}</span>
+        <button type="button" className="b-p" onClick={() => setStep(2)}>
+          {t('w.next')}
+        </button>
+      </>
+    );
+  } else {
+    body = <ConfirmStep lead={guide.steps[2][1]} changes={changes} skips={skips} rows={rows} />;
+    footer = (
+      <>
+        <button type="button" className="b-g" onClick={() => setStep(1)}>
+          {t('w.back')}
+        </button>
+        <span className="ro">{!plan.writable ? t('w.manual') : changes ? t('w.snap') : t('w.none')}</span>
+        <button type="button" className="b-p" disabled={!plan.writable || ids.length === 0} onClick={apply}>
+          {t('w.applyN', { n: changes })}
+        </button>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className={entered ? 'scrim on' : 'scrim'} onClick={close} />
+      <aside
+        ref={panel}
+        className={`wiz${entered ? ' on' : ''} t-${KIND_TONE[plan.kind]}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wizT"
+        tabIndex={-1}
+      >
+        <WizardHeader count={count} title={guide.title} desc={guide.desc} onClose={close} />
+        <Stepper steps={guide.steps} current={current} />
+        <div className="wb" key={`${phase}-${step}`}>
+          {body}
+        </div>
+        <footer className="wf">{footer}</footer>
+      </aside>
+    </>
+  );
+}

@@ -1,0 +1,181 @@
+import type { Kind } from '../domain/kinds';
+import type { Lang } from './ui';
+
+/** 每类问题的说明与处理步骤（治理页卡片和向导共用）。静态文案，可含 <code>。 */
+export interface Guide {
+  title: string;
+  desc: string;
+  /** 总览页优先列表里一句话说明为什么要处理 */
+  why: string;
+  /** 治理页主按钮，{n} 为该类问题数量 */
+  cta: string;
+  steps: ReadonlyArray<readonly [title: string, body: string]>;
+}
+
+export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
+  sec: {
+    zh: {
+      title: `安全风险`,
+      desc: `读密钥、远程执行、未知外发`,
+      why: `读密钥 · 远程执行`,
+      cta: `查看 {n} 个风险`,
+      steps: [
+        [`查看风险清单`, `Lynx 已静态扫描出 <code>curl | sh</code>、读 <code>~/.aws</code>、未知外发等危险模式。`],
+        [`逐项复核`, `确认每个 skill 的权限清单——它到底会碰你哪些文件、连哪些主机。`],
+        [`禁用或隔离`, `高风险 skill 先禁用，需要时再放行。全程只读，改动由你确认。`],
+      ],
+    },
+    en: {
+      title: `Security risk`,
+      desc: `reads secrets, runs code, exfiltration`,
+      why: `secrets · remote exec`,
+      cta: `Review {n} risks`,
+      steps: [
+        [`Review the list`, `Lynx already scanned <code>curl | sh</code>, <code>~/.aws</code> reads, unknown egress, and more.`],
+        [`Verify each`, `Confirm the permission profile — which files it touches, which hosts it calls.`],
+        [`Disable or isolate`, `Disable high-risk skills first. Read-only throughout, changes on your confirm.`],
+      ],
+    },
+  },
+  brk: {
+    zh: {
+      title: `断链 / 双跳`,
+      desc: `软链指向丢失或多次跳转`,
+      why: `软链指向丢失`,
+      cta: `预览 {n} 处修复`,
+      steps: [
+        [`定位真身`, `每个 skill 一个真身，其余是影子。Lynx 已算出 canonical 源。`],
+        [`预览重写`, `断链的影子重指向真身，双跳改为单跳。dry-run 先看 diff。`],
+        [`确认应用`, `幂等重写，失败不残留半成品，可回滚到快照。`],
+      ],
+    },
+    en: {
+      title: `Broken / double-hop`,
+      desc: `symlink targets missing or multi-hop`,
+      why: `dangling symlink`,
+      cta: `Preview {n} fixes`,
+      steps: [
+        [`Locate the true file`, `One true file per skill, the rest are shadows. Lynx already computed canonical source.`],
+        [`Preview rewrite`, `Point broken shadows at the true file, collapse double-hops. Dry-run first.`],
+        [`Apply on confirm`, `Idempotent rewrite, no half-done leftovers, rollback to snapshot.`],
+      ],
+    },
+  },
+  weak: {
+    zh: {
+      title: `描述过弱`,
+      desc: `描述太短，模型触发不准`,
+      why: `触发不准`,
+      cta: `查看 {n} 个描述`,
+      steps: [
+        [`草拟新描述`, `Lynx 生成建议描述，标注触发场景与反例。`],
+        [`diff 预览`, `新旧描述逐行对比，确认后再落盘。`],
+        [`eval 验证`, `用标准 prompt 重跑，命中率上升才算改对。`],
+      ],
+    },
+    en: {
+      title: `Weak description`,
+      desc: `too short, unreliable trigger`,
+      why: `unreliable trigger`,
+      cta: `Review {n} descriptions`,
+      steps: [
+        [`Draft a new one`, `Lynx suggests a description with trigger cases and counter-examples.`],
+        [`Diff preview`, `Line-by-line compare, then apply.`],
+        [`eval check`, `Re-run standard prompts — hit rate up means it is fixed.`],
+      ],
+    },
+  },
+  unk: {
+    zh: {
+      title: `来源未知`,
+      desc: `无法确定上游，无法追踪更新`,
+      why: `无法追踪上游`,
+      cta: `预览 {n} 项`,
+      steps: [
+        [`内容指纹匹配`, `对公共 registry 做指纹比对，尝试找回上游。`],
+        [`补登记来源`, `匹配上的自动登记 <code>repo</code> / <code>version</code>，匹配不上的标为「本地定制」。`],
+        [`开启更新追踪`, `有来源的 skill 纳入落后检测，从此可追踪。`],
+      ],
+    },
+    en: {
+      title: `Unknown source`,
+      desc: `no upstream, no update tracking`,
+      why: `no upstream trail`,
+      cta: `Preview {n} items`,
+      steps: [
+        [`Fingerprint match`, `Compare against a public registry to recover the upstream.`],
+        [`Register provenance`, `Auto-fill <code>repo</code> / <code>version</code> on match; mark the rest as local fork.`],
+        [`Enable tracking`, `Skills with a source join outdated-detection from now on.`],
+      ],
+    },
+  },
+  out: {
+    zh: {
+      title: `已落后`,
+      desc: `上游有新版本，本地未同步`,
+      why: `有更新未同步`,
+      cta: `检查 {n} 个可升级项`,
+      steps: [
+        [`查看落后 diff`, `对比本地与上游的 commit / 内容 hash。`],
+        [`判断是否 fork`, `本地改过就是「已定制」，不能直接覆盖，要合并。`],
+        [`升级 / 保留`, `干净落后直接快进升级；已定制则提示冲突，由你决定。`],
+      ],
+    },
+    en: {
+      title: `Outdated`,
+      desc: `upstream moved, local stale`,
+      why: `upstream moved on`,
+      cta: `Check {n} upgradable`,
+      steps: [
+        [`View the diff`, `Compare local vs upstream commit / content hash.`],
+        [`Fork or not`, `Locally edited means fork — merge, do not overwrite.`],
+        [`Upgrade or keep`, `Clean behind → fast-forward. Forked → show conflict, you decide.`],
+      ],
+    },
+  },
+  dup: {
+    zh: {
+      title: `重复`,
+      desc: `功能高度相似，模型可能选错`,
+      why: `模型可能选错`,
+      cta: `查看 {n} 组重复`,
+      steps: [
+        [`区分别名与真重复`, `别名是刻意转发（如 <code>lark-minutes → lark-meeting</code>），应保留；真重复才合并。`],
+        [`对比影响面`, `删掉谁？哪些 skill 依赖它？先看依赖图再决定。`],
+        [`合并或禁用`, `保留更完整的，其余禁用。删除前已知 canonical 源。`],
+      ],
+    },
+    en: {
+      title: `Duplicate`,
+      desc: `too similar, model may pick wrong`,
+      why: `model may pick wrong`,
+      cta: `Review {n} groups`,
+      steps: [
+        [`Alias vs real dupe`, `Aliases route on purpose (<code>lark-minutes → lark-meeting</code>) — keep them. Merge only real dupes.`],
+        [`Impact check`, `Which skills depend on it? Check the graph first.`],
+        [`Merge or disable`, `Keep the fuller one, disable the rest. Canonical source known before delete.`],
+      ],
+    },
+  },
+};
+
+/** 向导里每类问题的可选动作；最后一个永远是「跳过 / 保留」，下标 0 是真正会写入的动作 */
+export const WIZARD_ACTIONS: Record<Kind, Record<Lang, readonly string[]>> = {
+  sec: { zh: [`禁用`, `隔离`, `暂时保留`], en: [`Disable`, `Isolate`, `Keep for now`] },
+  brk: { zh: [`修复`, `跳过`], en: [`Fix`, `Skip`] },
+  weak: { zh: [`采用新描述`, `跳过`], en: [`Use new text`, `Skip`] },
+  unk: { zh: [`补 version`, `跳过`], en: [`Add version`, `Skip`] },
+  out: { zh: [`快进升级`, `保留本地`, `跳过`], en: [`Fast-forward`, `Keep local`, `Skip`] },
+  dup: { zh: [`合并`, `禁用副本`, `保留`], en: [`Merge`, `Disable copy`, `Keep`] },
+};
+
+const SOURCE_LABELS: Record<string, Record<Lang, string>> = {
+  'claude-code': { zh: `Claude Code`, en: `Claude Code` },
+  'alma-user': { zh: `Alma 用户`, en: `Alma user` },
+  bundled: { zh: `Alma 内置`, en: `Alma bundled` },
+};
+
+/** skill 来源的展示名；不认识的来源原样显示 */
+export function sourceLabel(key: string, lang: Lang): string {
+  return SOURCE_LABELS[key]?.[lang] ?? key;
+}

@@ -1,0 +1,61 @@
+import type { DiffLine, PlanItem, WizardPlan } from '../../domain/plans';
+import { useI18n } from '../../i18n/I18nProvider';
+import type { UiKey } from '../../i18n/ui';
+import { cssVars } from '../common/cssVars';
+import { Rich } from '../common/Rich';
+import { DiffView } from './DiffView';
+
+interface Props {
+  plan: WizardPlan;
+  choices: readonly number[];
+  actions: readonly string[];
+  lead: string;
+  onChoose: (item: number, option: number) => void;
+}
+
+function previewLines(
+  item: PlanItem,
+  choice: number,
+  actions: readonly string[],
+  t: (key: UiKey) => string,
+): DiffLine[] {
+  if (choice === 0) return item.diff.length ? item.diff : [{ sign: ' ', text: item.evidence }];
+  if (choice === actions.length - 1) return [{ sign: ' ', text: item.locked ? t('w.unsupported') : t('w.nochg') }];
+  return [{ sign: '+', text: actions[choice] ?? '' }];
+}
+
+/** 第 2 步：每项选一个动作并实时预览 diff。引擎处理不了的项被锁定为「跳过」。 */
+export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
+  const { t } = useI18n();
+  const last = actions.length - 1;
+  return (
+    <>
+      <Rich as="p" className="wlead" html={lead} />
+      <div className="dry">{t('w.dry')}</div>
+      {plan.items.map((it, i) => {
+        const choice = choices[i] ?? 0;
+        return (
+          <div className="wi" key={`${i}-${it.skillId}`} style={cssVars({ '--i': i })}>
+            <div className="r1">
+              <b className="nm">{it.name}</b>
+              <div className="wseg">
+                {actions.map((label, j) => (
+                  <button
+                    key={label}
+                    type="button"
+                    disabled={it.locked && j !== last}
+                    className={`${choice === j ? 'on' : ''}${j === last ? ' skp' : ''}`.trim()}
+                    onClick={() => onChoose(i, j)}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <DiffView lines={previewLines(it, choice, actions, t)} />
+          </div>
+        );
+      })}
+    </>
+  );
+}

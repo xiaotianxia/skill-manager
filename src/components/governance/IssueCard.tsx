@@ -1,0 +1,64 @@
+import type { Kind, Tone } from '../../domain/kinds';
+import { useI18n } from '../../i18n/I18nProvider';
+import { GUIDES } from '../../i18n/guides';
+import { format } from '../../i18n/ui';
+import { cssVars } from '../common/cssVars';
+import { ChevronIcon } from '../common/Icons';
+import { Rich } from '../common/Rich';
+
+interface Props {
+  kind: Kind;
+  tone: Tone;
+  count: number;
+  index: number;
+  open: boolean;
+  onToggle: () => void;
+  onRun: () => void;
+  onLater: () => void;
+}
+
+/** 一类问题：折叠标题 + 三步处理说明 + 进入向导的按钮 */
+export function IssueCard({ kind, tone, count, index, open, onToggle, onRun, onLater }: Props) {
+  const { lang, t } = useI18n();
+  const g = GUIDES[kind][lang];
+
+  return (
+    <article className={`iss t-${tone}${open ? ' open' : ''}`} id={`iss-${kind}`} style={cssVars({ '--i': index })}>
+      <button type="button" className="ih" onClick={onToggle}>
+        <span className="in">{count}</span>
+        <span className="it">
+          <b>{g.title}</b>
+          <em>{g.desc}</em>
+        </span>
+        <span className="ch">
+          <ChevronIcon />
+        </span>
+      </button>
+      <div className="ib">
+        <div className="ibi">
+          <div className="pad">
+            <ol className="steps">
+              {g.steps.map(([title, body], j) => (
+                <li key={title}>
+                  <span className="sn">{j + 1}</span>
+                  <h4>{title}</h4>
+                  <Rich as="p" html={body} />
+                </li>
+              ))}
+            </ol>
+            <div className="cta">
+              <button type="button" className="b-p" onClick={onRun}>
+                {format(g.cta, { n: count })}
+              </button>
+              {kind === 'sec' && (
+                <button type="button" className="b-g" onClick={onLater}>
+                  {t('later')}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </article>
+  );
+}

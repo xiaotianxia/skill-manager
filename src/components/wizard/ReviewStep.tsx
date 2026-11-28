@@ -1,0 +1,24 @@
+import type { WizardPlan } from '../../domain/plans';
+import { useI18n } from '../../i18n/I18nProvider';
+import { cssVars } from '../common/cssVars';
+import { Rich } from '../common/Rich';
+
+/** 第 1 步：逐项列出证据。证据和代码片段来自磁盘，按纯文本渲染。 */
+export function ReviewStep({ plan, lead }: { plan: WizardPlan; lead: string }) {
+  const { t } = useI18n();
+  return (
+    <>
+      <Rich as="p" className="wlead" html={lead} />
+      <div className="dry">{t('w.dry')}</div>
+      {plan.items.map((it, i) => (
+        <div className="wi" key={`${i}-${it.skillId}`} style={cssVars({ '--i': i })}>
+          <div className="r1">
+            <b className="nm">{it.name}</b>
+          </div>
+          <em>{it.evidence}</em>
+          {it.code && <pre className="code">{it.code}</pre>}
+        </div>
+      ))}
+    </>
+  );
+}

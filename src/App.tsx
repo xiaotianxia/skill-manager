@@ -1,0 +1,108 @@
+import { useCallback, useState } from 'react';
+import { Dashboard } from './components/dashboard/Dashboard';
+import { useToast } from './components/common/Toast';
+import { Governance } from './components/governance/Governance';
+import { Inventory } from './components/inventory/Inventory';
+import { Header } from './components/layout/Header';
+import { Wizard } from './components/wizard/Wizard';
+import type { Kind } from './domain/kinds';
+import type { WizardPlan } from './domain/plans';
+import type { View } from './domain/view';
+import { useScan } from './hooks/useScan';
+import { useTheme } from './hooks/useTheme';
+import { useI18n } from './i18n/I18nProvider';
+
+interface OpenWizard {
+  plan: WizardPlan;
+  count: number;
+}
+
+export default function App() {
+  const { t } = useI18n();
+  const toast = useToast();
+  const { toggle: toggleTheme } = useTheme();
+  const { model, status, scanning, refresh } = useScan();
+
+  const [view, setView] = useState<View>('dash');
+  const [openKinds, setOpenKinds] = useState<ReadonlySet<Kind>>(() => new Set<Kind>(['sec']));
+  const [wizard, setWizard] = useState<OpenWizard | null>(null);
+
+  const changeView = useCallback((next: View) => {
+    setView(next);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const goIssue = useCallback((kind?: Kind) => {
+    if (kind) setOpenKinds((prev) => new Set(prev).add(kind));
+    setView('gov');
+    if (kind) {
+      window.setTimeout(
+        () => document.getElementById(`iss-${kind}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
+        120,
+      );
+    }
+  }, []);
+
+  const toggleKind = useCallback((kind: Kind) => {
+    setOpenKinds((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(kind)) next.add(kind);
+      return next;
+    });
+  }, []);
+
+  const runKind = useCallback(
+    (kind: Kind) => {
+      const plan = model?.plans[kind];
+      if (!plan) return;
+      setWizard({ plan, count: model.kinds.find((k) => k.kind === kind)?.count ?? plan.items.length });
+    },
+    [model],
+  );
+
+  const rescan = useCallback(async () => {
+    try {
+      const next = await refresh();
+      toast(t('toast', { total: next.stats.total }));
+    } catch {
+      toast(t('offline'));
+    }
+  }, [refresh, toast, t]);
+
+  const afterApply = useCallback(() => {
+    refresh().catch(() => undefined);
+  }, [refresh]);
+
+  return (
+    <>
+      <div className="shell">
+        <Header
+          view={view}
+          onView={changeView}
+          counts={{ inv: model?.stats.total ?? 0, gov: model?.kinds.length ?? 0 }}
+          onToggleTheme={toggleTheme}
+        />
+        <main>
+          {model ? (
+            <>
+              <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} />
+              <Inventory skills={model.skills} categories={model.categories} active={view === 'inv'} />
+              <Governance
+                kinds={model.kinds}
+                active={view === 'gov'}
+                openKinds={openKinds}
+                onToggle={toggleKind}
+                onRun={runKind}
+              />
+            </>
+          ) : (
+            <div className="empty">{status === 'offline' ? t('offline') : t('loading')}</div>
+          )}
+        </main>
+      </div>
+      {wizard && (
+        <Wizard plan={wizard.plan} count={wizard.count} onClose={() => setWizard(null)} onApplied={afterApply} />
+      )}
+    </>
+  );
+}
