@@ -22,7 +22,9 @@ from typing import Any, Optional
 
 from . import __version__, config
 from .engine import analyze, build_sources
+from .catalog import build_meta
 from .fixer import Fixer, validate_version
+from .summary import build_summary, count_statuses, fix_outcome
 
 TOKEN_HEADER = "X-SkillManager-Token"
 MAX_BODY = 1_000_000
@@ -78,6 +80,7 @@ def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
     return {
         "total": len(skills),
         "issue_count": len(issues),
+        "summary": build_summary(skills, issues),
         "issues": [i.to_dict() for i in issues],
         "skills": [s.to_dict() for s in skills],
     }
@@ -94,12 +97,22 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
     except ValueError as e:
         raise ApiError(400, str(e))
 
+    raw_ids = payload.get("skill_ids")
+    skill_ids = None
+    if raw_ids is not None:
+        if not isinstance(raw_ids, list) or not all(isinstance(x, str) for x in raw_ids):
+            raise ApiError(400, "skill_ids 必须是字符串数组")
+        skill_ids = set(raw_ids)
+
     skills, issues = _analyze(payload)
     fixer = Fixer(skills, issues)
-    results = fixer.apply(version=version, dry_run=dry_run)
+    results = fixer.apply(version=version, dry_run=dry_run, skill_ids=skill_ids)
+    counts = count_statuses(results)
     return {
         "dry_run": dry_run,
         "backup_dir": str(fixer.backup_dir) if any(r.applied for r in results) else None,
+        "counts": counts,
+        "outcome": fix_outcome(counts, dry_run),
         "results": [
             {
                 "skill": r.skill_name,
@@ -214,8 +227,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self._gate(require_token=False):
             return
-        if self.path.split("?", 1)[0] == "/api/health":
+        path = self.path.split("?", 1)[0]
+        if path == "/api/health":
             self._send(200, {"ok": True, "version": __version__})
+        elif path == "/api/meta":  # 规则目录 / 结论枚举，纯静态，不含本机信息
+            self._send(200, build_meta())
         else:
             self._send(404, {"error": "not found"})
 

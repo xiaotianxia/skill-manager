@@ -33,9 +33,17 @@ export const skillManager = {
     const res = await fetch(`${BASE}/api/health`);
     return res.json();
   },
+  // 规则目录 / 结论枚举（标题、影响、修复建议、健康结论、修复结论），页面文案的唯一来源。无需 token。
+  meta: async () => {
+    const res = await fetch(`${BASE}/api/meta`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  },
   // options: { sources, use_defaults, include_bundled, dup_threshold }
+  // 返回 { total, issue_count, summary: { health: {score, verdict}, by_severity, by_rule, fixable_count }, issues, skills }
   // sources 追加到默认目录；use_defaults:false 时只扫 sources。
   scan: (options = {}) => post("/api/scan", options),
-  // options 同上，另有 { dry_run (默认 true), version }。真正写盘必须显式传 dry_run:false。
+  // options 同上，另有 { dry_run (默认 true), version, skill_ids }。真正写盘必须显式传 dry_run:false。
+  // skill_ids 不传 = 处理全部可修复项；传空数组 = 什么都不修。返回 { counts, outcome, results, backup_dir }。
   fix: (options = {}) => post("/api/fix", options),
 };

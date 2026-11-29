@@ -43,14 +43,6 @@
     .btn.primary { background: var(--ink); color: var(--ink-fg); border-color: var(--ink); }
     .btn.primary:hover { opacity: .9; background: var(--ink); }
     .btn:disabled { opacity: .45; cursor: not-allowed; transform: none; }
-    .demo-select {
-      appearance: none; font: inherit; font-size: 12px; color: var(--muted);
-      background: var(--elev); border: 1px solid var(--line); border-radius: 999px;
-      padding: 7px 28px 7px 12px; outline: none;
-      background-image: linear-gradient(45deg, transparent 50%, var(--muted) 50%), linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-      background-position: calc(100% - 14px) 50%, calc(100% - 9px) 50%;
-      background-size: 5px 5px, 5px 5px; background-repeat: no-repeat;
-    }
 
     .main { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px 24px 40px; gap: 36px; }
 
@@ -148,6 +140,21 @@
       .main { padding: 8px 16px 28px; gap: 28px; }
       .summary { gap: 18px; }
     }
+
+    .verdict-line { max-width: 560px; text-align: center; font-size: 14px; color: var(--muted); line-height: 1.6; margin-top: -12px; }
+    .verdict-line b { color: var(--fg); font-weight: 600; }
+    .token-input { width: 100%; margin: 0 0 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); font-family: var(--mono); font-size: 13px; outline: none; }
+    .token-input:focus { border-color: var(--fg); }
+    .issue-row { padding: 8px 0; border-bottom: 1px solid var(--line); }
+    .issue-row:last-child { border-bottom: 0; }
+    .issue-msg { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .fix-tag { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--line); color: var(--muted); white-space: nowrap; }
+    .fix-tag.applied { background: color-mix(in srgb, var(--good) 16%, transparent); color: var(--good); }
+    .fix-tag.failed { background: color-mix(in srgb, var(--bad) 16%, transparent); color: var(--bad); }
+    .fix-others { margin-top: 14px; font-size: 13px; color: var(--muted); }
+    .fix-others summary { cursor: pointer; padding: 4px 0; }
+    .fix-list { max-height: 46vh; overflow-y: auto; }
+    .state-card .fix-list { margin-bottom: 16px; }
   </style>
 </head>
 <body>
@@ -155,17 +162,6 @@
     <nav class="nav">
       <div class="brand"><img class="logo" src="logo.svg" alt="Lynx"><span>Lynx</span></div>
       <div class="nav-right">
-        <select class="demo-select" id="demo-state" title="原型状态切换">
-          <option value="live">实时数据</option>
-          <option value="loading">加载中</option>
-          <option value="offline">引擎离线</option>
-          <option value="empty">空态</option>
-          <option value="healthy">完全健康</option>
-          <option value="attention">需要治理</option>
-          <option value="fixing">修复中</option>
-          <option value="fix-preview">修复预览</option>
-          <option value="fixed">修复完成</option>
-        </select>
         <button class="btn" id="btn-rescan">重新扫描</button>
         <button class="btn primary" id="btn-fix">修复</button>
       </div>
@@ -175,7 +171,7 @@
 
     <div class="status">
       <span id="status-left"><span class="dot off"></span>引擎未连接</span>
-      <span id="status-right">原型状态：实时数据</span>
+      <span id="status-right"></span>
     </div>
   </div>
 
@@ -188,373 +184,331 @@
   </aside>
 
   <script>
-    const API = "http://127.0.0.1:8765";
-    const RING_LEN = 2 * Math.PI * 90;
-    const TITLE = {
-      "duplicate-description": "功能重复",
-      "missing-version": "缺少版本号",
-      "missing-description": "缺少描述",
-      "missing-dependency": "依赖缺失",
-      "same-name": "同名冲突",
-      "version-conflict": "版本冲突",
-      "vague-description": "描述含糊",
-      "nonstandard-location": "目录不规范",
-    };
+(() => {
+  // ---------- 配置 ----------
+  // 后端地址 / token 都不写死：URL 参数 > 宿主（Tauri）注入的全局变量 > 默认值
+  const params = new URLSearchParams(location.search);
+  const API = (params.get("api") || window.__SKILLMANAGER_API__ || "http://127.0.0.1:8765").replace(/\/$/, "");
+  const urlToken = params.get("token");
+  if (urlToken) {
+    sessionStorage.setItem("sm_token", urlToken);
+    history.replaceState(null, "", location.pathname); // 别把 token 留在地址栏
+  }
+  let TOKEN = window.__SKILLMANAGER_TOKEN__ || sessionStorage.getItem("sm_token") || "";
+  const RING_LEN = 2 * Math.PI * 90;
 
-    const MOCK = {
-      attention: {
-        total: 79, issue_count: 59,
-        issues: [
-          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 96%）", skills: ["lark-minutes", "lark-note"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
-          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 92%）", skills: ["lark-minutes", "lark-vc"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
-          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 91%）", skills: ["lark-minutes", "lark-vc-agent"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
-          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 94%）", skills: ["lark-note", "lark-vc"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
-          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 93%）", skills: ["lark-note", "lark-vc-agent"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
-          { rule: "duplicate-description", severity: "warn", message: "功能疑似重复（描述相似度 95%）", skills: ["lark-vc", "lark-vc-agent"], suggestion: "对比两者，保留更完整/更常用的那个，另一个可禁用或合并。" },
-          ...Array.from({ length: 52 }, (_, i) => ({
-            rule: "missing-version", severity: "warn", message: "缺少 version 字段",
-            skills: [["design-taste-frontend","find-skills","frontend-design","grill-me","html-ppt","lark-doc","magpie-quota","meegle","skill-creator","treg","browser","image-gen"][i % 12]],
-            suggestion: "在 SKILL.md frontmatter 里补 version: x.y.z"
-          })),
-          { rule: "vague-description", severity: "info", message: "描述过短（18 字符）", skills: ["lark-attendance"], suggestion: "补充触发场景和反例" },
-        ],
-        skills: Array.from({ length: 79 }, (_, i) => ({ name: "skill-" + i, source: i < 37 ? "claude-code" : "bundled", version: i < 27 ? "1.0.0" : null })),
-        health: 32,
-      },
-      healthy: {
-        total: 42, issue_count: 0, issues: [],
-        skills: Array.from({ length: 42 }, (_, i) => ({ name: "skill-" + i, source: "bundled", version: "1.0.0" })),
-        health: 100,
-      },
-      empty: { total: 0, issue_count: 0, issues: [], skills: [] },
-    };
+  // 只有「后端够不着」的状态才在前端放文案（此时拿不到 /api/meta）。
+  // 所有结论性文案（健康结论、规则说明、修复结论）一律来自后端 /api/meta 的枚举。
+  const UI = {
+    loading: { title: "正在体检", copy: "扫描本地 skill 目录，解析元数据与依赖关系。" },
+    fixing: { title: "正在修复", copy: "正在处理，请稍候。" },
+    offline: { title: "引擎未连接", copy: "本地 API 没有响应。先启动引擎，再回来扫描。", cmd: "python -m skillmanager.api 8765" },
+    auth: { title: "需要访问令牌", copy: "引擎启动时会打印 SKILLMANAGER_TOKEN=…，把它粘贴到这里。" },
+    error: { title: "请求失败" },
+    btn: { rescan: "重新扫描", fix: "修复", retry: "重试连接", save: "保存并重试", cancel: "取消", apply: "应用所选", done: "完成", back: "返回" },
+    skippedTitle: "跳过",
+  };
+  const TONE_COLOR = { good: "var(--good)", warn: "var(--warn)", bad: "var(--bad)", neutral: "var(--muted)" };
+  const SEV_ICON = { critical: "critical", error: "critical", warn: "warn", info: "info" };
 
-    let mode = "live";
-    let online = false;
-    let state = { total: 0, issue_count: 0, issues: [], skills: [] };
-    let fixPreview = [];
+  // ---------- 状态 ----------
+  let meta = null;      // /api/meta
+  let data = null;      // /api/scan
+  let view = "loading"; // loading | ready | offline | auth | error | fixing | preview | result
+  let online = false;
+  let errMsg = "";
+  let preview = null;   // /api/fix dry-run
+  let result = null;    // /api/fix 实际写盘
 
-    async function api(path, body) {
-      const res = await fetch(API + path, {
-        method: body ? "POST" : "GET",
-        headers: { "Content-Type": "application/json" },
-        body: body ? JSON.stringify(body) : undefined,
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // 文案模板里的 {占位符} 用数据填充；变量统一转义，模板本身来自后端目录
+  const fmt = (tpl, vars) => String(tpl ?? "").replace(/\{(\w+)\}/g, (_m, k) => esc(vars[k] ?? "—"));
+  const scanOptions = () => ({ include_bundled: meta?.defaults?.include_bundled ?? true });
+
+  // ---------- 接口 ----------
+  async function api(path, body) {
+    const headers = { "Content-Type": "application/json" };
+    if (TOKEN) headers["X-SkillManager-Token"] = TOKEN;
+    let res;
+    try {
+      res = await fetch(API + path, {
+        method: body === undefined ? "GET" : "POST",
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
       });
-      if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || res.status);
-      return res.json();
+    } catch (_e) {
+      throw Object.assign(new Error("offline"), { kind: "offline" });
     }
+    if (res.status === 401) throw Object.assign(new Error("auth"), { kind: "auth" });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(json.error || `HTTP ${res.status}`), { kind: "http" });
+    return json;
+  }
 
-    function healthScore(st) {
-      if (!st.total) return 100;
-      if (st.health !== undefined) return st.health;
-      // 按 skill 加权：每个 skill 只计它最严重的问题，避免海量同类 warn 把分数清零
-      const rank = { critical: 0, error: 1, warn: 2, info: 3 };
-      const weight = [0, 0.3, 0.6, 0.85]; // 对应 rank 0..3 的干净度
-      const worst = new Map();
-      st.issues.forEach(i => {
-        const r = rank[i.severity] ?? 3;
-        i.skills.forEach(s => {
-          if (!worst.has(s) || r < worst.get(s)) worst.set(s, r);
-        });
-      });
-      let total = 0;
-      st.skills.forEach(s => {
-        const r = worst.get(s.name);
-        total += r === undefined ? 1 : weight[r];
-      });
-      return Math.round(100 * total / st.total);
-    }
-    function healthColor(score) {
-      if (score >= 80) return "var(--good)";
-      if (score >= 50) return "var(--warn)";
-      return "var(--bad)";
-    }
-    function healthText(score) {
-      if (score >= 80) return "健康";
-      if (score >= 50) return "需要关注";
-      return "亟需治理";
-    }
-    function groupIssues(issues) {
-      const map = new Map();
-      issues.forEach(i => {
-        if (!map.has(i.rule)) map.set(i.rule, { rule: i.rule, severity: i.severity, count: 0, issues: [], sample: i });
-        const g = map.get(i.rule); g.count++; g.issues.push(i);
-      });
-      return Array.from(map.values()).sort((a, b) => b.count - a.count);
-    }
-    function setStatus(msg) {
-      document.getElementById("status-left").innerHTML =
-        `<span class="dot ${online ? "on" : "off"}"></span>${online ? "引擎已连接" : "引擎未连接"}`;
-      document.getElementById("status-right").textContent = msg || "";
-    }
+  function fail(e) {
+    if (e.kind === "offline") { online = false; view = "offline"; }
+    else if (e.kind === "auth") { online = true; view = "auth"; }
+    else { online = true; view = "error"; errMsg = e.message; }
+    render();
+  }
 
-    function renderRing(score, animate) {
-      const color = healthColor(score);
-      return `
-        <div class="ring-wrap" style="color:${color}">
-          <svg class="ring" width="216" height="216" viewBox="0 0 220 220">
-            <circle class="ring-bg" cx="110" cy="110" r="90"/>
-            <circle class="ring-fg" id="ring-fg" cx="110" cy="110" r="90"
-              style="stroke:${color};stroke-dashoffset:${animate ? RING_LEN : RING_LEN * (1 - score / 100)}"/>
-          </svg>
-          <div class="ring-center"><div class="ring-stack">
-            <div class="ring-num" style="color:${color}">${score}</div>
-            <div class="ring-label" style="color:${color}">${healthText(score)}</div>
-          </div></div>
-          <div class="pulse ${score < 100 ? "on" : ""}"></div>
-        </div>`;
-    }
+  async function loadMeta() {
+    meta = await api("/api/meta");
+    online = true;
+  }
 
-    function renderSummary() {
-      return `
-        <div class="summary">
-          <div class="stat"><div class="stat-num">${state.total}</div><div class="stat-label">skill 总数</div></div>
-          <div class="stat"><div class="stat-num">${state.issue_count}</div><div class="stat-label">发现问题</div></div>
-          <div class="stat"><div class="stat-num">${state.issues.filter(i => i.rule === "duplicate-description").length}</div><div class="stat-label">功能重复</div></div>
-          <div class="stat"><div class="stat-num">${state.issues.filter(i => i.rule === "missing-version").length}</div><div class="stat-label">缺版本号</div></div>
-        </div>`;
-    }
+  async function scan() {
+    view = "loading"; render();
+    try {
+      if (!meta) await loadMeta();
+      data = await api("/api/scan", scanOptions());
+      online = true; view = "ready"; render();
+    } catch (e) { fail(e); }
+  }
 
-    function renderPipeline() {
-      const groups = groupIssues(state.issues);
-      if (!groups.length) {
-        return `
-          <div class="pipeline">
-            <div class="pipeline-head"><span class="pipeline-title">待处理</span><span class="pipeline-count">0 项</span></div>
-            <div class="steps">
-              <div class="step static">
-                <div class="step-icon ok">✓</div>
-                <div class="step-body"><div class="step-msg">一切正常</div><div class="step-meta">没有发现任何问题</div></div>
+  async function startFixPreview() {
+    view = "fixing"; render();
+    try {
+      preview = await api("/api/fix", { ...scanOptions(), dry_run: true, version: meta.defaults.fix_version });
+      view = "preview"; render();
+    } catch (e) { fail(e); }
+  }
+
+  async function applyFix() {
+    const ids = [...document.querySelectorAll(".fix-check:checked")].map(el => el.dataset.id);
+    if (!ids.length) return;
+    view = "fixing"; render();
+    try {
+      result = await api("/api/fix", { ...scanOptions(), dry_run: false, version: meta.defaults.fix_version, skill_ids: ids });
+      view = "result"; render();
+    } catch (e) { fail(e); }
+  }
+
+  // ---------- 查表 ----------
+  const verdictInfo = code => (meta?.verdicts?.[code]) || { label: code, tone: "neutral", headline: code, detail: "" };
+  const ruleInfo = (rule, sample) => (meta?.rules?.[rule]) || {
+    title: rule, impact: "", fix_mode: "manual", fix_hint: sample?.suggestion || sample?.message || "",
+  };
+  const sevLabel = s => meta?.severities?.[s] || s;
+  const label = k => meta?.labels?.[k] || "";
+
+  // ---------- 渲染片段 ----------
+  function renderRing(score, tone, label_) {
+    const color = TONE_COLOR[tone] || TONE_COLOR.neutral;
+    return `
+      <div class="ring-wrap" style="color:${color}">
+        <svg class="ring" width="216" height="216" viewBox="0 0 220 220">
+          <circle class="ring-bg" cx="110" cy="110" r="90"/>
+          <circle class="ring-fg" id="ring-fg" cx="110" cy="110" r="90"
+            style="stroke:${color};stroke-dashoffset:${RING_LEN}"/>
+        </svg>
+        <div class="ring-center"><div class="ring-stack">
+          <div class="ring-num" style="color:${color}">${score}</div>
+          <div class="ring-label" style="color:${color}">${esc(label_)}</div>
+        </div></div>
+        <div class="pulse ${score < 100 ? "on" : ""}"></div>
+      </div>`;
+  }
+
+  function animateRing(score) {
+    const ring = $("ring-fg");
+    if (!ring) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      ring.style.strokeDashoffset = String(RING_LEN * (1 - score / 100));
+    }));
+  }
+
+  function renderStats() {
+    const s = data.summary;
+    const stat = (n, l) => `<div class="stat"><div class="stat-num">${esc(n)}</div><div class="stat-label">${esc(l)}</div></div>`;
+    return `<div class="summary">
+      ${stat(data.total, label("stat_total"))}
+      ${stat(data.issue_count, label("stat_issues"))}
+      ${stat(s.fixable_count, label("stat_fixable"))}
+    </div>`;
+  }
+
+  function renderPipeline() {
+    const rows = data.summary.by_rule;
+    return `
+      <div class="pipeline">
+        <div class="pipeline-head"><span class="pipeline-title">${esc(label("pipeline_title"))}</span><span class="pipeline-count">${data.issue_count} 项</span></div>
+        <div class="steps">
+          ${rows.map(r => {
+            const info = ruleInfo(r.rule);
+            const auto = info.fix_mode === "auto" && r.fixable_skill_count > 0;
+            return `<button class="step" data-rule="${esc(r.rule)}">
+              <div class="step-icon ${SEV_ICON[r.severity] || "info"}">${r.count}</div>
+              <div class="step-body">
+                <div class="step-msg">${esc(info.title)}</div>
+                <div class="step-meta">${esc(r.rule)} · ${esc(sevLabel(r.severity))}${auto ? ` · ${esc(meta.fix_modes.auto)} ${r.fixable_skill_count}` : ""}</div>
               </div>
-            </div>
-          </div>`;
-      }
-      return `
-        <div class="pipeline">
-          <div class="pipeline-head"><span class="pipeline-title">待处理</span><span class="pipeline-count">${state.issue_count} 项</span></div>
-          <div class="steps">
-            ${groups.map((g, idx) => {
-              const icon = (g.severity === "critical" || g.severity === "error") ? "critical" : g.severity === "warn" ? "warn" : "info";
-              return `<button class="step" data-group="${idx}">
-                <div class="step-icon ${icon}">${g.count}</div>
-                <div class="step-body">
-                  <div class="step-msg">${TITLE[g.rule] || g.rule}</div>
-                  <div class="step-meta">${g.rule} · ${g.count} 项</div>
-                </div>
-                <div class="step-arrow">→</div>
-              </button>`;
-            }).join("")}
-          </div>
-        </div>`;
+              <div class="step-arrow">→</div>
+            </button>`;
+          }).join("")}
+        </div>
+      </div>`;
+  }
+
+  function stateCard(title, copy, actions = "", extra = "", style = "") {
+    return `<div class="state-card" style="${style}">
+      <div class="state-title">${esc(title)}</div>
+      ${copy ? `<div class="state-copy">${copy}</div>` : ""}
+      ${extra}
+      ${actions ? `<div class="state-actions">${actions}</div>` : ""}
+    </div>`;
+  }
+  const btn = (id, text, primary) => `<button class="btn${primary ? " primary" : ""}" id="${id}">${esc(text)}</button>`;
+
+  // ---------- 主渲染 ----------
+  function render() {
+    const main = $("main");
+    const rescan = $("btn-rescan"), fixBtn = $("btn-fix");
+    const busy = view === "loading" || view === "fixing";
+    rescan.textContent = UI.btn.rescan; rescan.disabled = busy;
+    fixBtn.textContent = UI.btn.fix;
+    fixBtn.disabled = !(view === "ready" && data && data.summary.fixable_count > 0);
+
+    if (busy) {
+      const u = UI[view];
+      main.innerHTML = `<div class="skeleton-ring" aria-hidden="true"></div>${stateCard(u.title, esc(u.copy))}`;
+      return setStatus(u.title + "…");
     }
 
-    function renderMain() {
-      const main = document.getElementById("main");
-      const rescan = document.getElementById("btn-rescan");
-      const fix = document.getElementById("btn-fix");
-      rescan.disabled = false; fix.disabled = false; fix.textContent = "修复";
-
-      if (mode === "loading" || mode === "fixing") {
-        rescan.disabled = true; fix.disabled = true;
-        if (mode === "fixing") fix.textContent = "修复中…";
-        main.innerHTML = `
-          <div class="skeleton-ring" aria-hidden="true"></div>
-          <div class="state-card">
-            <div class="state-title">${mode === "loading" ? "正在体检" : "正在修复"}</div>
-            <div class="state-copy">${mode === "loading" ? "扫描本地 skill 目录，解析元数据与依赖关系。" : "正在对可安全修复的项做 dry-run 预览。"}</div>
-          </div>`;
-        setStatus(mode === "loading" ? "扫描中…" : "修复中…");
-        return;
-      }
-
-      if (mode === "offline") {
-        online = false;
-        main.innerHTML = `
-          <div class="state-card">
-            <div class="state-title">引擎未连接</div>
-            <div class="state-copy">本地 API 没有响应。先启动引擎，再回来扫描。</div>
-            <div class="state-actions">
-              <button class="btn primary" id="btn-retry">重试连接</button>
-            </div>
-            <div class="drawer-section" style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px;text-align:left">
-              <div class="drawer-label">启动命令</div>
-              <div class="drawer-value"><span class="chip">python -m skillmanager.api 8765</span></div>
-            </div>
-          </div>`;
-        document.getElementById("btn-retry").onclick = () => { mode = "live"; document.getElementById("demo-state").value = "live"; scan(); };
-        setStatus("请启动引擎：python -m skillmanager.api 8765");
-        return;
-      }
-
-      if (mode === "empty") {
-        state = MOCK.empty;
-        main.innerHTML = `
-          ${renderRing(100, false)}
-          <div class="state-card">
-            <div class="state-title">还没有 skill</div>
-            <div class="state-copy">当前扫描目录是空的。装一个 skill，或换一个目录再扫一次。</div>
-            <div class="state-actions">
-              <button class="btn" id="btn-empty-scan">重新扫描</button>
-            </div>
-          </div>`;
-        document.getElementById("btn-empty-scan").onclick = () => scan();
-        requestAnimationFrame(() => animateRing(100));
-        setStatus("空态预览");
-        return;
-      }
-
-      if (mode === "healthy" || (mode === "live" && state.issue_count === 0 && state.total > 0) || mode === "fixed") {
-        if (mode === "healthy") state = MOCK.healthy;
-        const score = 100;
-        main.innerHTML = `
-          ${renderRing(score, true)}
-          ${renderSummary()}
-          <div class="pipeline">
-            <div class="pipeline-head"><span class="pipeline-title">状态</span><span class="pipeline-count">完成</span></div>
-            <div class="steps">
-              <div class="step static">
-                <div class="step-icon ok">✓</div>
-                <div class="step-body">
-                  <div class="step-msg">${mode === "fixed" ? "修复完成" : "一切正常"}</div>
-                  <div class="step-meta">${mode === "fixed" ? "安全修复已应用，健康度回到满分" : "没有发现任何问题"}</div>
-                </div>
-              </div>
-            </div>
-          </div>`;
-        requestAnimationFrame(() => animateRing(score));
-        setStatus(mode === "fixed" ? "修复完成" : `健康 · ${state.total} 个 skill`);
-        return;
-      }
-
-      if (mode === "fix-preview") {
-        if (!fixPreview.length) {
-          fixPreview = [
-            { skill: "design-taste-frontend", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
-            { skill: "find-skills", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
-            { skill: "frontend-design", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
-            { skill: "grill-me", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
-            { skill: "html-ppt", action: "add-version", applied: false, detail: "将补 version: 1.0.0" },
-          ];
-        }
-        main.innerHTML = `
-          <div class="state-card" style="max-width:560px;text-align:left">
-            <div class="state-title" style="text-align:left">修复预览</div>
-            <div class="state-copy" style="text-align:left">这些改动是安全的。当前仍是 dry-run，不会写入磁盘。</div>
-            <div class="fix-list">
-              ${fixPreview.map((r, i) => `
-                <label class="fix-item">
-                  <input class="fix-check" type="checkbox" checked data-idx="${i}">
-                  <span class="fix-name">${r.skill}</span>
-                  <span class="fix-detail">${r.detail}</span>
-                </label>`).join("")}
-            </div>
-            <div class="state-actions" style="margin-top:18px;justify-content:flex-start">
-              <button class="btn" id="btn-cancel-fix">取消</button>
-              <button class="btn primary" id="btn-apply-fix">应用所选</button>
-            </div>
-          </div>`;
-        document.getElementById("btn-cancel-fix").onclick = () => { mode = online ? "live" : "attention"; document.getElementById("demo-state").value = mode === "live" ? "live" : "attention"; renderMain(); };
-        document.getElementById("btn-apply-fix").onclick = () => { mode = "fixed"; document.getElementById("demo-state").value = "fixed"; state = MOCK.healthy; renderMain(); };
-        setStatus(`修复预览 · ${fixPreview.length} 项`);
-        return;
-      }
-
-      // attention / live with issues
-      if (mode === "attention") state = MOCK.attention;
-      const score = healthScore(state);
-      main.innerHTML = `${renderRing(score, true)}${renderSummary()}${renderPipeline()}`;
-      requestAnimationFrame(() => animateRing(score));
-      document.querySelectorAll(".step[data-group]").forEach(el => {
-        el.onclick = () => openDrawer(groupIssues(state.issues)[Number(el.dataset.group)]);
-      });
-      setStatus(`${state.total} 个 skill · ${state.issue_count} 个问题`);
+    if (view === "offline") {
+      const u = UI.offline;
+      main.innerHTML = stateCard(u.title, esc(u.copy), btn("btn-retry", UI.btn.retry, true),
+        `<div class="drawer-section" style="margin:0 0 16px;text-align:left"><div class="drawer-label">启动命令</div><div class="drawer-value"><span class="chip">${esc(u.cmd)}</span></div></div>`);
+      $("btn-retry").onclick = () => scan();
+      return setStatus(u.title);
     }
 
-    function animateRing(score) {
-      const ring = document.getElementById("ring-fg");
-      if (!ring) return;
-      ring.style.strokeDashoffset = String(RING_LEN);
-      requestAnimationFrame(() => {
-        ring.style.strokeDashoffset = String(RING_LEN * (1 - score / 100));
-      });
+    if (view === "auth") {
+      const u = UI.auth;
+      main.innerHTML = stateCard(u.title, esc(u.copy), btn("btn-token", UI.btn.save, true),
+        `<input class="token-input" id="token-input" type="password" autocomplete="off" spellcheck="false" placeholder="SKILLMANAGER_TOKEN">`);
+      $("btn-token").onclick = () => {
+        TOKEN = $("token-input").value.trim();
+        sessionStorage.setItem("sm_token", TOKEN);
+        scan();
+      };
+      return setStatus(u.title);
     }
 
-    function openDrawer(group) {
-      document.getElementById("d-title").textContent = TITLE[group.rule] || group.rule;
-      document.getElementById("d-sub").textContent = `${group.rule} · ${group.count} 项 · ${group.severity}`;
-      const body = document.getElementById("d-body");
-      if (group.rule === "missing-version") {
-        const skills = [...new Set(group.issues.flatMap(i => i.skills))];
-        body.innerHTML = `
-          <div class="drawer-section"><div class="drawer-label">影响</div><div class="drawer-value">这些 skill 没有版本号，无法追踪升级，也无法判断新旧。</div></div>
-          <div class="drawer-section"><div class="drawer-label">修复</div><div class="drawer-value">一键修复会补上 <span class="chip">version: 1.0.0</span>，无副作用。</div></div>
-          <div class="drawer-section"><div class="drawer-label">涉及的 skill（${skills.length}）</div><div class="drawer-value">${skills.map(s => `<span class="chip">${s}</span>`).join("")}</div></div>`;
-      } else if (group.rule === "duplicate-description") {
-        body.innerHTML = `
-          <div class="drawer-section"><div class="drawer-label">影响</div><div class="drawer-value">多个 skill 描述高度相似，模型可能选错调用目标。</div></div>
-          <div class="drawer-section"><div class="drawer-label">修复</div><div class="drawer-value">需人工确认。工具不会自动删除或合并。</div></div>
-          <div class="drawer-section"><div class="drawer-label">重复的 skill</div><div class="drawer-value">${group.issues.map(i => `<div class="chip" style="display:block;margin-bottom:6px">${i.skills.join(" ↔ ")}</div>`).join("")}</div></div>`;
-      } else {
-        body.innerHTML = `
-          <div class="drawer-section"><div class="drawer-label">说明</div><div class="drawer-value">${group.sample.suggestion || group.sample.message}</div></div>
-          <div class="drawer-section"><div class="drawer-label">涉及</div><div class="drawer-value">${group.issues.flatMap(i => i.skills).map(s => `<span class="chip">${s}</span>`).join("")}</div></div>`;
-      }
-      document.getElementById("overlay").classList.add("show");
-      document.getElementById("drawer").classList.add("show");
-    }
-    function closeDrawer() {
-      document.getElementById("overlay").classList.remove("show");
-      document.getElementById("drawer").classList.remove("show");
+    if (view === "error") {
+      main.innerHTML = stateCard(UI.error.title, esc(errMsg), btn("btn-retry", UI.btn.retry, true));
+      $("btn-retry").onclick = () => scan();
+      return setStatus(UI.error.title);
     }
 
-    async function scan() {
-      if (mode !== "live") { renderMain(); return; }
-      mode = "loading"; renderMain();
-      try {
-        const data = await api("/api/scan", { include_bundled: true });
-        online = true; state = data; mode = "live";
-        document.getElementById("demo-state").value = "live";
-        renderMain();
-      } catch (e) {
-        online = false; mode = "offline";
-        document.getElementById("demo-state").value = "offline";
-        renderMain();
-      }
+    if (view === "preview") return renderPreview(main);
+    if (view === "result") return renderResult(main);
+    renderReady(main);
+  }
+
+  function renderReady(main) {
+    const sum = data.summary;
+    const v = verdictInfo(sum.health.verdict);
+    const vars = { total: data.total, issue_count: data.issue_count, fixable_count: sum.fixable_count };
+    const ring = renderRing(sum.health.score, v.tone, v.label);
+
+    if (data.total === 0) {
+      main.innerHTML = `${ring}${stateCard(v.headline, fmt(v.detail, vars), btn("btn-empty-scan", UI.btn.rescan))}`;
+      $("btn-empty-scan").onclick = () => scan();
+    } else if (data.issue_count === 0) {
+      main.innerHTML = `${ring}${renderStats()}
+        <div class="pipeline"><div class="steps"><div class="step static">
+          <div class="step-icon ok">✓</div>
+          <div class="step-body"><div class="step-msg">${esc(v.headline)}</div><div class="step-meta">${fmt(v.detail, vars)}</div></div>
+        </div></div></div>`;
+    } else {
+      main.innerHTML = `${ring}
+        <div class="verdict-line"><b>${esc(v.headline)}</b>　${fmt(v.detail, vars)}</div>
+        ${renderStats()}${renderPipeline()}`;
+      document.querySelectorAll(".step[data-rule]").forEach(el => { el.onclick = () => openDrawer(el.dataset.rule); });
     }
+    animateRing(sum.health.score);
+    setStatus(`${label("stat_total")} ${data.total} · ${label("stat_issues")} ${data.issue_count}`);
+  }
 
-    async function fix() {
-      if (mode !== "live" && mode !== "attention") {
-        mode = "fix-preview"; document.getElementById("demo-state").value = "fix-preview"; renderMain(); return;
-      }
-      const prev = mode;
-      mode = "fixing"; renderMain();
-      try {
-        const data = await api("/api/fix", { include_bundled: true, dry_run: true, version: "1.0.0" });
-        online = true; fixPreview = data.results; mode = "fix-preview";
-        document.getElementById("demo-state").value = "fix-preview";
-        renderMain();
-      } catch (e) {
-        online = false; mode = "offline";
-        document.getElementById("demo-state").value = "offline";
-        renderMain();
-      }
+  function outcomeCard(r, actions, extra) {
+    const o = meta.fix_outcomes[r.outcome] || { title: r.outcome, detail: "" };
+    const vars = { ...r.counts, backup_dir: r.backup_dir };
+    return stateCard(o.title, fmt(o.detail, vars), actions, extra, "max-width:560px;text-align:left");
+  }
+
+  function fixRow(r, checkable) {
+    const st = meta.fix_statuses[r.status] || r.status;
+    return `<label class="fix-item">
+      ${checkable ? `<input class="fix-check" type="checkbox" checked data-id="${esc(r.skill_id)}">` : `<span class="fix-tag ${esc(r.status)}">${esc(st)}</span>`}
+      <span class="fix-name">${esc(r.skill)}</span>
+      <span class="fix-detail">${esc(r.detail)}</span>
+    </label>`;
+  }
+
+  function renderPreview(main) {
+    const planned = preview.results.filter(r => r.status === "planned");
+    const others = preview.results.filter(r => r.status !== "planned");
+    const list = `<div class="fix-list">${planned.map(r => fixRow(r, true)).join("")}</div>` +
+      (others.length ? `<details class="fix-others"><summary>${esc(UI.skippedTitle)}（${others.length}）</summary><div class="fix-list">${others.map(r => fixRow(r, false)).join("")}</div></details>` : "");
+    main.innerHTML = outcomeCard(preview,
+      (planned.length ? btn("btn-apply-fix", UI.btn.apply, true) : "") + btn("btn-cancel-fix", planned.length ? UI.btn.cancel : UI.btn.back),
+      list);
+    $("btn-cancel-fix").onclick = () => { view = "ready"; render(); };
+    if (planned.length) {
+      const apply = $("btn-apply-fix");
+      const sync = () => { apply.disabled = !document.querySelector(".fix-check:checked"); };
+      document.querySelectorAll(".fix-check").forEach(el => { el.onchange = sync; });
+      apply.onclick = applyFix;
     }
+    setStatus(`${meta.fix_outcomes[preview.outcome]?.title || preview.outcome} · ${planned.length} 项`);
+  }
 
-    document.getElementById("btn-rescan").onclick = () => { mode = "live"; document.getElementById("demo-state").value = "live"; scan(); };
-    document.getElementById("btn-fix").onclick = fix;
-    document.getElementById("drawer-close").onclick = closeDrawer;
-    document.getElementById("overlay").onclick = closeDrawer;
-    document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
-    document.getElementById("demo-state").onchange = e => {
-      mode = e.target.value;
-      if (mode === "live") scan();
-      else renderMain();
-    };
+  function renderResult(main) {
+    main.innerHTML = outcomeCard(result, btn("btn-done", UI.btn.done, true),
+      `<div class="fix-list">${result.results.map(r => fixRow(r, false)).join("")}</div>`);
+    $("btn-done").onclick = () => scan(); // 写盘后重新体检，分数和结论都以后端最新结果为准
+    setStatus(meta.fix_outcomes[result.outcome]?.title || result.outcome);
+  }
 
-    // 原型默认先展示“需要治理”，方便你立刻看到完整主态；可切到实时数据
-    mode = "attention";
-    document.getElementById("demo-state").value = "attention";
-    renderMain();
+  // ---------- 抽屉 ----------
+  function openDrawer(rule) {
+    const issues = data.issues.filter(i => i.rule === rule);
+    const row = data.summary.by_rule.find(r => r.rule === rule);
+    const info = ruleInfo(rule, issues[0]);
+    const vars = { fix_version: meta.defaults.fix_version };
+    $("d-title").textContent = info.title;
+    $("d-sub").textContent = `${rule} · ${row.count} 项 · ${sevLabel(row.severity)} · ${meta.fix_modes[info.fix_mode] || info.fix_mode}`;
+    const section = (l, html) => `<div class="drawer-section"><div class="drawer-label">${esc(l)}</div><div class="drawer-value">${html}</div></div>`;
+    const items = issues.map(i => `<div class="issue-row">
+      <div>${i.skills.map(s => `<span class="chip">${esc(s)}</span>`).join("")}</div>
+      <div class="issue-msg">${esc(i.message)}</div></div>`).join("");
+    $("d-body").innerHTML =
+      (info.impact ? section(label("drawer_impact"), esc(info.impact)) : "") +
+      section(label("drawer_fix"), fmt(info.fix_hint, vars)) +
+      section(`${label("drawer_skills")}（${row.skill_count}）`, items);
+    $("overlay").classList.add("show");
+    $("drawer").classList.add("show");
+  }
+  function closeDrawer() {
+    $("overlay").classList.remove("show");
+    $("drawer").classList.remove("show");
+  }
+
+  function setStatus(msg) {
+    $("status-left").innerHTML = `<span class="dot ${online ? "on" : "off"}"></span>${online ? "引擎已连接" : "引擎未连接"}`;
+    $("status-right").textContent = (meta && online ? `v${meta.version} · ` : "") + (msg || "");
+  }
+
+  // ---------- 启动 ----------
+  $("btn-rescan").onclick = () => scan();
+  $("btn-fix").onclick = startFixPreview;
+  $("drawer-close").onclick = closeDrawer;
+  $("overlay").onclick = closeDrawer;
+  document.addEventListener("keydown", e => { if (e.key === "Escape") closeDrawer(); });
+  scan();
+})();
   </script>
 </body>
 </html>

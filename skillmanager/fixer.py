@@ -87,15 +87,23 @@ class Fixer:
         """生成修复计划，不落盘。"""
         return self.apply(version=version, dry_run=True)
 
-    def apply(self, version: str = "0.1.0", dry_run: bool = False) -> list[FixResult]:
-        """执行安全修复。dry_run=True 只返回计划不写盘。"""
+    def apply(
+        self,
+        version: str = "0.1.0",
+        dry_run: bool = False,
+        skill_ids: Optional[set[str]] = None,
+    ) -> list[FixResult]:
+        """执行安全修复。dry_run=True 只返回计划不写盘。skill_ids 不为 None 时只处理这些 skill。"""
         validate_version(version)
+        wanted = set(skill_ids) if skill_ids is not None else None
         results: list[FixResult] = []
         done: set[str] = set()
         for issue in self.issues:
             if issue.rule != "missing-version":
                 continue
             for skill, ref in self._targets(issue):
+                if wanted is not None and (skill.id if skill else ref) not in wanted:
+                    continue
                 if skill is None:
                     results.append(FixResult(ref, "add-version", SKIPPED, "找不到唯一对应的 skill（名称重复或已不存在），不自动修改"))
                     continue

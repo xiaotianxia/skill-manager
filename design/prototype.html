@@ -216,15 +216,15 @@
   <div class="tabs">
     <button class="on" data-view="dash">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3.5 13.5h6v7h-6zM13.5 3.5h7v17h-7z"/></svg>
-      <span data-i18n="nav.dash">大盘</span>
+      <span data-i18n="nav.dash">概览</span>
     </button>
     <button data-view="inventory">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3.5l7.5 3.5v10L12 20.5 4.5 17v-10L12 3.5z"/><path d="M12 12.3L4.5 7M12 12.3l7.5-5.3M12 12.3V20.5"/></svg>
-      <span data-i18n="nav.inventory">总览</span><span class="n">79</span>
+      <span data-i18n="nav.inventory">全部技能</span><span class="n">79</span>
     </button>
     <button data-view="govern">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 4h16v16H4zM8 8h8M8 12h8M8 16h5"/></svg>
-      <span data-i18n="nav.govern">治理</span><span class="n" style="color:var(--amber)">6</span>
+      <span data-i18n="nav.govern">待处理</span><span class="n" style="color:var(--amber)">6</span>
     </button>
   </div>
 
@@ -266,7 +266,7 @@
       <div class="dash-grid">
         <div class="panel card">
           <h3 data-i18n="dash.issues">问题分布</h3>
-          <div class="sub" data-i18n="dash.issues.sub">按类型，点击去治理</div>
+          <div class="sub" data-i18n="dash.issues.sub">按类型，点击去处理</div>
           <div class="focus-list">
             <div class="focus"><span class="dot bad"></span><span class="name">安全风险</span><span class="why">读密钥 · 远程执行</span><span class="tag sec">3</span></div>
             <div class="focus"><span class="dot warn"></span><span class="name">来源未知</span><span class="why">无法追踪上游</span><span class="tag weak">14</span></div>
@@ -291,7 +291,7 @@
 
     <!-- ============ 总览 ============ -->
     <section class="view" id="view-inventory">
-      <h1 class="dash-head h1" style="font-family:var(--font-d);font-weight:700;font-size:20px" data-i18n="inv.h1">技能总览</h1>
+      <h1 class="dash-head h1" style="font-family:var(--font-d);font-weight:700;font-size:20px" data-i18n="inv.h1">全部技能</h1>
       <p class="lead" style="color:var(--ink-2);font-size:12.5px;margin-top:4px" data-i18n="inv.lead">按功能分类。调用次数来自日志回放——零侵入统计。</p>
 
       <div class="toolrow">
@@ -336,7 +336,7 @@
     <!-- ============ 治理 ============ -->
     <section class="view" id="view-govern">
       <div class="gov-head">
-        <h1 data-i18n="gov.h1">问题治理</h1>
+        <h1 data-i18n="gov.h1">待处理问题</h1>
         <span class="lead" data-i18n="gov.lead">6 类问题，按风险排序。点开查看解决步骤。</span>
       </div>
 
@@ -463,17 +463,17 @@
 <script>
   const I18N = {
     zh: {
-      "app.tag":"技能治理",
-      "nav.dash":"大盘","nav.inventory":"总览","nav.govern":"治理",
+      "app.tag":"技能管家",
+      "nav.dash":"概览","nav.inventory":"全部技能","nav.govern":"待处理",
       "dash.h1":"79 个技能在管，整体健康。",
       "dash.lead":"3 处根目录 · 59 个问题已分诊 · 以下全部只读，尚未触碰任何文件。",
       "dash.ring":"健康度","dash.badge":"良好",
       "dash.k1":"已索引技能","dash.k2":"类问题待处理","dash.k3":"30 天从未触发","dash.k4":"安全风险待复核",
-      "dash.issues":"问题分布","dash.issues.sub":"按类型，点击去治理",
+      "dash.issues":"问题分布","dash.issues.sub":"按类型，点击去处理",
       "dash.attn":"优先处理","dash.attn.sub":"风险最高、影响最大的先做",
-      "inv.h1":"技能总览","inv.lead":"按功能分类。调用次数来自日志回放——零侵入统计。","inv.search":"按名称过滤…",
+      "inv.h1":"全部技能","inv.lead":"按功能分类。调用次数来自日志回放——零侵入统计。","inv.search":"按名称过滤…",
       "inv.c1":"飞书办公","inv.c2":"设计 / 前端","inv.c3":"部署 / 运维","inv.c4":"数据 / 导出",
-      "gov.h1":"问题治理","gov.lead":"6 类问题，按风险排序。点开查看解决步骤。",
+      "gov.h1":"待处理问题","gov.lead":"6 类问题，按风险排序。点开查看解决步骤。",
       "gov.s1t":"安全风险","gov.s1d":"读密钥、远程执行、未知外发",
       "gov.s1s1t":"查看风险清单","gov.s1s1d":"Lynx 已静态扫描出 curl | sh、读 ~/.aws、未知外发等危险模式。",
       "gov.s1s2t":"逐项复核","gov.s1s2d":"确认每个 skill 的权限清单——它到底会碰你哪些文件、连哪些主机。",
@@ -504,16 +504,16 @@
     },
     en: {
       "app.tag":"skill governance",
-      "nav.dash":"Dashboard","nav.inventory":"Inventory","nav.govern":"Govern",
+      "nav.dash":"Overview","nav.inventory":"All skills","nav.govern":"To fix",
       "dash.h1":"79 skills in your care, overall healthy.",
       "dash.lead":"3 roots · 59 issues triaged · everything below is read-only — nothing has been touched.",
       "dash.ring":"health","dash.badge":"good",
       "dash.k1":"skills indexed","dash.k2":"issue kinds open","dash.k3":"never triggered in 30d","dash.k4":"security risks to review",
-      "dash.issues":"Issues by kind","dash.issues.sub":"tap to go govern",
+      "dash.issues":"Issues by kind","dash.issues.sub":"tap to fix",
       "dash.attn":"Priority first","dash.attn.sub":"highest risk, biggest impact",
-      "inv.h1":"Skill inventory","inv.lead":"Grouped by capability. Call counts from log replay — zero instrumentation.","inv.search":"Filter by name…",
+      "inv.h1":"All skills","inv.lead":"Grouped by capability. Call counts from log replay — zero instrumentation.","inv.search":"Filter by name…",
       "inv.c1":"Lark / Office","inv.c2":"Design / Frontend","inv.c3":"Deploy / Ops","inv.c4":"Data / Export",
-      "gov.h1":"Governance","gov.lead":"6 issue kinds, sorted by risk. Open one to see the fix steps.",
+      "gov.h1":"Issues to fix","gov.lead":"6 issue kinds, sorted by risk. Open one to see the fix steps.",
       "gov.s1t":"Security risk","gov.s1d":"reads secrets, runs code, exfiltration",
       "gov.s1s1t":"Review the list","gov.s1s1d":"Lynx already scanned curl | sh, ~/.aws reads, unknown egress, and more.",
       "gov.s1s2t":"Verify each","gov.s1s2d":"Confirm the permission profile — which files it touches, which hosts it calls.",

@@ -243,7 +243,7 @@ def og_page(icon_path):
             "img{position:absolute;left:80px;top:95px;width:440px}"
             ".h{position:absolute;left:560px;top:215px;color:#F2F7FF;font-weight:700;font-size:120px;letter-spacing:-.03em}"
             ".s{position:absolute;left:566px;top:362px;color:#00C2FF;font-size:36px;font-weight:500}"
-            "</style><img src='file://" + icon_path + "'><div class=h>Lynx</div><div class=s>Agent Skill 治理</div>")
+            "</style><img src='file://" + icon_path + "'><div class=h>Lynx</div><div class=s>Agent Skill 管家</div>")
 
 
 def main():

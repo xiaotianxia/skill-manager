@@ -181,3 +181,50 @@ def test_oversized_body_rejected(server):
     server.max_body = 100
     status, _h, _d = _req(server, "POST", "/api/scan", b"{" + b" " * 200 + b"}", AUTH)
     assert status == 413
+
+
+# ---------- summary / meta / skill_ids ----------
+
+def test_run_scan_includes_summary(tmp_path):
+    skill_dir = _make_skill_dir(tmp_path)
+    result = run_scan({"sources": {"test": str(skill_dir)}, "use_defaults": False})
+    s = result["summary"]
+    assert s["health"]["verdict"] in {"good", "attention", "critical", "healthy"}
+    assert s["fixable_count"] == 1
+    assert s["by_rule"][0]["rule"] == "missing-version"
+
+
+def test_run_fix_returns_counts_and_outcome(tmp_path):
+    skill_dir = _make_skill_dir(tmp_path)
+    preview = run_fix({"sources": {"t": str(skill_dir)}, "use_defaults": False})
+    assert preview["outcome"] == "preview_ready" and preview["counts"]["planned"] == 1
+    applied = run_fix({"sources": {"t": str(skill_dir)}, "use_defaults": False, "dry_run": False})
+    assert applied["outcome"] == "applied" and applied["counts"]["applied"] == 1
+    again = run_fix({"sources": {"t": str(skill_dir)}, "use_defaults": False, "dry_run": False})
+    assert again["outcome"] == "nothing_to_fix"
+
+
+def test_run_fix_skill_ids_filter(tmp_path):
+    skill_dir = tmp_path / "skills"
+    for n in ("foo", "bar"):
+        (skill_dir / n).mkdir(parents=True)
+        (skill_dir / n / "SKILL.md").write_text(f"---\nname: {n}\ndescription: does something useful here\n---\n", encoding="utf-8")
+    base = {"sources": {"t": str(skill_dir)}, "use_defaults": False, "dry_run": False}
+    result = run_fix({**base, "skill_ids": ["t:foo"]})
+    assert [r["skill_id"] for r in result["results"]] == ["t:foo"]
+    assert "version:" in (skill_dir / "foo" / "SKILL.md").read_text(encoding="utf-8")
+    assert "version:" not in (skill_dir / "bar" / "SKILL.md").read_text(encoding="utf-8")
+    assert run_fix({**base, "skill_ids": []})["results"] == []  # 空数组 = 什么都不修，而不是全修
+
+
+@pytest.mark.parametrize("bad", ["t:foo", [1], {"a": 1}])
+def test_run_fix_rejects_bad_skill_ids(bad):
+    with pytest.raises(ApiError) as e:
+        run_fix({"use_defaults": False, "skill_ids": bad})
+    assert e.value.status == 400
+
+
+def test_meta_endpoint_needs_no_token_but_checks_host(server):
+    status, _h, data = _req(server, "GET", "/api/meta")
+    assert status == 200 and "missing-version" in data["rules"] and "attention" in data["verdicts"]
+    assert _req(server, "GET", "/api/meta", headers={"Host": "evil.example"})[0] == 403
