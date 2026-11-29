@@ -21,7 +21,17 @@ struct Handshake {
 
 /// 引擎启动命令。发布时用 LYNX_ENGINE 指向冻结好的单文件引擎（用户机器不需要装 Python）；
 /// 开发时回落到项目 .venv 或系统 python3。端口传 0 = 让系统分配，避免和别的程序抢 8765。
+/// 仅 debug（tauri dev）构建：窗口来自 Vite devUrl，来源是 127.0.0.1:5173，需要加进引擎的 Origin 白名单。
+/// release 构建不追加，正式包的白名单保持不变。
 fn engine_command() -> Command {
+    let mut c = engine_command_base();
+    if cfg!(debug_assertions) {
+        c.env("SKILLMANAGER_ALLOWED_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173");
+    }
+    c
+}
+
+fn engine_command_base() -> Command {
     if let Ok(bin) = std::env::var("LYNX_ENGINE") {
         let mut c = Command::new(bin);
         c.arg("0");

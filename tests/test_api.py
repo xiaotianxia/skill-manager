@@ -7,7 +7,8 @@ import threading
 
 import pytest
 
-from skillmanager.api import ApiError, make_server, run_fix, run_scan
+from skillmanager import api as api_mod
+from skillmanager.api import ApiError, make_server, run_fix, run_open, run_scan
 
 TOKEN = "secret-token"
 GOOD_ORIGIN = "tauri://localhost"
@@ -181,3 +182,39 @@ def test_oversized_body_rejected(server):
     server.max_body = 100
     status, _h, _d = _req(server, "POST", "/api/scan", b"{" + b" " * 200 + b"}", AUTH)
     assert status == 413
+
+
+# ---------- 打开目录 ----------
+
+def _open_payload(skill_dir, **extra):
+    return {"sources": {"test": str(skill_dir)}, "use_defaults": False, **extra}
+
+
+def test_run_open_resolves_dir_by_skill_id(tmp_path, monkeypatch):
+    skill_dir = _make_skill_dir(tmp_path)
+    opened = []
+    monkeypatch.setattr(api_mod, "open_folder", opened.append)
+    skills = run_scan(_open_payload(skill_dir))["skills"]
+    result = run_open(_open_payload(skill_dir, skill_id=skills[0]["id"]))
+    assert opened == [result["opened"]]
+    assert result["opened"].endswith("foo")
+
+
+@pytest.mark.parametrize("payload", [{}, {"skill_id": ""}, {"skill_id": 3}])
+def test_run_open_rejects_bad_skill_id(payload):
+    with pytest.raises(ApiError) as e:
+        run_open(payload)
+    assert e.value.status == 400
+
+
+def test_run_open_unknown_skill_is_404(tmp_path, monkeypatch):
+    skill_dir = _make_skill_dir(tmp_path)
+    monkeypatch.setattr(api_mod, "open_folder", lambda p: None)
+    with pytest.raises(ApiError) as e:
+        run_open(_open_payload(skill_dir, skill_id="nope:nope"))
+    assert e.value.status == 404
+
+
+def test_open_requires_token(server):
+    status, _h, _d = _req(server, "POST", "/api/open", {"skill_id": "x"})
+    assert status == 401

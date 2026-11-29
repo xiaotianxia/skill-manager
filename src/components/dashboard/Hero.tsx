@@ -28,7 +28,7 @@ export function Hero({ model, scanning, onRescan, onGovern }: Props) {
         <polygon points="0,0 120,0 0,110" fill="#fff" opacity=".08" />
         <polygon points="430,0 520,0 470,70" fill="#fff" opacity=".10" />
       </svg>
-      <LynxFace />
+      <LynxFace scanning={scanning} />
       <div className="hero-in">
         <Rich as="h1" html={t('hero.h1', { total: stats.total, verdict: t(`verdict.${level}`) })} />
         <p>{t('hero.lead', { roots: stats.roots, findings: stats.findings })}</p>

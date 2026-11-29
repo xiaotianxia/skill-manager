@@ -14,11 +14,19 @@ body::before{content:'';position:fixed;inset:0;pointer-events:none;background-im
 button{font-family:inherit}
 .shell{position:relative;max-width:1100px;margin:0 auto;padding:22px 24px 110px}
 /* header */
-.top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:4px 0 26px;flex-wrap:wrap}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:-22px -24px 0;padding:22px 24px 18px;flex-wrap:wrap;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2)}
 .brand{display:flex;align-items:center;gap:12px}
 .brand img{width:42px;height:42px;transition:transform .5s cubic-bezier(.3,1.6,.5,1)}
 .brand:hover img{transform:rotate(-12deg) scale(1.1)}
 .brand b{font:800 26px var(--fd);letter-spacing:-.04em}
+.brand{position:relative;outline:none;cursor:default}
+.brand-tip{position:absolute;left:0;top:calc(100% + 10px);z-index:60;width:max-content;max-width:min(320px,calc(100vw - 32px));padding:12px 14px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:12.5px;line-height:1.6;box-shadow:0 10px 30px -8px rgba(0,0,0,.45);opacity:0;visibility:hidden;transform:translateY(4px);pointer-events:none;transition:opacity .15s,transform .15s,visibility .15s}
+.brand:hover .brand-tip,.brand:focus-within .brand-tip,.brand:focus .brand-tip{opacity:1;visibility:visible;transform:none}
+.brand-tip p{margin:0;font-weight:400;letter-spacing:0}
+.brand-tip p+p{margin-top:6px}
+.brand-tip .bt-h{font:700 13.5px/1.5 var(--fd)}
+.brand-tip .bt-f{opacity:.7;font-size:11.5px}
+@media(prefers-reduced-motion:reduce){.brand-tip{transition:none}}
 .brand small{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:3px 10px;border-radius:99px}
 .seg{position:relative;display:flex;background:var(--paper);border:1px solid var(--line);padding:5px;border-radius:99px;box-shadow:var(--sh)}
 .seg .ind{position:absolute;left:0;top:5px;bottom:5px;width:0;border-radius:99px;background:linear-gradient(135deg,#1E4FD8,#2F6BFF 60%,#00B4F5);box-shadow:0 8px 18px -8px rgba(47,107,255,.75);transition:transform .45s cubic-bezier(.3,1.25,.5,1),width .45s cubic-bezier(.3,1.25,.5,1)}
@@ -61,8 +69,8 @@ button{font-family:inherit}
 @keyframes spin{to{transform:rotate(360deg)}}
 .hero.scanning::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.4) 50%,transparent 70%);animation:sweep 1.6s ease-in-out 1}
 @keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(100%)}}
-.eye{transform-box:fill-box;transform-origin:center;transition:transform .08s}.eye.blink{transform:scaleY(.1)}
-.pupil{transition:transform .12s ease-out}
+
+
 /* health */
 .health{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 .ringbox{position:relative;width:min(240px,100%);aspect-ratio:1}
@@ -165,7 +173,7 @@ button{font-family:inherit}
 .pad{padding:4px 24px 24px}
 .steps{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .steps li{background:var(--cs);border-radius:20px;padding:18px}
-.steps .sn{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;font:800 13px var(--fd);margin-bottom:12px}
+.steps .sn{display:inline-block;padding:4px 11px;border-radius:999px;background:var(--c);color:#fff;font:800 12px var(--fd);letter-spacing:.02em;margin-bottom:12px}
 .steps h4{font:700 15px var(--fd);margin-bottom:6px}
 .steps p{font-size:12.5px;line-height:1.6;color:var(--ink2)}
 .steps code{font-family:var(--fm);font-size:11.5px;background:var(--code);padding:1px 6px;border-radius:6px;color:var(--ink)}
@@ -185,7 +193,7 @@ button{font-family:inherit}
 /* ===== compact dashboard: desktop app, key info above the fold ===== */
 @media(min-width:901px){
 .shell{max-width:1240px;padding:14px 28px 26px}
-.top{padding:0 0 14px;gap:12px}
+.top{margin:-14px -28px 0;padding:14px 28px 14px;gap:12px}
 .brand img{width:34px;height:34px}
 .brand b{font-size:22px}
 .seg{padding:4px}.seg .ind{top:4px;bottom:4px}
@@ -380,5 +388,30 @@ body{background:var(--bg)!important}
 .tip b{display:block;font:500 11px var(--fm);opacity:.75}
 .tip span{font:800 15px var(--fd)}
 @media(prefers-reduced-motion:reduce){.tip{transition:none}}
+/* 点阵悬浮卡：复用 .tip 的深色底，放开 nowrap 以容纳描述 */
+.tip.sk-tip{white-space:normal;width:max-content;max-width:min(280px,calc(100vw - 16px));padding:10px 12px;border-radius:12px;font-size:12px;box-shadow:0 10px 30px -8px rgba(0,0,0,.45)}
+.sk-tip .tn{font:800 14px/1.25 var(--fd);word-break:break-all}
+.sk-tip .ts{display:flex;align-items:center;gap:6px;margin-top:3px;font-size:11.5px;opacity:.9}
+.sk-tip .ts i{width:8px;height:8px;border-radius:50%;background:#00C2FF}
+.sk-tip .ts.s-warn i{background:#FFB020}.sk-tip .ts.s-bad i{background:#FF6B5B}
+.sk-tip .td{margin:7px 0 0;opacity:.8;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.sk-tip .tk{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.sk-tip .tg{padding:1px 7px;border-radius:99px;font-size:11px;background:rgba(255,255,255,.14)}
+.sk-tip .tm{display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.16)}
+.sk-tip .tm label{display:block;font:500 10px var(--fm);opacity:.6}
+.sk-tip .tm em{display:block;font:600 12px var(--fm);font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:120px}
+.dotgrid i{cursor:default}
+.dotgrid i:not(.risk):hover{outline:2px solid var(--ink);outline-offset:2px}
 .sk p{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .sk-m b.v2{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 点阵悬浮卡可进入、可点击；跳转按钮；跳转到的 skill 卡片高亮 */
+.tip.sk-tip{pointer-events:auto}
+.sk-tip .tgo{display:block;width:100%;margin-top:10px;padding:6px 10px;border:0;border-radius:8px;background:linear-gradient(135deg,#2F6BFF,#00C2FF);color:#fff;font:700 12px var(--fb);cursor:pointer;text-align:center}
+.sk-tip .tgo:hover{filter:brightness(1.1)}
+.sk.flash{outline:3px solid #2F6BFF;outline-offset:3px}
+
+/* skill 卡片：打开代码目录 */
+.sk-act{display:flex;justify-content:flex-end;padding:0 18px 14px}
+.sk-open{border:1px solid var(--line);background:var(--paper);color:var(--ink2);border-radius:99px;padding:5px 12px;font:600 12px var(--fb);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.sk-open:hover{background:var(--ink);color:var(--paper);border-color:transparent}

@@ -40,7 +40,7 @@ export function IssueCard({ kind, tone, count, index, open, onToggle, onRun, onL
             <ol className="steps">
               {g.steps.map(([title, body], j) => (
                 <li key={title}>
-                  <span className="sn">{j + 1}</span>
+                  <span className="sn">{t('step.n', { n: j + 1 })}</span>
                   <h4>{title}</h4>
                   <Rich as="p" html={body} />
                 </li>

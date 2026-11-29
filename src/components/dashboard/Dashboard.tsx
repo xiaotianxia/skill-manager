@@ -15,10 +15,11 @@ interface Props {
   scanning: boolean;
   onRescan: () => void;
   onGo: (kind?: Kind) => void;
+  onOpenSkill: (id: string) => void;
 }
 
 /** 大盘：英雄区 + 健康环 + 四个指标 + 三张明细卡片（便当盒布局） */
-export function Dashboard({ model, active, scanning, onRescan, onGo }: Props) {
+export function Dashboard({ model, active, scanning, onRescan, onGo, onOpenSkill }: Props) {
   const { t } = useI18n();
   const { stats } = model;
 
@@ -31,7 +32,13 @@ export function Dashboard({ model, active, scanning, onRescan, onGo }: Props) {
         <KpiCard tone="sun" icon={<AlertIcon />} value={model.kinds.length} label={t('k2')} delay={3} active={active} />
         <KpiCard tone="slate" icon={<MoonIcon />} value={stats.unknownSource} label={t('k3')} delay={4} active={active} />
         <KpiCard tone="coral" icon={<ShieldIcon />} value={stats.risky} label={t('k4')} delay={5} active={active} />
-        <DotGrid skills={model.skills} lit={stats.clean} flagged={stats.flagged} risky={stats.risky} />
+        <DotGrid
+          skills={model.skills}
+          lit={stats.clean}
+          flagged={stats.flagged}
+          risky={stats.risky}
+          onOpenSkill={onOpenSkill}
+        />
         <IssueSpread kinds={model.kinds} onGo={onGo} />
         <PriorityList items={model.priority} />
       </div>

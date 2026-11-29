@@ -40,10 +40,15 @@ export function Header({ view, onView, counts, onToggleTheme }: Props) {
 
   return (
     <header className="top">
-      <div className="brand">
+      <div className="brand" tabIndex={0}>
         <img src={logo} alt="Lynx" />
         <b>Lynx</b>
         <small>{t('tag')}</small>
+        <div className="brand-tip" role="tooltip">
+          <p className="bt-h">{t('brand.tip.1')}</p>
+          <p>{t('brand.tip.2')}</p>
+          <p className="bt-f">{t('brand.tip.3')}</p>
+        </div>
       </div>
 
       <nav className="seg">

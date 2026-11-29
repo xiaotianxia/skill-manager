@@ -51,4 +51,6 @@ export const lynxApi = {
   /** 真正写盘：dry_run 必须显式关闭；skillIds 限定只处理这些 skill */
   fix: (skillIds: string[]) =>
     request<FixResult>("/api/fix", { dry_run: false, skill_ids: skillIds }),
+  /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
+  openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId }),
 };

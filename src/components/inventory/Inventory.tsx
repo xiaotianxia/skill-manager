@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Category, SkillStatus, SkillView } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
 import { SearchIcon } from '../common/Icons';
@@ -11,10 +11,12 @@ interface Props {
   skills: SkillView[];
   categories: Category[];
   active: boolean;
+  /** 从别处跳进来要定位的 skill */
+  focus?: { id: string; n: number } | null;
 }
 
 /** 总览页：搜索 + 状态筛选 + 按来源分组。分组默认全部展开，记录的是被收起的来源。 */
-export function Inventory({ skills, categories, active }: Props) {
+export function Inventory({ skills, categories, active, focus }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -34,6 +36,32 @@ export function Inventory({ skills, categories, active }: Props) {
       }))
       .filter((g) => g.skills.length > 0);
   }, [skills, categories, query, filter]);
+
+  // 定位：先清掉搜索和筛选、展开所在分组，等分组展开动画走完再滚动并闪一下轮廓
+  useEffect(() => {
+    if (!focus) return;
+    const target = skills.find((s) => s.id === focus.id);
+    if (!target) return;
+    setQuery('');
+    setFilter('all');
+    setCollapsed((prev) => {
+      if (!prev.has(target.source)) return prev;
+      const next = new Set(prev);
+      next.delete(target.source);
+      return next;
+    });
+    const timer = window.setTimeout(() => {
+      const el = Array.from(document.querySelectorAll<HTMLElement>('[data-skill-id]')).find(
+        (e) => e.dataset.skillId === focus.id,
+      );
+      if (!el) return;
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      el.classList.add('flash');
+      window.setTimeout(() => el.classList.remove('flash'), 2000);
+    }, 350);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus]);
 
   const allOpen = groups.length > 0 && groups.every((g) => !collapsed.has(g.category.key));
 

@@ -15,6 +15,7 @@ import hmac
 import json
 import os
 import secrets
+import subprocess
 import sys
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -118,6 +119,37 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
             for r in results
         ],
     }
+
+
+def open_folder(path: str) -> None:
+    """用系统文件管理器打开目录。"""
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["open", path], check=True, timeout=10)
+        elif sys.platform.startswith("win"):
+            os.startfile(path)  # type: ignore[attr-defined]
+        else:
+            subprocess.run(["xdg-open", path], check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        raise ApiError(500, "无法打开目录")
+
+
+def run_open(payload: dict[str, Any]) -> dict[str, Any]:
+    """打开某个 skill 的代码目录。只接受 skill_id，路径由引擎自己从扫描结果里解析，调用方不能指定路径。"""
+    sid = payload.get("skill_id")
+    if not isinstance(sid, str) or not sid:
+        raise ApiError(400, "skill_id 必须是非空字符串")
+    skills, _ = _analyze(payload)
+    skill = next((s for s in skills if s.id == sid), None)
+    if skill is None:
+        raise ApiError(404, "找不到这个 skill")
+    target = skill.real_path or skill.path
+    if os.path.isfile(target):
+        target = os.path.dirname(target)
+    if not os.path.isdir(target):
+        raise ApiError(404, "目录不存在（可能是失效的软链）")
+    open_folder(target)
+    return {"opened": target}
 
 
 # ---------- HTTP 层 ----------
@@ -229,7 +261,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._gate(require_token=True):
             return
         path = self.path.split("?", 1)[0]
-        handlers = {"/api/scan": run_scan, "/api/fix": run_fix}
+        handlers = {"/api/scan": run_scan, "/api/fix": run_fix, "/api/open": run_open}
         fn = handlers.get(path)
         if fn is None:
             self._send(404, {"error": "not found"})

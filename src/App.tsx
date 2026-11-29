@@ -26,6 +26,8 @@ export default function App() {
   const [view, setView] = useState<View>('dash');
   const [openKinds, setOpenKinds] = useState<ReadonlySet<Kind>>(() => new Set<Kind>(['sec']));
   const [wizard, setWizard] = useState<OpenWizard | null>(null);
+  // n 每次递增，连续点同一个 skill 也能再次触发定位
+  const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
 
   const changeView = useCallback((next: View) => {
     setView(next);
@@ -41,6 +43,11 @@ export default function App() {
         120,
       );
     }
+  }, []);
+
+  const openSkill = useCallback((id: string) => {
+    setFocus((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
+    setView('inv');
   }, []);
 
   const toggleKind = useCallback((kind: Kind) => {
@@ -79,14 +86,14 @@ export default function App() {
         <Header
           view={view}
           onView={changeView}
-          counts={{ inv: model?.stats.total ?? 0, gov: model?.kinds.length ?? 0 }}
+          counts={{ inv: model?.stats.total ?? 0, gov: model?.stats.findings ?? 0 }}
           onToggleTheme={toggleTheme}
         />
         <main>
           {model ? (
             <>
-              <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} />
-              <Inventory skills={model.skills} categories={model.categories} active={view === 'inv'} />
+              <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} onOpenSkill={openSkill} />
+              <Inventory skills={model.skills} categories={model.categories} active={view === 'inv'} focus={focus} />
               <Governance
                 kinds={model.kinds}
                 active={view === 'gov'}
