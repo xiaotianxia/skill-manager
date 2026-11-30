@@ -51,10 +51,10 @@ button{font-family:inherit}
 .c h3{font:800 20px var(--fd);letter-spacing:-.02em}
 .c .sub{font-size:13px;color:var(--ink3);margin-top:3px}
 /* hero */
-.hero{position:relative;overflow:hidden;min-height:340px;border:0;color:#fff;background:linear-gradient(135deg,#1E4FD8 0%,#2F6BFF 48%,#00B4F5 100%);box-shadow:0 30px 50px -28px rgba(30,79,216,.75)}
+.hero{position:relative;overflow:hidden;min-height:0;border:0;color:#fff;background:linear-gradient(135deg,#1E4FD8 0%,#2F6BFF 48%,#00B4F5 100%);box-shadow:0 30px 50px -28px rgba(30,79,216,.75)}
 .hero .poly{position:absolute;inset:0;width:100%;height:100%}
 .hero .face{position:absolute;right:30px;top:30px;width:min(270px,40%);filter:drop-shadow(0 12px 18px rgba(11,31,77,.3))}
-.hero-in{position:relative;max-width:470px;display:flex;flex-direction:column;height:100%;justify-content:flex-end;min-height:290px}
+.hero-in{position:relative;max-width:470px;display:flex;flex-direction:column;height:100%;justify-content:flex-end;min-height:0;padding:26px 0}
 .eyebrow{align-self:flex-start;display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:600;letter-spacing:.04em;background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.3);padding:5px 12px;border-radius:99px;backdrop-filter:blur(6px)}
 .eyebrow i{width:7px;height:7px;border-radius:50%;background:#6CF0C2;box-shadow:0 0 0 4px rgba(108,240,194,.25)}
 .hero h1{font:800 clamp(32px,4.4vw,52px)/1.04 var(--fd);letter-spacing:-.035em;margin:16px 0 12px}
@@ -91,12 +91,12 @@ button{font-family:inherit}
 
 
 /* health */
-.health{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
-.ringbox{position:relative;width:min(240px,100%);aspect-ratio:1}
+.health{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.ringbox{position:relative;width:min(190px,100%);aspect-ratio:1}
 .ringbox svg{width:100%;height:100%;display:block}
 .ringbox line{stroke:var(--tick)}
 .rc{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
-.rc b{font:800 76px/1 var(--fd);letter-spacing:-.05em;background:linear-gradient(135deg,#1E4FD8,#00C2FF);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
+.rc b{font:800 62px/1 var(--fd);letter-spacing:-.05em;background:linear-gradient(135deg,#1E4FD8,#00C2FF);-webkit-background-clip:text;background-clip:text;color:transparent;font-variant-numeric:tabular-nums}
 .rc span{font-size:13px;color:var(--ink3);letter-spacing:.14em;margin-top:2px}
 .badge{font:700 13px var(--fd);color:#0A8F6C;background:var(--mint-s);padding:6px 16px;border-radius:99px}
 [data-theme=dark] .badge{color:#4EE3BC}
@@ -380,8 +380,19 @@ button{font-family:inherit}
 @media(max-width:600px){.wiz{top:0;right:0;bottom:0;width:100vw;border-radius:0}.wst b{display:none}}
 @media(prefers-reduced-motion:reduce){.wiz,.scrim,.wbar i{transition:none!important}.wrow .ic,.wi,.wdone .bigc{animation:none!important}}
 
-
-@media(max-width:900px){.span3{grid-column:span 6}.span4,.span5,.span7,.span8{grid-column:span 12}.hero .face{width:150px;top:20px;right:18px}.ilist,.sgrid,.steps{grid-template-columns:1fr}.brand small{display:none}.top{justify-content:center}}
+@media(max-width:900px){
+  .span3{grid-column:span 6}
+  .span4,.span5,.span7,.span8{grid-column:span 12}
+  /* Hero + 健康环并排：省掉两行空白 */
+  .hero{grid-column:span 7;min-height:0}
+  .health{grid-column:span 5}
+  .hero .face{width:110px;top:12px;right:12px}
+  .hero-in{max-width:calc(100% - 128px)}
+  .hero p{max-width:100%}
+  .ilist,.sgrid,.steps{grid-template-columns:1fr}
+  .brand small{display:none}
+  .top{justify-content:center}
+}
 
 /* ===== extra compact for small window (800x600) ===== */
 @media(max-width:800px){
@@ -393,14 +404,14 @@ button{font-family:inherit}
   .rb{width:36px;height:36px}
   .bento{gap:10px}
   .c{border-radius:18px;padding:16px}.c h3{font-size:16px}
-  .hero{border-radius:18px;min-height:220px}.hero-in{min-height:180px}
+  .hero{border-radius:18px;min-height:0}.hero-in{min-height:0}
   .hero h1{font-size:clamp(24px,3.5vw,36px);margin:10px 0 8px}
   .hero p{font-size:12.5px}
   .btn-w,.btn-g{padding:9px 14px;font-size:12.5px}
   .k{border-radius:16px;padding:14px 16px;min-height:100px}
   .k .ki{width:30px;height:30px;border-radius:8px}.k .ki svg{width:16px;height:16px}
   .k b{font-size:36px}
-  .ringbox{width:min(180px,100%)}
+  .ringbox{width:min(170px,100%)}
   .rc b{font-size:52px}
   .dotgrid{grid-template-columns:repeat(auto-fill,22px);gap:8px;margin-top:14px}
   .legend{font-size:11px;gap:12px}.legend i{width:9px;height:9px;margin-right:5px}
