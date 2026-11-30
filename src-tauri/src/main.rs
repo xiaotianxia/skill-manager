@@ -10,7 +10,7 @@ use std::time::Duration;
 use tauri::image::Image;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 struct Engine(Mutex<Option<Child>>);
 
@@ -130,6 +130,15 @@ fn main() {
                 })
                 .build(app)?;
             Ok(())
+        })
+        .on_window_event(|window, event| {
+            // 菜单栏应用：点左上角红点关闭 = 收起窗口（复用不销毁），进程继续跑，
+            // 托盘图标还在。真正退出只能走状态栏菜单里的「退出」。
+            // 不拦的话窗口会被直接销毁，托盘「打开 Lynx」再点就失效了。
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                api.prevent_close();
+                let _ = window.hide();
+            }
         })
         .build(tauri::generate_context!())
         .expect("Lynx 启动失败");
