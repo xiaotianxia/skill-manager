@@ -391,7 +391,7 @@ button{font-family:inherit}
   .hero p{max-width:100%}
   .ilist,.sgrid,.steps{grid-template-columns:1fr}
   .brand small{display:none}
-  .top{justify-content:center}
+  .top{justify-content:space-between}
 }
 
 /* ===== extra compact for small window (800x600) ===== */
