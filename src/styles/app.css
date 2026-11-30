@@ -383,6 +383,39 @@ button{font-family:inherit}
 
 @media(max-width:900px){.span3{grid-column:span 6}.span4,.span5,.span7,.span8{grid-column:span 12}.hero .face{width:150px;top:20px;right:18px}.ilist,.sgrid,.steps{grid-template-columns:1fr}.brand small{display:none}.top{justify-content:center}}
 
+/* ===== extra compact for small window (800x600) ===== */
+@media(max-width:800px){
+  .shell{padding:10px 14px 60px}
+  .top{margin:-10px -14px 0;padding:10px 14px 8px;gap:8px}
+  .brand img{width:30px;height:30px}
+  .brand b{font-size:18px}
+  .seg{padding:3px}.seg button{padding:6px 12px;font-size:12px}
+  .rb{width:36px;height:36px}
+  .bento{gap:10px}
+  .c{border-radius:18px;padding:16px}.c h3{font-size:16px}
+  .hero{border-radius:18px;min-height:220px}.hero-in{min-height:180px}
+  .hero h1{font-size:clamp(24px,3.5vw,36px);margin:10px 0 8px}
+  .hero p{font-size:12.5px}
+  .btn-w,.btn-g{padding:9px 14px;font-size:12.5px}
+  .k{border-radius:16px;padding:14px 16px;min-height:100px}
+  .k .ki{width:30px;height:30px;border-radius:8px}.k .ki svg{width:16px;height:16px}
+  .k b{font-size:36px}
+  .ringbox{width:min(180px,100%)}
+  .rc b{font-size:52px}
+  .dotgrid{grid-template-columns:repeat(auto-fill,22px);gap:8px;margin-top:14px}
+  .legend{font-size:11px;gap:12px}.legend i{width:9px;height:9px;margin-right:5px}
+  .ilist{grid-template-columns:1fr}.ir{padding:8px 10px;gap:8px}.ir .dc{width:8px;height:8px}
+  .plist{margin-top:6px}.pr{padding:9px 0}.pr .rk{font-size:24px;width:38px}
+  .steps{grid-template-columns:1fr;gap:8px}.steps li{padding:12px}
+  .cat{margin-top:20px}.cat header{gap:8px;margin-bottom:10px}
+  .cat .cb{width:20px;height:20px;border-radius:7px}
+  .sgrid{grid-template-columns:1fr}.sk{border-radius:16px;padding:12px 14px}
+  .sk .sk1 b{font-size:13px}.num b{font-size:20px}
+  .page-h h2,.gov-h h2{font-size:26px;margin-bottom:16px}
+  .tools{gap:8px;margin:14px 0 4px}.search{padding:0 14px;min-width:180px}.search input{padding:10px 0}
+  .chips{gap:4px}.chip{padding:6px 10px;font-size:12px}
+}
+
 /* ===== flat: no radius, no shadow, no gradient ===== */
 *,*::before,*::after{border-radius:0!important;box-shadow:none!important;text-shadow:none!important}
 body{background:var(--bg)!important}

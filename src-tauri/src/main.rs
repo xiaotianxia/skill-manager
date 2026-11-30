@@ -102,8 +102,8 @@ fn main() {
             );
             WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Lynx")
-                .inner_size(960.0, 720.0)
-                .min_inner_size(720.0, 560.0)
+                .inner_size(800.0, 600.0)
+                .min_inner_size(640.0, 480.0)
                 .initialization_script(&init)
                 .build()?;
 
