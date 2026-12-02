@@ -1,4 +1,10 @@
+import type { Kind } from './kinds';
 import type { WizardPlan } from './plans';
+
+/** 软链类方案提交给引擎时要带的规则；其他方案不传，引擎只补 version */
+export const LINK_RULES = ['broken-symlink', 'double-hop-symlink'] as const;
+
+export const fixRules = (kind: Kind): string[] | undefined => (kind === 'brk' ? [...LINK_RULES] : undefined);
 
 /** 治理向导的纯逻辑：默认选择、统计、要提交给引擎的 skill。不碰 DOM，方便单测。 */
 

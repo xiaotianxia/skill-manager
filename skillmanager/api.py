@@ -25,7 +25,7 @@ from . import __version__, config, progress
 from . import backup as bk
 from .engine import analyze, build_sources
 from .catalog import build_meta
-from .fixer import Fixer, validate_version
+from .fixer import RULE_ACTIONS, Fixer, validate_version
 from .summary import build_summary, count_statuses, fix_outcome
 
 TOKEN_HEADER = "X-SkillManager-Token"
@@ -159,9 +159,16 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApiError(400, "skill_ids 必须是字符串数组")
         skill_ids = set(raw_ids)
 
+    raw_rules = payload.get("rules")
+    rules = None
+    if raw_rules is not None:
+        if not isinstance(raw_rules, list) or not raw_rules or not all(isinstance(x, str) and x in RULE_ACTIONS for x in raw_rules):
+            raise ApiError(400, "rules 必须是非空数组，且只能包含：" + ", ".join(RULE_ACTIONS))
+        rules = set(raw_rules)
+
     skills, issues = _analyze(payload)
     fixer = Fixer(skills, issues)
-    results = fixer.apply(version=version, dry_run=dry_run, skill_ids=skill_ids)
+    results = fixer.apply(version=version, dry_run=dry_run, skill_ids=skill_ids, rules=rules)
     counts = count_statuses(results)
     return {
         "dry_run": dry_run,

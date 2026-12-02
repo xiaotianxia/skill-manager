@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { lynxApi } from '../../api/client';
 import { KIND_TONE } from '../../domain/kinds';
 import type { WizardPlan } from '../../domain/plans';
-import { fixIds, initialChoices, isSkip } from '../../domain/wizard';
+import { fixIds, fixRules, initialChoices, isSkip } from '../../domain/wizard';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
 import { GUIDES, WIZARD_ACTIONS } from '../../i18n/guides';
@@ -71,7 +71,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     if (!plan.writable || ids.length === 0) return;
     setPhase('run');
     try {
-      const r = await lynxApi.fix(ids);
+      const r = await lynxApi.fix(ids, fixRules(plan.kind));
       const applied = r.results.filter((x) => x.applied).length;
       const folder = r.backup_dir ? r.backup_dir.split('/').pop() : undefined;
       setResult({ applied, snapshot: folder || '-' });

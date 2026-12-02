@@ -45,7 +45,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       cta: `预览 {n} 处修复`,
       steps: [
         [`定位真身`, `每个 skill 一个真身，其余是影子。Lynx 已算出 canonical 源。`],
-        [`预览重写`, `断链的影子重指向真身，双跳改为单跳。dry-run 先看 diff。`],
+        [`预览重写`, `双跳改为直接指向真身；断链只提供「移除软链」，不猜目标，默认跳过。先看 diff。`],
         [`确认应用`, `幂等重写，失败不残留半成品，可回滚到快照。`],
       ],
     },
@@ -56,7 +56,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       cta: `Preview {n} fixes`,
       steps: [
         [`Locate the true file`, `One true file per skill, the rest are shadows. Lynx already computed canonical source.`],
-        [`Preview rewrite`, `Point broken shadows at the true file, collapse double-hops. Dry-run first.`],
+        [`Preview rewrite`, `Double-hops are pointed straight at the true file. Broken links can only be removed (no guessing a target) and are skipped by default. Check the diff first.`],
         [`Apply on confirm`, `Idempotent rewrite, no half-done leftovers, rollback to snapshot.`],
       ],
     },
@@ -162,7 +162,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
 /** 向导里每类问题的可选动作；最后一个永远是「跳过 / 保留」，下标 0 是真正会写入的动作 */
 export const WIZARD_ACTIONS: Record<Kind, Record<Lang, readonly string[]>> = {
   sec: { zh: [`禁用`, `隔离`, `暂时保留`], en: [`Disable`, `Isolate`, `Keep for now`] },
-  brk: { zh: [`修复`, `跳过`], en: [`Fix`, `Skip`] },
+  brk: { zh: [`改指真身 / 移除断链`, `跳过`], en: [`Relink / remove broken`, `Skip`] },
   weak: { zh: [`采用新描述`, `跳过`], en: [`Use new text`, `Skip`] },
   unk: { zh: [`补 version`, `跳过`], en: [`Add version`, `Skip`] },
   out: { zh: [`快进升级`, `保留本地`, `跳过`], en: [`Fast-forward`, `Keep local`, `Skip`] },

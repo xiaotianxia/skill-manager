@@ -51,9 +51,9 @@ export const lynxApi = {
   scan: () => request<ScanResult>("/api/scan", { global: true, slim: true }),
   /** 扫描进行时轮询：阶段、百分比、已用和预计剩余时间（引擎按真实处理量上报） */
   progress: () => request<ScanProgressInfo>("/api/progress", {}),
-  /** 真正写盘：dry_run 必须显式关闭；skillIds 限定只处理这些 skill */
-  fix: (skillIds: string[]) =>
-    request<FixResult>("/api/fix", { dry_run: false, skill_ids: skillIds, global: true }),
+  /** 真正写盘：dry_run 必须显式关闭；skillIds 限定只处理这些 skill；rules 不传时引擎只补 version */
+  fix: (skillIds: string[], rules?: string[]) =>
+    request<FixResult>("/api/fix", { dry_run: false, skill_ids: skillIds, global: true, ...(rules ? { rules } : {}) }),
   /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
   openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }),
   /** 备份包列表（新的在前） */

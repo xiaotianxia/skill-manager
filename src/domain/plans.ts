@@ -73,8 +73,13 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
   } else if (kind === "brk") {
     const chain = asList(data.chain).map(asText);
     const target = asText(data.target);
-    if (chain.length) item.diff.push({ sign: "-", text: chain.join(" -> ") });
-    if (target) item.diff.push({ sign: "+", text: `-> ${target}` });
+    const path = skills.get(issue.skill_ids[0] ?? "")?.path;
+    const from = path ? `${path} -> ` : "-> ";
+    if (chain.length) item.diff.push({ sign: "-", text: `${from}${chain.join(" -> ")}` });
+    if (target) item.diff.push({ sign: "+", text: `${from}${target}` });
+    // 引擎能处理：双跳改成直接指向真身；断链只移除软链（备份里记着原指向）。移除是删除动作，默认跳过，由用户主动选
+    item.fixable = issue.rule === "double-hop-symlink" || issue.rule === "broken-symlink";
+    item.defaultChoice = issue.rule === "broken-symlink" ? 1 : 0;
   } else if (kind === "weak") {
     const desc = skills.get(issue.skill_ids[0] ?? "")?.description ?? "";
     if (desc) item.diff.push({ sign: "-", text: `description: ${oneLine(desc, 120)}` });
