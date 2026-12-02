@@ -31,6 +31,7 @@ class Skill:
     link_chain: list[str] = field(default_factory=list)    # 软链每一跳的目标路径（非软链为空）
     link_broken: bool = False                              # 软链指向的目标不存在
     origin: dict[str, Any] = field(default_factory=dict)   # 来源登记（kind/ref/hash/state…），空表示来源未知
+    usage: dict[str, Any] = field(default_factory=dict)    # 调用记录（count/last_at/history），空表示没有历史调用
 
     def __post_init__(self) -> None:
         if not self.id:

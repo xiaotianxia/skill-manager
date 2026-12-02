@@ -7,6 +7,31 @@ import { buildPlans, type WizardPlan } from "./plans";
 export type SkillStatus = "ok" | "warn" | "bad";
 export type HealthLevel = "good" | "mid" | "bad";
 
+/** 来源登记：谁装的、repo、安装时间、来源类型等 */
+export interface SkillOrigin {
+  kind?: string;
+  ref?: string;
+  source?: string;
+  source_type?: string;
+  installed_at?: string;
+  hash?: string;
+  [k: string]: unknown;
+}
+
+/** 单次调用明细 */
+export interface UsageEvent {
+  at: string;
+  project: string;
+  entrypoint: string;
+}
+
+/** 历史调用记录 */
+export interface SkillUsage {
+  count: number;
+  last_at: string | null;
+  history: UsageEvent[];
+}
+
 export interface SkillView {
   id: string;
   name: string;
@@ -16,6 +41,8 @@ export interface SkillView {
   files: number;
   version: string | null;
   source: string;
+  origin: SkillOrigin;
+  usage: SkillUsage | null;
 }
 
 export interface Category {
@@ -70,6 +97,19 @@ export function levelOf(health: number): HealthLevel {
   return health >= 80 ? "good" : health >= 50 ? "mid" : "bad";
 }
 
+/** 把引擎返回的 usage 原始对象规整成 SkillUsage；没有调用记录返回 null。 */
+function normalizeUsage(raw: Record<string, unknown> | undefined): SkillUsage | null {
+  if (!raw || typeof raw.count !== "number" || raw.count <= 0) return null;
+  const history = Array.isArray(raw.history)
+    ? (raw.history as UsageEvent[]).filter((e) => e && typeof e.at === "string")
+    : [];
+  return {
+    count: raw.count,
+    last_at: typeof raw.last_at === "string" ? raw.last_at : null,
+    history,
+  };
+}
+
 export function buildModel(scan: ScanResult): Model {
   const issues = scan.issues.filter((i) => i.rule in RULE_KIND);
 
@@ -100,6 +140,8 @@ export function buildModel(scan: ScanResult): Model {
       files: s.file_count ?? 0,
       version: s.version,
       source: s.source,
+      origin: (s.origin ?? {}) as SkillOrigin,
+      usage: normalizeUsage(s.usage),
     };
   });
   skills.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name));

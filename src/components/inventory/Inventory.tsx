@@ -13,10 +13,11 @@ interface Props {
   active: boolean;
   /** 从别处跳进来要定位的 skill */
   focus?: { id: string; n: number } | null;
+  onShowUsage: (skill: SkillView) => void;
 }
 
 /** 总览页：搜索 + 状态筛选 + 按来源分组。分组默认全部展开，记录的是被收起的来源。 */
-export function Inventory({ skills, categories, active, focus }: Props) {
+export function Inventory({ skills, categories, active, focus, onShowUsage }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -117,6 +118,7 @@ export function Inventory({ skills, categories, active, focus }: Props) {
             skills={g.skills}
             open={!collapsed.has(g.category.key)}
             onToggle={() => toggle(g.category.key)}
+            onShowUsage={onShowUsage}
           />
         ))
       )}

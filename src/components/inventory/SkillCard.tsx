@@ -1,17 +1,31 @@
 import { KIND_TONE } from '../../domain/kinds';
 import type { SkillView } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
-import { GUIDES, sourceLabel } from '../../i18n/guides';
+import { GUIDES, originKindLabel, sourceLabel } from '../../i18n/guides';
 import { lynxApi } from '../../api/client';
 import { useToast } from '../common/Toast';
+import { relTime } from '../../utils/reltime';
+
+interface Props {
+  skill: SkillView;
+  index: number;
+  onShowUsage: (skill: SkillView) => void;
+}
 
 /** 单个 skill 卡片。名称、描述、版本都来自磁盘，一律按普通文本渲染。 */
-export function SkillCard({ skill, index }: { skill: SkillView; index: number }) {
+export function SkillCard({ skill, index, onShowUsage }: Props) {
   const { lang, t } = useI18n();
   const toast = useToast();
   const openDir = () => {
     lynxApi.openSkill(skill.id).catch(() => toast(t('sk.openFail')));
   };
+
+  const o = skill.origin ?? {};
+  const kindLabel = originKindLabel(o.kind as string | undefined, lang);
+  const ref = typeof o.ref === 'string' && o.ref ? o.ref : null;
+  const installedAt = typeof o.installed_at === 'string' && o.installed_at ? o.installed_at : null;
+  const hasOriginDetail = Boolean(kindLabel || ref || installedAt);
+
   return (
     <article className={`sk s-${skill.status}`} data-skill-id={skill.id} style={{ animationDelay: `${Math.min(index, 16) * 40}ms` }}>
       <div className="sk1">
@@ -41,17 +55,33 @@ export function SkillCard({ skill, index }: { skill: SkillView; index: number })
           <label>{t('lbl.ver')}</label>
           <b className={skill.version ? 'v2' : 'v2 z'}>{skill.version || t('none')}</b>
         </div>
-        <div>
+        <div className="sk-src">
           <label>{t('lbl.src')}</label>
           <span className="srcs">
             <span className={`sp ${skill.source === 'claude-code' ? 'pi' : 'mg'}`}>{sourceLabel(skill.source, lang)}</span>
           </span>
+          {hasOriginDetail && (
+            <span className="src-detail">
+              {kindLabel && <em className="sdk">{kindLabel}</em>}
+              {ref && (
+                <em className="sdr" title={ref}>
+                  {ref}
+                </em>
+              )}
+              {installedAt && <em className="sdt">{relTime(installedAt, lang)}</em>}
+            </span>
+          )}
         </div>
       </div>
       <div className="sk-act">
         <button type="button" className="sk-open" onClick={openDir}>
           {t('sk.open')}
         </button>
+        {skill.usage && (
+          <button type="button" className="sk-usage" onClick={() => onShowUsage(skill)}>
+            {t('usage.calls', { n: skill.usage.count })}
+          </button>
+        )}
       </div>
     </article>
   );

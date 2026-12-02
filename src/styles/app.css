@@ -475,6 +475,37 @@ body{background:var(--bg)!important}
 .sk.flash{outline:3px solid #2F6BFF;outline-offset:3px}
 
 /* skill 卡片：打开代码目录 */
-.sk-act{display:flex;justify-content:flex-end;padding:0 18px 14px}
+.sk-act{display:flex;justify-content:flex-end;gap:8px;padding:0 18px 14px}
 .sk-open{border:1px solid var(--line);background:var(--paper);color:var(--ink2);border-radius:99px;padding:5px 12px;font:600 12px var(--fb);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
 .sk-open:hover{background:var(--ink);color:var(--paper);border-color:transparent}
+.sk-usage{border:1px solid var(--blue-s);background:var(--blue-s);color:var(--blue);border-radius:99px;padding:5px 12px;font:600 12px var(--fb);cursor:pointer;transition:background .2s,color .2s}
+.sk-usage:hover{background:var(--blue);color:#fff}
+
+/* 卡片来源栏：来源登记详情（类型 + repo + 安装时间） */
+.src-detail{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:6px}
+.src-detail em{display:block;font-style:normal;font-size:10.5px;font-weight:600;line-height:1.4;color:var(--ink2)}
+.src-detail .sdk{padding:1px 7px;border-radius:6px;background:var(--slate-s);color:var(--ink2)}
+.src-detail .sdr{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink3)}
+.src-detail .sdt{color:var(--ink3)}
+
+/* 调用记录详情面板 */
+.umodal{position:fixed;left:50%;top:50%;transform:translate(-50%,-46%) scale(.96);width:min(460px,calc(100vw - 32px));max-height:min(72vh,560px);display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:24px;box-shadow:0 40px 80px -30px rgba(11,31,77,.55);z-index:31;opacity:0;pointer-events:none;transition:opacity .3s,transform .35s cubic-bezier(.2,.8,.2,1);outline:0;overflow:hidden}
+.umodal.on{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
+.um-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px 0}
+.um-t b{display:block;font:800 20px var(--fd);letter-spacing:-.02em;word-break:break-all}
+.um-t span{display:block;font-size:12.5px;color:var(--ink2);margin-top:5px}
+.um-x{width:30px;height:30px;flex:none;border:1px solid var(--line);background:var(--paper);color:var(--ink2);border-radius:50%;font-size:18px;line-height:1;cursor:pointer;transition:background .2s,color .2s}
+.um-x:hover{background:var(--ink);color:var(--paper)}
+.um-sub{padding:4px 22px 0;font-size:12px;color:var(--ink3)}
+.um-empty{padding:32px 22px;text-align:center;color:var(--ink3);font-size:14px}
+.um-list{list-style:none;margin:16px 0 0;padding:0 22px 22px;overflow-y:auto;flex:1}
+.um-list li{display:flex;gap:12px;position:relative;padding:0 0 18px}
+.um-list li::before{content:'';position:absolute;left:4px;top:14px;bottom:-4px;width:1px;background:var(--line)}
+.um-list li:last-child::before{display:none}
+.um-dot{flex:none;width:9px;height:9px;margin-top:4px;border-radius:50%;background:linear-gradient(135deg,var(--blue),var(--cyan));box-shadow:0 0 0 4px var(--blue-s)}
+.um-row{flex:1;min-width:0}
+.um-row time{display:block;font:600 13px var(--fb);color:var(--ink)}
+.um-meta{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:3px}
+.um-meta em{font-style:normal;font-size:11.5px;color:var(--ink2);background:var(--slate-s);padding:1px 7px;border-radius:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+.um-meta .um-ep{background:var(--mint-s);color:#0A8F6C}
+[data-theme=dark] .um-meta .um-ep{color:#4EE3BC}

@@ -179,3 +179,17 @@ const SOURCE_LABELS: Record<string, Record<Lang, string>> = {
 export function sourceLabel(key: string, lang: Lang): string {
   return SOURCE_LABELS[key]?.[lang] ?? key;
 }
+
+/** 来源登记 kind 的展示名；不认识的 kind 返回 null（表示不展示） */
+const ORIGIN_KIND_LABELS: Record<string, Record<Lang, string>> = {
+  lock: { zh: `安装器登记`, en: `Installer` },
+  bundled: { zh: `应用内置`, en: `Bundled` },
+  magpie: { zh: `magpie 库`, en: `magpie` },
+  git: { zh: `git 仓库`, en: `git repo` },
+  manual: { zh: `本地登记`, en: `Local` },
+};
+
+export function originKindLabel(kind: string | undefined, lang: Lang): string | null {
+  if (!kind) return null;
+  return ORIGIN_KIND_LABELS[kind]?.[lang] ?? kind;
+}

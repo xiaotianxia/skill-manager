@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from . import checks, config, outdated, provenance
+from . import checks, config, outdated, provenance, usage
 from .analyzer import Analyzer
 from .models import Issue, Skill
 from .scanner import scan_sources
@@ -40,6 +40,7 @@ def analyze(
     validate_threshold(dup_threshold)
     skills = scan_sources(sources)
     provenance.annotate(skills)
+    usage.annotate_usage(skills, config.home())
     live = [s for s in skills if not s.link_broken]
     issues = [i for i in Analyzer(live, dup_threshold=dup_threshold).run() if i.rule != 'duplicate-description']
     issues.extend(checks.check_duplicates(live, dup_threshold))

@@ -4,8 +4,10 @@ import { useToast } from './components/common/Toast';
 import { Governance } from './components/governance/Governance';
 import { Inventory } from './components/inventory/Inventory';
 import { Header } from './components/layout/Header';
+import { UsagePanel } from './components/inventory/UsagePanel';
 import { Wizard } from './components/wizard/Wizard';
 import type { Kind } from './domain/kinds';
+import type { SkillView } from './domain/model';
 import type { WizardPlan } from './domain/plans';
 import type { View } from './domain/view';
 import { useScan } from './hooks/useScan';
@@ -28,6 +30,7 @@ export default function App() {
   const [wizard, setWizard] = useState<OpenWizard | null>(null);
   // n 每次递增，连续点同一个 skill 也能再次触发定位
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
+  const [usageSkill, setUsageSkill] = useState<SkillView | null>(null);
 
   const changeView = useCallback((next: View) => {
     setView(next);
@@ -93,7 +96,13 @@ export default function App() {
           {model ? (
             <>
               <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} onOpenSkill={openSkill} />
-              <Inventory skills={model.skills} categories={model.categories} active={view === 'inv'} focus={focus} />
+              <Inventory
+                skills={model.skills}
+                categories={model.categories}
+                active={view === 'inv'}
+                focus={focus}
+                onShowUsage={setUsageSkill}
+              />
               <Governance
                 kinds={model.kinds}
                 active={view === 'gov'}
@@ -110,6 +119,7 @@ export default function App() {
       {wizard && (
         <Wizard plan={wizard.plan} count={wizard.count} onClose={() => setWizard(null)} onApplied={afterApply} />
       )}
+      {usageSkill && <UsagePanel skill={usageSkill} onClose={() => setUsageSkill(null)} />}
     </>
   );
 }

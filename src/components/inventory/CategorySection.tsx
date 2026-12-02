@@ -10,10 +10,11 @@ interface Props {
   skills: SkillView[];
   open: boolean;
   onToggle: () => void;
+  onShowUsage: (skill: SkillView) => void;
 }
 
 /** 按来源分组的可折叠区块 */
-export function CategorySection({ category, skills, open, onToggle }: Props) {
+export function CategorySection({ category, skills, open, onToggle, onShowUsage }: Props) {
   const { lang, t } = useI18n();
   const attention = skills.filter((s) => s.status !== 'ok').length;
 
@@ -37,7 +38,7 @@ export function CategorySection({ category, skills, open, onToggle }: Props) {
         <div className="cabi">
           <div className="sgrid">
             {skills.map((s, i) => (
-              <SkillCard key={s.id} skill={s} index={i} />
+              <SkillCard key={s.id} skill={s} index={i} onShowUsage={onShowUsage} />
             ))}
           </div>
         </div>

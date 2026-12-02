@@ -10,6 +10,10 @@ export interface ScanSkill {
   description: string;
   version: string | null;
   file_count: number;
+  /** 来源登记：谁装的、repo、安装时间、来源类型等 */
+  origin?: Record<string, unknown>;
+  /** 调用记录：count / last_at / history */
+  usage?: Record<string, unknown>;
 }
 
 export interface ScanIssue {
