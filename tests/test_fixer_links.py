@@ -174,3 +174,21 @@ def test_api_removes_broken_link_only_when_asked(home):
     assert res["results"][0]["action"] == "remove-link" and res["results"][0]["applied"]
     assert res["backup_dir"].endswith(".zip")
     assert not os.path.lexists(ghost)
+
+
+def test_real_dir_inside_app_bundle_is_not_relinked(home):
+    """真身在 .app 包内（带版本号）时不改指向，避免应用升级后断链。"""
+    real = home / "Foo.app" / "Contents" / "Resources" / "foo"
+    real.mkdir(parents=True)
+    (real / "SKILL.md").write_text(BASIC, encoding="utf-8")
+    stable = home / "stable"
+    stable.symlink_to(real)
+    d = home / "skills"
+    d.mkdir()
+    (d / "foo").symlink_to(stable)
+    original = os.readlink(d / "foo")
+    _skills, fixer = _fixer(home, d)
+    [r] = fixer.apply(rules={"double-hop-symlink"})
+    assert r.status == SKIPPED and "应用包内" in r.detail
+    assert os.readlink(d / "foo") == original
+    assert not (home / "bk").exists()

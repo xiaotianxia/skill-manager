@@ -269,6 +269,9 @@ class Fixer:
         real = os.path.realpath(link)
         if not os.path.isfile(os.path.join(real, "SKILL.md")):
             return res(SKIPPED, "真身现在不可用（找不到 SKILL.md），不自动改指向")
+        # 真身在 .app 包内：路径带应用版本号，中间的软链多半是应用自己维护的稳定入口，直接指过去升级后会断
+        if config.protect_reason_for_path(real):
+            return res(SKIPPED, "真身在应用包内，中间的软链可能是应用维护的稳定入口，改成直接指向会在应用升级后断掉，不自动改")
         if current == real:
             return res(SKIPPED, "已经直接指向真身，不处理")
         if dry_run:
