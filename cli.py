@@ -36,11 +36,27 @@ def main(argv: list[str] | None = None) -> int:
                         help="--fix 补 version 时使用的版本号（默认 0.1.0；--version 为兼容旧用法的别名）")
     parser.add_argument("--serve", action="store_true", help="启动本地 HTTP API（桌面应用使用同一个引擎）")
     parser.add_argument("--port", type=int, default=8765, help="--serve 的端口（0 = 系统分配）")
+    parser.add_argument("--discover", action="store_true",
+                        help="列出本机所有放 skill 的目录，按 (应用, 性质) 归类；优先读缓存")
+    parser.add_argument("--rediscover", action="store_true",
+                        help="重新全盘发现并刷新缓存（较慢，约 1 分钟）")
+    parser.add_argument("--discover-full", action="store_true",
+                        help="同 --discover，但逐条展开所有分组（默认只展开默认纳入的两类）")
     args = parser.parse_args(argv)
 
     if args.serve:
         from skillmanager.api import serve
         serve(args.port)
+        return 0
+
+    if args.discover or args.rediscover or args.discover_full:
+        from skillmanager.discovery import discover, render_discovery
+        locs, meta = discover(refresh=args.rediscover)
+        if args.json:
+            print(json.dumps({"meta": meta, "locations": [l.to_dict() for l in locs]},
+                             ensure_ascii=False, indent=2))
+        else:
+            print(render_discovery(locs, meta, verbose=args.discover_full))
         return 0
 
     if not 0 < args.dup_threshold <= 1:
