@@ -120,9 +120,11 @@ def test_backup_contains_original(tmp_path):
     skill = _skill_with_md(tmp_path, "foo", BASIC)
     fixer = _fixer(skill, tmp_path)
     fixer.apply(version="1.0.0")
-    backups = list((tmp_path / "bk").rglob("SKILL.md"))
-    assert len(backups) == 1
-    assert backups[0].read_bytes().decode("utf-8") == BASIC
+    import zipfile
+    zips = list((tmp_path / "bk").glob("*.zip"))
+    assert len(zips) == 1
+    with zipfile.ZipFile(zips[0]) as zf:
+        assert zf.read("payload/0/data").decode("utf-8") == BASIC
 
 
 def test_bundled_source_is_protected(tmp_path):

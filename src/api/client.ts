@@ -1,4 +1,4 @@
-import type { FixResult, ScanProgressInfo, ScanResult } from "./types";
+import type { BackupList, FixResult, RestoreResult, ScanProgressInfo, ScanResult } from "./types";
 
 interface Runtime {
   api: string;
@@ -56,4 +56,18 @@ export const lynxApi = {
     request<FixResult>("/api/fix", { dry_run: false, skill_ids: skillIds, global: true }),
   /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
   openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }),
+  /** 备份包列表（新的在前） */
+  backups: () => request<BackupList>("/api/backups", {}),
+  /** 恢复备份包：dryRun 只预览不写盘；overwrite 决定遇到冲突是覆盖还是跳过 */
+  restoreBackup: (id: string, opts: { dryRun: boolean; overwrite?: boolean }) =>
+    request<RestoreResult>("/api/backups/restore", {
+      backup_id: id,
+      dry_run: opts.dryRun,
+      on_conflict: opts.overwrite ? "overwrite" : "skip",
+    }),
+  pinBackup: (id: string, pinned: boolean) =>
+    request<{ id: string; pinned: boolean }>("/api/backups/pin", { backup_id: id, pinned }),
+  deleteBackup: (id: string) => request<{ deleted: string }>("/api/backups/delete", { backup_id: id }),
+  /** 用系统文件管理器打开备份目录；路径由引擎决定 */
+  openBackupFolder: () => request<{ opened: string }>("/api/backups/open", {}),
 };

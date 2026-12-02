@@ -62,3 +62,45 @@ export interface ScanProgressInfo {
   expected_s: number;
   first_run: boolean;
 }
+
+/** /api/backups：一行一个备份包（见 skillmanager/backup.py 的 list_backups）。时间都是 epoch 秒 */
+export interface BackupRow {
+  id: string;
+  size: number;
+  pinned: boolean;
+  created: number;
+  op: string | null;
+  entries: number;
+  skills: number;
+  security: boolean;
+  error: string | null;
+  status: 'ok' | 'restored' | 'corrupt';
+  restored_at: number | null;
+  suggest_cleanup: 'restored' | 'expired' | null;
+}
+
+export interface BackupList {
+  backups: BackupRow[];
+  total_bytes: number;
+  size_warning: boolean;
+}
+
+export type RestoreStatus = 'ready' | 'unchanged' | 'conflict' | 'refused' | 'restored' | 'failed';
+
+export interface RestoreItem {
+  index: number;
+  skill_id: string | null;
+  action: string | null;
+  path: string;
+  kind: string;
+  status: RestoreStatus;
+  detail: string;
+  /** 只在真正恢复后出现 */
+  applied?: boolean;
+}
+
+export interface RestoreResult {
+  dry_run: boolean;
+  pre_restore_backup: string | null;
+  results: RestoreItem[];
+}

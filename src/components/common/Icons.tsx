@@ -16,6 +16,12 @@ function Svg({ children, width = 2, round = true }: { children: ReactNode; width
   );
 }
 
+export const HistoryIcon = () => (
+  <Svg width={2.2}>
+    <path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5M12 7.5V12l3 2" />
+  </Svg>
+);
+
 export const ChevronIcon = () => (
   <Svg width={2.4}>
     <path d="M6 9l6 6 6-6" />

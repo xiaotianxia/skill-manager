@@ -3,7 +3,7 @@
 安全约束（写盘前全部满足才会动手）：
 - 目标不在受保护位置（bundled / .app 包内）
 - 只改 frontmatter 内部，且 frontmatter 必须从文件第一行开始、能被 YAML 正常解析
-- 先备份原文件，再 temp + os.replace 原子写入，保留换行符/BOM/文件权限
+- 先把本次要改的原文件打成一个备份包（zip，校验通过才继续；备份失败则一个都不改），再 temp + os.replace 原子写入，保留换行符/BOM/文件权限
 - 写入前先在内存里验证：新内容解析后，除 version 外其他字段与原来完全一致
 """
 from __future__ import annotations
@@ -12,11 +12,11 @@ import os
 import re
 import shutil
 import tempfile
-import time
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Optional
 
+from . import backup as bk
 from . import config
 from .models import Issue, Skill
 from .scanner import locate_frontmatter, parse_frontmatter
@@ -39,7 +39,8 @@ def validate_version(version: str) -> str:
 class FixResult:
     """一次修复的结果。"""
 
-    def __init__(self, skill_name: str, action: str, status: str, detail: str, skill_id: str = ""):
+    def __init__(self, skill_name: str, action: str, status: str, detail: str, skill_id: str = "", target: Optional[Path] = None):
+        self.target = target  # 实际会被改动的真实文件（软链已解析），备份时用
         self.skill_name = skill_name
         self.action = action
         self.status = status
@@ -65,8 +66,8 @@ class Fixer:
         self._by_name: dict[str, list[Skill]] = defaultdict(list)
         for s in self.skills:
             self._by_name[s.name].append(s)
-        root = Path(backup_dir) if backup_dir else config.backup_root()
-        self.backup_dir = root / time.strftime("%Y%m%d-%H%M%S")
+        self.backup_root = Path(backup_dir) if backup_dir else config.backup_root()
+        self.backup_dir: Optional[Path] = None  # 真正写盘后是本次备份包（zip）的路径
 
     # ---- 目标解析（用 id，不用 name；name 重名时不猜）----
 
@@ -110,14 +111,47 @@ class Fixer:
                 if skill.id in done:
                     continue
                 done.add(skill.id)
-                results.append(self._fix_version(skill, version, dry_run))
+                results.append(self._fix_version(skill, version, True))  # 先全部按 dry-run 规划
+        if dry_run:
+            return results
+        return self._apply_planned(results, version)
+
+    def _apply_planned(self, results: list[FixResult], version: str) -> list[FixResult]:
+        """一次应用一个备份包：先把所有计划改动的原文件打包并校验，通过后才逐个写盘。"""
+        planned = [r for r in results if r.status == PLANNED and r.target is not None]
+        if not planned:
+            return results
+        entries: list[dict] = []
+        seen: set[str] = set()
+        for r in planned:
+            key = str(r.target)
+            if key in seen:  # 多个 skill 指向同一个真实文件，只备份一份
+                continue
+            seen.add(key)
+            entries.append({"path": key, "action": "add-version", "skill_id": r.skill_id})
+        try:
+            self.backup_dir = bk.create_backup("add-version", entries, root=self.backup_root)
+        except bk.BackupError as e:
+            for r in planned:  # 备份没成功，原文件一个都不动
+                r.status = FAILED
+                r.detail = f"备份失败，已放弃写入：{e}"
+            return results
+        for idx, r in enumerate(results):
+            if r.status == PLANNED and r.skill_id in self._by_id:
+                results[idx] = self._fix_version(self._by_id[r.skill_id], version, False)
+        try:
+            bk.seal(self.backup_dir)  # 记录改动后的状态；封存失败只会让恢复时多一次冲突确认，不影响安全
+        except bk.BackupError:
+            pass
         return results
 
     # ---- 实现 ----
 
     def _fix_version(self, skill: Skill, version: str, dry_run: bool) -> FixResult:
+        target: Optional[Path] = None
+
         def res(status: str, detail: str) -> FixResult:
-            return FixResult(skill.name, "add-version", status, detail, skill.id)
+            return FixResult(skill.name, "add-version", status, detail, skill.id, target)
 
         reason = config.protect_reason(skill)
         if reason:
@@ -161,23 +195,11 @@ class Fixer:
             return res(PLANNED, f"将补 version: {version}")
 
         try:
-            backup = self._backup(skill, target)
             self._atomic_write(target, new_text.encode("utf-8"))
         except OSError as e:
             return res(FAILED, f"写入失败: {e}")
-        return res(APPLIED, f"已补 version: {version}（原文件备份：{backup}）")
-
-    def _backup(self, skill: Skill, target: Path) -> Path:
-        base = self.backup_dir / re.sub(r"[^\w.\-]+", "_", skill.id)
-        dest = base
-        n = 1
-        while dest.exists():
-            n += 1
-            dest = base.with_name(f"{base.name}-{n}")
-        dest.mkdir(parents=True)
-        shutil.copy2(target, dest / "SKILL.md")
-        (dest / "ORIGIN.txt").write_text(str(target) + "\n", encoding="utf-8")
-        return dest / "SKILL.md"
+        where = self.backup_dir.name if self.backup_dir else "?"
+        return res(APPLIED, f"已补 version: {version}（原文件已备份：{where}）")
 
     @staticmethod
     def _atomic_write(target: Path, data: bytes) -> None:

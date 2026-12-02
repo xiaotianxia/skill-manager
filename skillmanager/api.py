@@ -22,6 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
 from . import __version__, config, progress
+from . import backup as bk
 from .engine import analyze, build_sources
 from .catalog import build_meta
 from .fixer import Fixer, validate_version
@@ -212,6 +213,83 @@ def run_open(payload: dict[str, Any]) -> dict[str, Any]:
     return {"opened": target}
 
 
+# ---------- 备份与恢复 ----------
+
+def _backup_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except bk.BackupError as e:
+        raise ApiError(400, str(e))
+
+
+def _backup_id(payload: dict[str, Any]) -> str:
+    bid = payload.get("backup_id")
+    if not isinstance(bid, str) or not bid:
+        raise ApiError(400, "backup_id 必须是非空字符串")
+    return bid
+
+
+def _bool_field(payload: dict[str, Any], key: str, default: bool) -> bool:
+    value = payload.get(key, default)
+    if not isinstance(value, bool):
+        raise ApiError(400, f"{key} 必须是布尔值")
+    return value
+
+
+def run_backups(payload: dict[str, Any]) -> dict[str, Any]:
+    """备份包列表（含状态、大小、建议清理标记）。会暴露本机路径相关信息，所以和 /api/scan 一样要 token。"""
+    return _backup_call(bk.list_backups)
+
+
+def run_backup_restore(payload: dict[str, Any], roots: Optional[list[str]] = None) -> dict[str, Any]:
+    """恢复备份包。dry_run 默认 true（只预览）；on_conflict: skip（默认）/ overwrite；indexes 可选，只恢复其中几项。"""
+    bid = _backup_id(payload)
+    dry_run = _bool_field(payload, "dry_run", True)
+    on_conflict = payload.get("on_conflict", "skip")
+    if not isinstance(on_conflict, str):
+        raise ApiError(400, "on_conflict 必须是字符串")
+    indexes = payload.get("indexes")
+    if indexes is not None and not (
+        isinstance(indexes, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in indexes)
+    ):
+        raise ApiError(400, "indexes 必须是整数数组")
+    return _backup_call(bk.restore, bid, indexes=indexes, dry_run=dry_run, on_conflict=on_conflict, roots=roots)
+
+
+def run_backup_delete(payload: dict[str, Any]) -> dict[str, Any]:
+    """删除一个备份包。只在用户显式确认后由界面调用；置顶的包会被拒绝。"""
+    bid = _backup_id(payload)
+    _backup_call(bk.delete_backup, bid)
+    return {"deleted": bid}
+
+
+def run_backup_pin(payload: dict[str, Any]) -> dict[str, Any]:
+    bid = _backup_id(payload)
+    pinned = _bool_field(payload, "pinned", True)
+    _backup_call(bk.pin_backup, bid, pinned)
+    return {"id": bid, "pinned": pinned}
+
+
+def run_backup_export(payload: dict[str, Any], roots: Optional[list[str]] = None) -> dict[str, Any]:
+    """把备份包复制到用户指定目录；目录必须在允许的根目录之下。"""
+    bid = _backup_id(payload)
+    dest = payload.get("dest_dir")
+    if not isinstance(dest, str) or not dest:
+        raise ApiError(400, "dest_dir 必须是非空字符串")
+    allowed = [os.path.realpath(r) for r in (roots if roots is not None else [config.home()])]
+    if not any(config.is_under(os.path.realpath(dest), r) for r in allowed):
+        raise ApiError(403, "导出目录不在允许范围内")
+    return {"exported": _backup_call(bk.export_backup, bid, dest)}
+
+
+def run_backup_open(payload: dict[str, Any]) -> dict[str, Any]:
+    """用系统文件管理器打开备份目录。路径固定为引擎自己的备份根目录，调用方不能指定。"""
+    root = config.backup_root()
+    os.makedirs(root, mode=0o700, exist_ok=True)
+    open_folder(str(root))
+    return {"opened": str(root)}
+
+
 # ---------- HTTP 层 ----------
 
 class Handler(BaseHTTPRequestHandler):
@@ -324,7 +402,19 @@ class Handler(BaseHTTPRequestHandler):
         if not self._gate(require_token=True):
             return
         path = self.path.split("?", 1)[0]
-        handlers = {"/api/scan": run_scan, "/api/fix": run_fix, "/api/open": run_open, "/api/progress": run_progress}
+        roots = self.server.allowed_roots
+        handlers = {
+            "/api/scan": run_scan,
+            "/api/fix": run_fix,
+            "/api/open": run_open,
+            "/api/progress": run_progress,
+            "/api/backups": run_backups,
+            "/api/backups/restore": lambda p: run_backup_restore(p, roots),
+            "/api/backups/delete": run_backup_delete,
+            "/api/backups/pin": run_backup_pin,
+            "/api/backups/export": lambda p: run_backup_export(p, roots),
+            "/api/backups/open": run_backup_open,
+        }
         fn = handlers.get(path)
         if fn is None:
             self._send(404, {"error": "not found"})

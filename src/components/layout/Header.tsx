@@ -3,7 +3,7 @@ import logo from '../../assets/logo.svg';
 import type { View } from '../../domain/view';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { UiKey } from '../../i18n/ui';
-import { BoxIcon, DashIcon, MoonIcon, ShieldCheckIcon, SunIcon } from '../common/Icons';
+import { BoxIcon, DashIcon, HistoryIcon, MoonIcon, ShieldCheckIcon, SunIcon } from '../common/Icons';
 
 const TABS: ReadonlyArray<{ view: View; label: UiKey; Icon: ComponentType }> = [
   { view: 'dash', label: 'nav.dash', Icon: DashIcon },
@@ -16,10 +16,11 @@ interface Props {
   onView: (view: View) => void;
   counts: { inv: number; gov: number };
   onToggleTheme: () => void;
+  onBackups: () => void;
 }
 
 /** 顶栏：品牌、三个视图的分段导航（带滑动指示条）、语言和主题开关 */
-export function Header({ view, onView, counts, onToggleTheme }: Props) {
+export function Header({ view, onView, counts, onToggleTheme, onBackups }: Props) {
   const { lang, toggleLang, t } = useI18n();
   const buttons = useRef<Record<View, HTMLButtonElement | null>>({ dash: null, inv: null, gov: null });
   const [pos, setPos] = useState({ w: 0, x: 0 });
@@ -72,6 +73,9 @@ export function Header({ view, onView, counts, onToggleTheme }: Props) {
       </nav>
 
       <div className="ctl">
+        <button type="button" id="bk" className="rb" title={t('bk.title')} onClick={onBackups}>
+          <HistoryIcon />
+        </button>
         <button type="button" id="lang" className="rb" title={t('lang.title')} onClick={toggleLang}>
           {lang === 'zh' ? 'EN' : '中'}
         </button>

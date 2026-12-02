@@ -1,0 +1,42 @@
+/* 备份与恢复抽屉。抽屉外壳、遮罩、按钮沿用 app.css 里的 .wiz / .scrim / .b-p / .b-g / .wf */
+.bk .bk-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px 10px}
+.bk-t h3{font:800 20px var(--fd);letter-spacing:-.02em}
+.bk-t p{font-size:12.5px;color:var(--ink2);margin-top:3px}
+.bk-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 22px 16px}
+.bk-empty{padding:56px 0;text-align:center;color:var(--ink3);font-size:14px}
+.bk-lead{font-size:12.5px;color:var(--ink2);line-height:1.6;margin:0 0 12px}
+.bk-list,.bk-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.bk-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--paper)}
+.bk-row.bad{border-color:color-mix(in srgb,#C0392B 45%,var(--line))}
+.bk-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
+.bk-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.bk-line b{font:700 14px var(--fb)}
+.bk-meta{font-size:12px;color:var(--ink2)}
+.bk-err{font-size:11.5px;color:#C0392B;word-break:break-all}
+.bk-tag{font:600 11px var(--fb);padding:1px 8px;border-radius:99px;background:var(--slate-s);color:var(--ink2)}
+.bk-tag.pin{background:var(--blue-s);color:var(--blue)}
+.bk-tag.ok{background:var(--mint-s);color:#0A8F6C}
+.bk-tag.warn{background:color-mix(in srgb,#E8A100 18%,transparent);color:#9A6700}
+.bk-tag.bad{background:color-mix(in srgb,#C0392B 16%,transparent);color:#C0392B}
+[data-theme=dark] .bk-tag.ok{color:#4EE3BC}
+[data-theme=dark] .bk-tag.warn{color:#F2C14E}
+.bk-acts{display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:220px}
+.bk-b{border:1px solid var(--line);background:transparent;color:var(--ink2);border-radius:99px;padding:5px 12px;font:600 12px var(--fb);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.bk-b:hover:not(:disabled){background:var(--slate-s)}
+.bk-b.main{background:var(--blue-s);border-color:var(--blue-s);color:var(--blue)}
+.bk-b.main:hover:not(:disabled){background:var(--blue);color:#fff}
+.bk-b.danger{background:#C0392B;border-color:#C0392B;color:#fff}
+.bk-b:disabled{opacity:.45;cursor:not-allowed}
+.bk-item{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:14px}
+.bk-chip{flex:none;font:700 11px var(--fb);padding:2px 9px;border-radius:99px;margin-top:1px;background:var(--slate-s);color:var(--ink2)}
+.bk-chip.s-ready,.bk-chip.s-restored{background:var(--mint-s);color:#0A8F6C}
+.bk-chip.s-conflict{background:color-mix(in srgb,#E8A100 18%,transparent);color:#9A6700}
+.bk-chip.s-refused,.bk-chip.s-failed{background:color-mix(in srgb,#C0392B 16%,transparent);color:#C0392B}
+[data-theme=dark] .bk-chip.s-ready,[data-theme=dark] .bk-chip.s-restored{color:#4EE3BC}
+[data-theme=dark] .bk-chip.s-conflict{color:#F2C14E}
+.bk-ip{min-width:0;display:flex;flex-direction:column;gap:2px}
+.bk-ip b{font:600 13px var(--fm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-ip span{font-size:12px;color:var(--ink2);line-height:1.5}
+.bk-ow{display:flex;align-items:flex-start;gap:8px;margin-top:14px;padding:10px 12px;border-radius:14px;background:var(--slate-s);font-size:12.5px;color:var(--ink);line-height:1.5;cursor:pointer}
+.bk-ow input{margin-top:3px}
+@media(max-width:600px){.bk-row{flex-direction:column;align-items:stretch}.bk-acts{justify-content:flex-start;max-width:none}}

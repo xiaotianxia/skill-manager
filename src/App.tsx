@@ -8,6 +8,7 @@ import { Header } from './components/layout/Header';
 import { UsagePanel } from './components/inventory/UsagePanel';
 import { ScanOverlay } from './components/common/ScanOverlay';
 import { Wizard } from './components/wizard/Wizard';
+import { BackupPanel } from './components/backup/BackupPanel';
 import type { Kind } from './domain/kinds';
 import type { SkillView } from './domain/model';
 import type { WizardPlan } from './domain/plans';
@@ -33,6 +34,7 @@ export default function App() {
   // n 每次递增，连续点同一个 skill 也能再次触发定位
   const [focus, setFocus] = useState<{ id: string; n: number } | null>(null);
   const [usageSkill, setUsageSkill] = useState<SkillView | null>(null);
+  const [backupsOpen, setBackupsOpen] = useState(false);
 
   const changeView = useCallback((next: View) => {
     setView(next);
@@ -96,6 +98,7 @@ export default function App() {
           onView={changeView}
           counts={{ inv: model?.stats.total ?? 0, gov: model?.stats.findings ?? 0 }}
           onToggleTheme={toggleTheme}
+          onBackups={() => setBackupsOpen(true)}
         />
         <main className={view === 'dash' ? 'fit' : undefined}>
           {model ? (
@@ -129,6 +132,7 @@ export default function App() {
         <Wizard plan={wizard.plan} count={wizard.count} onClose={() => setWizard(null)} onApplied={afterApply} />
       )}
       {usageSkill && <UsagePanel skill={usageSkill} onClose={() => setUsageSkill(null)} />}
+      {backupsOpen && <BackupPanel onClose={() => setBackupsOpen(false)} onRestored={afterApply} />}
       {/* 扫描时统一用全屏遮罩，启动时的首次扫描也一样 */}
       {scanning && <ScanOverlay />}
     </>
