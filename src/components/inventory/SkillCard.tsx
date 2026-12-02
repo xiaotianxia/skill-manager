@@ -60,19 +60,20 @@ export function SkillCard({ skill, index, onShowUsage }: Props) {
           <span className="srcs">
             <span className={`sp ${skill.source === 'claude-code' ? 'pi' : 'mg'}`}>{sourceLabel(skill.source, lang)}</span>
           </span>
-          {hasOriginDetail && (
-            <span className="src-detail">
-              {kindLabel && <em className="sdk">{kindLabel}</em>}
-              {ref && (
-                <em className="sdr" title={ref}>
-                  {ref}
-                </em>
-              )}
-              {installedAt && <em className="sdt">{relTime(installedAt, lang)}</em>}
-            </span>
-          )}
         </div>
       </div>
+      {hasOriginDetail && (
+        <div className="sk-origin">
+          <label>{t('lbl.install')}</label>
+          {kindLabel && <em className="sdk">{kindLabel}</em>}
+          {installedAt && <em className="sdt">{relTime(installedAt, lang)}</em>}
+          {ref && (
+            <em className="sdr" title={ref}>
+              {ref}
+            </em>
+          )}
+        </div>
+      )}
       <div className="sk-act">
         <button type="button" className="sk-open" onClick={openDir}>
           {t('sk.open')}
