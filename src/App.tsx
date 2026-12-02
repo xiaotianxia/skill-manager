@@ -3,8 +3,10 @@ import { Dashboard } from './components/dashboard/Dashboard';
 import { useToast } from './components/common/Toast';
 import { Governance } from './components/governance/Governance';
 import { Inventory } from './components/inventory/Inventory';
+import { FitStage } from './components/layout/FitStage';
 import { Header } from './components/layout/Header';
 import { UsagePanel } from './components/inventory/UsagePanel';
+import { ScanOverlay } from './components/common/ScanOverlay';
 import { Wizard } from './components/wizard/Wizard';
 import type { Kind } from './domain/kinds';
 import type { SkillView } from './domain/model';
@@ -34,6 +36,8 @@ export default function App() {
 
   const changeView = useCallback((next: View) => {
     setView(next);
+    // 外层不再滚动，滚动发生在 main 里
+    document.querySelector('main')?.scrollTo({ top: 0, behavior: 'smooth' });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
@@ -85,6 +89,7 @@ export default function App() {
 
   return (
     <>
+      <FitStage>
       <div className="shell">
         <Header
           view={view}
@@ -92,7 +97,7 @@ export default function App() {
           counts={{ inv: model?.stats.total ?? 0, gov: model?.stats.findings ?? 0 }}
           onToggleTheme={toggleTheme}
         />
-        <main>
+        <main className={view === 'dash' ? 'fit' : undefined}>
           {model ? (
             <>
               <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} onOpenSkill={openSkill} />
@@ -112,14 +117,20 @@ export default function App() {
               />
             </>
           ) : (
-            <div className="empty">{status === 'offline' ? t('offline') : t('loading')}</div>
+            <div className="empty">
+              {/* 启动扫描时进度由全屏遮罩显示，这里留空，避免两处同时出现 */}
+              {status === 'offline' ? t('offline') : scanning ? null : t('loading')}
+            </div>
           )}
         </main>
       </div>
+      </FitStage>
       {wizard && (
         <Wizard plan={wizard.plan} count={wizard.count} onClose={() => setWizard(null)} onApplied={afterApply} />
       )}
       {usageSkill && <UsagePanel skill={usageSkill} onClose={() => setUsageSkill(null)} />}
+      {/* 扫描时统一用全屏遮罩，启动时的首次扫描也一样 */}
+      {scanning && <ScanOverlay />}
     </>
   );
 }

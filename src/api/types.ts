@@ -49,3 +49,16 @@ export interface FixResult {
   backup_dir: string | null;
   results: FixItem[];
 }
+
+/** /api/progress：扫描进度快照。pct 是 0~1；eta_s 是预计剩余秒数（出错时为 null） */
+export interface ScanProgressInfo {
+  state: 'idle' | 'running' | 'done' | 'error';
+  stage: string | null;
+  stage_index: number;
+  stage_count: number;
+  pct: number;
+  elapsed_s: number;
+  eta_s: number | null;
+  expected_s: number;
+  first_run: boolean;
+}

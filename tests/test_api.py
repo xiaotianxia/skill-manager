@@ -218,3 +218,25 @@ def test_run_open_unknown_skill_is_404(tmp_path, monkeypatch):
 def test_open_requires_token(server):
     status, _h, _d = _req(server, "POST", "/api/open", {"skill_id": "x"})
     assert status == 401
+
+
+def test_run_scan_slim_keeps_only_ui_fields(tmp_path):
+    d = tmp_path / 's' / 'a'
+    d.mkdir(parents=True)
+    (d / 'SKILL.md').write_text('---\nname: a\ndescription: x\n---\n', encoding='utf-8')
+    base = {'sources': {'t': str(tmp_path / 's')}, 'use_defaults': False}
+    full = run_scan(base)
+    slim = run_scan({**base, 'slim': True})
+    assert slim['total'] == full['total'] and slim['issue_count'] == full['issue_count']
+    s = slim['skills'][0]
+    assert {'id', 'name', 'path', 'source', 'description', 'version', 'file_count', 'origin', 'usage'} <= set(s)
+    assert 'raw' not in s and 'installs' not in s and 'real_path' not in s
+    assert 'raw' in full['skills'][0]                       # 默认（命令行、旧调用方）仍是完整数据
+    assert all(set(i['data']) <= {'hits', 'chain', 'target'} for i in slim['issues'])
+    assert [i['skill_ids'] for i in slim['issues']] == [i['skill_ids'] for i in full['issues']]
+
+
+def test_run_scan_slim_must_be_bool():
+    import pytest
+    with pytest.raises(ApiError):
+        run_scan({'slim': 'yes'})

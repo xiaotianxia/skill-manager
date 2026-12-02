@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import type { SkillView } from '../../domain/model';
 import { useEntered } from '../../hooks/useEntered';
+import { useProgressive } from '../../hooks/useProgressive';
+import { MoreButton } from '../common/MoreButton';
 import { useI18n } from '../../i18n/I18nProvider';
 import { absTime, relTime } from '../../utils/reltime';
 
@@ -29,6 +31,7 @@ export function UsagePanel({ skill, onClose }: Props) {
 
   const usage = skill.usage;
   const history = usage?.history ?? [];
+  const { shown, rest, more } = useProgressive(history, 50);
   const last = usage?.last_at ? relTime(usage.last_at, lang) : null;
 
   return (
@@ -52,7 +55,7 @@ export function UsagePanel({ skill, onClose }: Props) {
           <div className="um-empty">{t('usage.none')}</div>
         ) : (
           <ol className="um-list">
-            {history.map((ev, i) => (
+            {shown.map((ev, i) => (
               <li key={i}>
                 <span className="um-dot" />
                 <div className="um-row">
@@ -64,6 +67,11 @@ export function UsagePanel({ skill, onClose }: Props) {
                 </div>
               </li>
             ))}
+            {rest > 0 && (
+              <li className="um-more">
+                <MoreButton rest={rest} onMore={more} />
+              </li>
+            )}
           </ol>
         )}
       </div>

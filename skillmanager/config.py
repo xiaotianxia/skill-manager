@@ -66,8 +66,13 @@ def protect_reason_for_path(path: str) -> Optional[str]:
 
 def protect_reason(skill) -> Optional[str]:
     """返回该 skill 为什么不能被自动修改；可修改则返回 None。"""
-    if skill.source == BUNDLED_LABEL:
+    scope = getattr(skill, "scope", "")
+    if skill.source == BUNDLED_LABEL or scope == "builtin":
         return "内置 skill（随应用分发，升级时会被覆盖）"
+    if scope == "plugin":
+        return "插件 skill（由应用或插件市场维护，升级时会被覆盖）"
+    if scope == "runtime":
+        return "运行态 skill（应用自己生成和管理，改了也会被重写）"
     return protect_reason_for_path(skill.real_path or skill.path)
 
 

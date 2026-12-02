@@ -32,6 +32,9 @@ class Skill:
     link_broken: bool = False                              # 软链指向的目标不存在
     origin: dict[str, Any] = field(default_factory=dict)   # 来源登记（kind/ref/hash/state…），空表示来源未知
     usage: dict[str, Any] = field(default_factory=dict)    # 调用记录（count/last_at/history），空表示没有历史调用
+    agent: str = ""                                        # 属于哪个应用（全局发现模式才有）
+    scope: str = ""                                        # 性质：user/project/plugin/builtin/runtime（全局发现模式才有）
+    installs: list[dict[str, Any]] = field(default_factory=list)  # 同内容的多处安装（含自己）；只有一处则为空
 
     def __post_init__(self) -> None:
         if not self.id:

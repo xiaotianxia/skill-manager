@@ -1,7 +1,9 @@
 import type { DiffLine, PlanItem, WizardPlan } from '../../domain/plans';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { UiKey } from '../../i18n/ui';
+import { useProgressive } from '../../hooks/useProgressive';
 import { cssVars } from '../common/cssVars';
+import { MoreButton } from '../common/MoreButton';
 import { Rich } from '../common/Rich';
 import { DiffView } from './DiffView';
 
@@ -28,11 +30,13 @@ function previewLines(
 export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
   const { t } = useI18n();
   const last = actions.length - 1;
+  // 从头截取，前 N 项的下标不变，choices[i] 仍然对得上
+  const { shown, rest, more } = useProgressive(plan.items, 30);
   return (
     <>
       <Rich as="p" className="wlead" html={lead} />
       <div className="dry">{t('w.dry')}</div>
-      {plan.items.map((it, i) => {
+      {shown.map((it, i) => {
         const choice = choices[i] ?? 0;
         return (
           <div className="wi" key={`${i}-${it.skillId}`} style={cssVars({ '--i': i })}>
@@ -56,6 +60,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
           </div>
         );
       })}
+      <MoreButton rest={rest} onMore={more} />
     </>
   );
 }

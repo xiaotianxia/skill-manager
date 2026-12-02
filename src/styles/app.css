@@ -511,3 +511,103 @@ body{background:var(--bg)!important}
 .um-meta em{font-style:normal;font-size:11.5px;color:var(--ink2);background:var(--slate-s);padding:1px 7px;border-radius:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .um-meta .um-ep{background:var(--mint-s);color:#0A8F6C}
 [data-theme=dark] .um-meta .um-ep{color:#4EE3BC}
+
+/* 扫描进度：颜色继承父级，Hero（深色底）和空白页（浅色底）通用 */
+.sp{margin-top:18px;width:min(420px,100%);font:500 12.5px/1.5 var(--fb)}
+.sp-top,.sp-sub{display:flex;justify-content:space-between;gap:12px}
+.sp-top{margin-bottom:8px}
+.sp-stage{font-weight:600}
+.sp-pct{font-variant-numeric:tabular-nums;font-weight:700}
+.sp-bar{position:relative;height:8px;border-radius:99px;background:rgba(128,128,128,.28);overflow:hidden}
+.sp-bar i{position:absolute;left:0;top:0;bottom:0;border-radius:99px;background:linear-gradient(90deg,var(--cyan),var(--blue),var(--mint));transition:width .5s ease-out;overflow:hidden}
+.sp-bar i::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 30%,rgba(255,255,255,.6) 50%,transparent 70%);animation:sweep 1.2s ease-in-out infinite}
+.sp-bar.ind i{width:35%!important;transition:none;animation:sp-slide 1.4s ease-in-out infinite}
+@keyframes sp-slide{from{left:-35%}to{left:100%}}
+.sp-sub{margin-top:8px;opacity:.82;font-variant-numeric:tabular-nums}
+.sp-hint{margin-top:6px;opacity:.7;font-size:12px}
+.empty .sp{margin:0 auto}
+@media(prefers-reduced-motion:reduce){.sp-bar i::after,.sp-bar.ind i{animation:none}.sp-bar i{transition:none}}
+
+/* 性能：只有前几张卡片做入场动画；其余不动画，几千张同时动画会卡 */
+.sk.still{animation:none}
+.sk-more{display:block;margin:2px auto 16px;border:1px solid var(--line);background:var(--paper);color:var(--ink2);border-radius:99px;padding:8px 20px;font:600 13px var(--fb);cursor:pointer;transition:transform .25s cubic-bezier(.3,1.6,.5,1),box-shadow .25s}
+.sk-more:hover{transform:translateY(-1px);box-shadow:var(--sh)}
+
+/* 问题分布：占比色块直接做条目背景，宽度 = 占全部问题的比例（--p，单位 %） */
+.ir-fill{position:relative;overflow:hidden;isolation:isolate}
+.ir-fill::before{content:'';position:absolute;left:0;top:0;bottom:0;width:calc(var(--p,0)*1%);background:var(--cs);border-radius:inherit;z-index:-1;transform-origin:left;animation:grow .9s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--j,0)*70ms + 200ms)}
+.ir-fill::after{content:'';position:absolute;top:0;bottom:0;left:calc(var(--p,0)*1% - 3px);width:3px;background:var(--c);border-radius:99px;z-index:-1;opacity:.85;animation:fade-in .5s ease both;animation-delay:calc(var(--j,0)*70ms + 900ms)}
+@keyframes fade-in{from{opacity:0}to{opacity:.85}}
+@media(prefers-reduced-motion:reduce){.ir-fill::before,.ir-fill::after{animation:none}}
+
+/* 数据量大时的滚动区域：限高、内部滚动、滚到头不带动整页（overscroll-behavior） */
+.wb,.um-list{overscroll-behavior:contain}
+.code{max-height:180px;overflow:auto}
+.diff{max-height:240px;overflow-y:auto;overscroll-behavior:contain}
+.diff .sk-more,.um-more .sk-more{margin:8px auto}
+.um-more{padding:0 0 4px!important;justify-content:center}
+.um-more::before{display:none!important}
+.dotgrid{max-height:min(320px,38vh);overflow-y:auto;overscroll-behavior:contain;padding:4px 6px 4px 4px;scrollbar-width:thin}
+.wrow .nm{min-width:0}
+.sk-tip{max-height:min(320px,60vh);overflow:hidden}
+
+/* 点阵按来源分组：每组一行标题 + 12px 小方块；整体限高，数据多时在内部滚动 */
+.dgs{margin-top:16px;max-height:min(360px,42vh);overflow-y:auto;overscroll-behavior:contain;padding-right:6px;scrollbar-width:thin}
+.dg{margin-bottom:14px}
+.dg:last-of-type{margin-bottom:6px}
+.dg-h{display:flex;align-items:baseline;gap:8px;min-width:0}
+.dg-h b{font:600 12.5px var(--fb);color:var(--ink);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dg-h em{flex:none;font-style:normal;font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.dg-bad{margin-left:auto;flex:none;font-size:11px;font-weight:700;color:#9A6B00;background:var(--sun-s);padding:1px 8px;border-radius:99px}
+.dg .dotgrid{grid-template-columns:repeat(auto-fill,12px);gap:6px;margin-top:8px;max-height:none;overflow:visible;padding:0;justify-content:start}
+.dg .dotgrid i.lit{box-shadow:0 3px 7px -2px rgba(0,194,255,.7)}
+.dg .dotgrid i.risk{outline-width:2px;outline-offset:1.5px}
+.dg-more{display:block;width:100%;margin-top:4px;border:1px dashed var(--line);background:transparent;color:var(--ink2);border-radius:12px;padding:7px 0;font:600 12.5px var(--fb);cursor:pointer;transition:background .2s,color .2s}
+.dg-more:hover{background:var(--slate-s);color:var(--ink)}
+
+/* 问题分布：条目之间放松一些（盖过前面的紧凑样式），键盘聚焦有轮廓 */
+.c .ilist{gap:10px;margin-top:14px}
+.c .ilist .ir{padding:11px 14px;border-radius:14px}
+.c .ilist .ir .tx{gap:10px}
+.c .ilist .ir .cnt{font-size:16px}
+.ir:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+/* 问题分布的悬浮提示：复用点阵卡的深色底，不拦截鼠标，点击仍落在条目上 */
+.tip.sk-tip.is-hint{pointer-events:none;max-width:min(260px,calc(100vw - 16px))}
+.is-hint .tn{display:flex;align-items:center;gap:8px;word-break:normal}
+.is-hint .tn .dc{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
+.is-hint .ib{height:6px;border-radius:99px;background:rgba(255,255,255,.16);margin-top:10px;overflow:hidden}
+.is-hint .ib i{display:block;height:100%;border-radius:inherit;background:var(--c)}
+.is-hint .im{display:flex;justify-content:space-between;gap:16px;margin-top:6px;font:600 11.5px var(--fm);font-variant-numeric:tabular-nums}
+.is-hint .ig{margin-top:8px;font:700 12px var(--fb);color:#7FD8FF}
+.is-hint .im span{font:inherit}
+
+/* 扫描全屏遮罩：半透明盖住看板，轻微模糊；延迟 150ms 才淡入，极快的扫描不会闪一下 */
+.scan-ov{position:fixed;inset:0;z-index:45;display:grid;place-items:center;padding:24px;background:rgba(243,246,255,.62);background:color-mix(in srgb,var(--bg) 62%,transparent);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);overscroll-behavior:contain;animation:ov-in .25s ease both .15s}
+.scan-ov-card{width:min(460px,100%);padding:28px 30px 24px;border-radius:28px;background:var(--paper);color:var(--ink);border:1px solid var(--line);box-shadow:var(--sh),0 24px 60px -24px rgba(11,31,77,.45);text-align:center}
+.scan-ov-card h2{font:800 18px var(--fd);letter-spacing:-.02em;margin-top:14px}
+.scan-ov .sp{margin:14px auto 0;width:100%;padding:0;border-radius:0;text-align:left}
+@keyframes ov-in{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.scan-ov{animation:none}}
+
+/* 扫描遮罩里的猞猁头像：放在白底卡片上，描边和鼻子改用主题文字色，暗色主题也看得清 */
+.scan-ov-face{display:block;width:min(200px,60%);margin:0 auto;filter:drop-shadow(0 8px 12px rgba(11,31,77,.18))}
+.scan-ov-face [data-nose]{fill:var(--ink);stroke:var(--ink)}
+.scan-ov-face polygon[fill=none]{stroke:var(--ink)}
+
+/* ===== 固定高度看板：外部不滚动，窗口小于基准尺寸时整体等比缩小 ===== */
+html,body{height:100%;overflow:hidden}
+.fit-stage{position:fixed;inset:0;overflow:hidden}
+.fit-inner{transform-origin:0 0}
+.shell{height:100%;display:flex;flex-direction:column;padding-bottom:20px}
+.shell>main{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:8px}
+.shell>main.fit{overflow:hidden;padding-bottom:0}
+
+/* 总览：三行网格，最后一行吃掉剩余高度；三张列表卡在格子里内部滚动 */
+#v-dash.view.on{height:100%}
+#v-dash .bento{height:100%;grid-template-rows:auto auto minmax(0,1fr)}
+.fillc{display:flex;flex-direction:column;min-height:0;overflow:hidden}
+#v-dash .fillc .dgs{flex:1 1 0;min-height:0;max-height:none}
+#v-dash .fillc .ilist{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;gap:6px;margin-top:10px;align-content:start}
+#v-dash .fillc .ilist .ir{padding:7px 12px;flex:none}
+#v-dash .fillc .plist{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}

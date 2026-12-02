@@ -16,7 +16,7 @@ import re
 from difflib import SequenceMatcher
 from typing import Any
 
-from . import config
+from . import config, progress
 from .models import CRITICAL, ERROR, INFO, WARN, Issue, Skill
 from .security import CRIT, scan_skill
 
@@ -52,11 +52,28 @@ def check_symlinks(skills: list[Skill]) -> list[Issue]:
 
 
 def check_security(skills: list[Skill]) -> list[Issue]:
+    from .security import ScanCache
     out: list[Issue] = []
+    cache = ScanCache(config.data_dir() / 'security-cache.json')
+    progress.stage('security')
+    # 先只 stat 一遍：哪些目录缓存失效要真扫、总共多少字节。进度按字节算（逐个 skill 数不准：目录大小差几个数量级，缓存冷热还会差几十倍）
+    plan = []
+    work = 0
     for s in skills:
         if s.link_broken:
             continue
-        hits = scan_skill(s.real_path or s.path)
+        root = s.real_path or s.path
+        pre = cache.lookup(root)
+        plan.append((s, root, pre))
+        if pre[2] is None:
+            work += pre[1] + 4096
+    progress.units('security', work)
+    done = 0
+    for s, root, pre in plan:
+        hits = cache.scan(root, pre)
+        if pre[2] is None:
+            done += pre[1] + 4096
+            progress.tick(done, work)
         if not hits:
             continue
         crit = any(h['level'] == CRIT for h in hits)
@@ -67,6 +84,7 @@ def check_security(skills: list[Skill]) -> list[Issue]:
             skills=[s.name], skill_ids=[s.id],
             suggestion='这是静态规则匹配，可能有误报：先人工复核命中的行；确认有风险就禁用这个 skill（可回滚）。',
             data={'hits': hits}))
+    cache.save()
     return out
 
 
@@ -151,13 +169,23 @@ def decide_keep(a: Skill, b: Skill) -> dict[str, Any]:
 def check_duplicates(skills: list[Skill], threshold: float) -> list[Issue]:
     out: list[Issue] = []
     cands = [s for s in skills if s.description and not s.load_error]
-    for i in range(len(cands)):
-        a = cands[i]
-        for j in range(i + 1, len(cands)):
-            b = cands[j]
-            if a.name == b.name:
-                continue
-            sm = SequenceMatcher(None, a.description.lower(), b.description.lower())
+    low = {id(s): s.description.lower() for s in cands}
+    sm = SequenceMatcher(None, '', '')
+    progress.stage('dups')
+    n_all = len(cands)
+    for j in range(len(cands)):
+        progress.tick(j, n_all)   # 实测：外层每轮的开销以 set_seq2 为主，按 j 线性推进更贴近真实（按 j² 会让进度条前慢后快）
+        b = cands[j]
+        lb = len(low[id(b)])
+        sm.set_seq2(low[id(b)])   # seq2 的预处理（__chain_b）最贵：外层固定 b，只算一次；a 仍是 seq1，比较方向与原来一致
+        for i in range(j):
+            a = cands[i]
+            if a.name == b.name or (a.agent, a.scope) != (b.agent, b.scope):
+                continue   # 不同应用 / 不同范围各装一份是正常的，不报重复
+            la = len(low[id(a)])
+            if 2 * min(la, lb) < threshold * (la + lb):
+                continue   # ratio 的上界是 2*min/(la+lb)，长度差太大时不可能达标，省掉建 SequenceMatcher 的开销
+            sm.set_seq1(low[id(a)])
             # real_quick_ratio / quick_ratio 是 ratio 的上界，低于阈值可直接跳过
             if sm.real_quick_ratio() < threshold or sm.quick_ratio() < threshold:
                 continue

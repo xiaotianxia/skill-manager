@@ -7,6 +7,10 @@ import { CategorySection } from './CategorySection';
 type Filter = 'all' | SkillStatus;
 const FILTERS: Filter[] = ['all', 'ok', 'warn', 'bad'];
 
+/** 搜索/筛选命中不超过这个数，就自动展开所有命中的分组；超过了仍按用户手动展开的来 */
+const AUTO_OPEN_MAX = 200;
+const SEARCH_DELAY = 150;
+
 interface Props {
   skills: SkillView[];
   categories: Category[];
@@ -16,72 +20,103 @@ interface Props {
   onShowUsage: (skill: SkillView) => void;
 }
 
-/** 总览页：搜索 + 状态筛选 + 按来源分组。分组默认全部展开，记录的是被收起的来源。 */
+/** 默认只展开最需要关注的两个分组：几百个分组全展开会一次挂上几千张卡片 */
+function initialExpanded(skills: SkillView[], categories: Category[]): Set<string> {
+  const attn = new Map<string, number>();
+  for (const s of skills) if (s.status !== 'ok') attn.set(s.source, (attn.get(s.source) ?? 0) + 1);
+  const ranked = [...categories].sort((a, b) => (attn.get(b.key) ?? 0) - (attn.get(a.key) ?? 0));
+  return new Set(ranked.slice(0, 2).map((c) => c.key));
+}
+
+/** 总览页：搜索 + 状态筛选 + 按来源分组。分组默认只展开最需要关注的两个，卡片分页渲染。 */
 export function Inventory({ skills, categories, active, focus, onShowUsage }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
+  const [debounced, setDebounced] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(new Set());
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => initialExpanded(skills, categories));
+  // 搜索/筛选命中很少时自动全部展开；这里记录用户在这种状态下手动收起的分组
+  const [searchClosed, setSearchClosed] = useState<ReadonlySet<string>>(new Set());
+  const [pendingFocus, setPendingFocus] = useState<string | null>(null);
 
-  const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return categories
-      .map((category) => ({
-        category,
-        skills: skills.filter(
-          (s) =>
-            s.source === category.key &&
-            (filter === 'all' || s.status === filter) &&
-            (!q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q)),
-        ),
-      }))
-      .filter((g) => g.skills.length > 0);
-  }, [skills, categories, query, filter]);
+  // 防抖：每敲一个字不再立刻重算。清空搜索框立即生效
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebounced(query), SEARCH_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [query]);
+  const q = query === '' ? '' : debounced.trim().toLowerCase();
 
-  // 定位：先清掉搜索和筛选、展开所在分组，等分组展开动画走完再滚动并闪一下轮廓
+  // 预先把名称和描述转成小写，搜索时不用每次对几千条重复 toLowerCase
+  const haystack = useMemo(() => skills.map((s) => `${s.name}\n${s.description}`.toLowerCase()), [skills]);
+
+  // 一次遍历按来源分桶；以前是每个分组各自把全部 skill 过滤一遍（分组数 × 总条数）
+  const { groups, matched } = useMemo(() => {
+    const bySource = new Map<string, SkillView[]>();
+    let count = 0;
+    skills.forEach((s, i) => {
+      if (filter !== 'all' && s.status !== filter) return;
+      if (q && !haystack[i].includes(q)) return;
+      const list = bySource.get(s.source);
+      if (list) list.push(s);
+      else bySource.set(s.source, [s]);
+      count += 1;
+    });
+    return {
+      groups: categories
+        .filter((c) => bySource.has(c.key))
+        .map((category) => ({ category, skills: bySource.get(category.key) ?? [] })),
+      matched: count,
+    };
+  }, [skills, haystack, categories, q, filter]);
+
+  const narrowed = (q !== '' || filter !== 'all') && matched <= AUTO_OPEN_MAX;
+
+  useEffect(() => {
+    setSearchClosed(new Set());
+  }, [q, filter]);
+
+  const isOpen = (key: string) => (narrowed ? !searchClosed.has(key) : expanded.has(key));
+
+  // 定位：先清掉搜索和筛选、展开所在分组，等分组挂载后再滚动并闪一下轮廓
   useEffect(() => {
     if (!focus) return;
     const target = skills.find((s) => s.id === focus.id);
     if (!target) return;
     setQuery('');
     setFilter('all');
-    setCollapsed((prev) => {
-      if (!prev.has(target.source)) return prev;
-      const next = new Set(prev);
-      next.delete(target.source);
-      return next;
-    });
+    setExpanded((prev) => (prev.has(target.source) ? prev : new Set(prev).add(target.source)));
+    setPendingFocus(target.id);
     const timer = window.setTimeout(() => {
       const el = Array.from(document.querySelectorAll<HTMLElement>('[data-skill-id]')).find(
         (e) => e.dataset.skillId === focus.id,
       );
+      setPendingFocus(null);
       if (!el) return;
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       el.classList.add('flash');
       window.setTimeout(() => el.classList.remove('flash'), 2000);
-    }, 350);
+    }, 450);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
-  const allOpen = groups.length > 0 && groups.every((g) => !collapsed.has(g.category.key));
+  const allOpen = groups.length > 0 && groups.every((g) => isOpen(g.category.key));
 
-  const toggle = (key: string) =>
-    setCollapsed((prev) => {
+  const toggle = (key: string) => {
+    const flip = (prev: ReadonlySet<string>) => {
       const next = new Set(prev);
       if (!next.delete(key)) next.add(key);
       return next;
-    });
+    };
+    if (narrowed) setSearchClosed(flip);
+    else setExpanded(flip);
+  };
 
-  const toggleAll = () =>
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      for (const g of groups) {
-        if (allOpen) next.add(g.category.key);
-        else next.delete(g.category.key);
-      }
-      return next;
-    });
+  const toggleAll = () => {
+    const keys = groups.map((g) => g.category.key);
+    if (narrowed) setSearchClosed(allOpen ? new Set(keys) : new Set());
+    else setExpanded(allOpen ? new Set() : new Set(keys));
+  };
 
   return (
     <section className={active ? 'view on' : 'view'} id="v-inv">
@@ -116,7 +151,8 @@ export function Inventory({ skills, categories, active, focus, onShowUsage }: Pr
             key={g.category.key}
             category={g.category}
             skills={g.skills}
-            open={!collapsed.has(g.category.key)}
+            open={isOpen(g.category.key)}
+            focusId={pendingFocus}
             onToggle={() => toggle(g.category.key)}
             onShowUsage={onShowUsage}
           />

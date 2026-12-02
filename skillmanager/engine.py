@@ -1,9 +1,10 @@
 '''Engine: 扫描 + 诊断的统一入口，CLI 和 API 共用，避免两边语义漂移。'''
 from __future__ import annotations
 
+import os
 from typing import Optional
 
-from . import checks, config, outdated, provenance, usage
+from . import checks, config, discovery, installs, outdated, progress, provenance, usage
 from .analyzer import Analyzer
 from .models import Issue, Skill
 from .scanner import scan_sources
@@ -25,6 +26,32 @@ def build_sources(
     return sources
 
 
+# 全局发现模式默认纳入的范围：只有用户级和项目级，也就是用户真正能治理的部分。
+# 插件、运行态、内置都是只读（升级会覆盖），默认不扫：全局实测它们占 88% 的条数和绝大部分耗时，
+# 其中大多数问题（缺 version、来源未知等）用户做不了决定。需要时用 --scopes 或接口的 scopes 显式指定。
+DEFAULT_SCOPES = ('user', 'project')
+
+
+def build_sources_from_discovery(
+    scopes: Optional[tuple[str, ...]] = None,
+    refresh: bool = False,
+    home: Optional[str] = None,
+) -> tuple[dict[str, str], dict[str, dict[str, str]]]:
+    '''按全局发现结果生成扫描源。返回 (sources, meta)：label 用目录路径（~ 开头），保证唯一。'''
+    locs, _ = discovery.discover(home=home, refresh=refresh)
+    wanted = set(scopes or DEFAULT_SCOPES)
+    h = os.path.normpath(home or config.home())
+    sources: dict[str, str] = {}
+    meta: dict[str, dict[str, str]] = {}
+    for loc in locs:
+        if loc.scope not in wanted:
+            continue
+        label = '~' + loc.path[len(h):] if loc.path != h and config.is_under(loc.path, h) else loc.path
+        sources[label] = loc.path
+        meta[label] = {'agent': loc.agent, 'scope': loc.scope}
+    return sources, meta
+
+
 def validate_threshold(threshold: float) -> float:
     if not (0 < threshold <= 1):
         raise ValueError('dup_threshold 必须在 (0, 1] 之间')
@@ -35,15 +62,21 @@ def analyze(
     sources: dict[str, str],
     dup_threshold: float = 0.82,
     check_updates: bool = False,
+    meta: Optional[dict[str, dict[str, str]]] = None,
 ) -> tuple[list[Skill], list[Issue]]:
     '''扫描 -> 标注来源 -> 跑全部规则。check_updates=True 才会联网查上游（默认离线）。'''
     validate_threshold(dup_threshold)
-    skills = scan_sources(sources)
+    progress.stage('scan')
+    skills = scan_sources(sources, meta)
+    progress.stage('merge')
+    if meta:
+        skills = installs.merge_installs(skills)   # 全局模式：同内容的多处安装归并成一条
     provenance.annotate(skills)
     usage.annotate_usage(skills, config.home())
+    progress.stage('rules')
     live = [s for s in skills if not s.link_broken]
-    issues = [i for i in Analyzer(live, dup_threshold=dup_threshold).run() if i.rule != 'duplicate-description']
-    issues.extend(checks.check_duplicates(live, dup_threshold))
+    issues = [i for i in Analyzer(live, dup_threshold=dup_threshold, check_dups=False).run() if i.rule != 'duplicate-description']
+    issues.extend(checks.check_duplicates(live, dup_threshold))   # 内部上报 dups 阶段；安全扫描在 run_extra 里上报 security 阶段
     issues.extend(checks.run_extra(skills, issues))
     issues.extend(outdated.check_outdated(skills, network=check_updates))
     issues.sort(key=lambda i: (i.severity, -len(i.skills)))

@@ -6,7 +6,7 @@ import { cssVars } from '../common/cssVars';
 export function PriorityList({ items }: { items: PriorityItem[] }) {
   const { t } = useI18n();
   return (
-    <div className="c span4" style={cssVars({ '--d': 8 })}>
+    <div className="c span4 fillc" style={cssVars({ '--d': 8 })}>
       <h3>{t('att.h')}</h3>
       <p className="sub">{t('att.sub')}</p>
       <ol className="plist">

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 
 // viewBox="140 236 232 116" 里各部件的中心（用户坐标）
 const VIEW = { x: 140, y: 236, w: 232 };
@@ -16,6 +16,8 @@ const HEAD_C = { x: 256, y: 300 };
 /** 瞳孔在眼眶里最大位移（用户坐标） */
 const MAX_X = 10;
 const MAX_Y = 4.5;
+/** 扫描时左右扫视的相位除数（毫秒）：越小越快，130 约 0.8 秒一个来回（原 240 约 1.5 秒） */
+const SCAN_PERIOD = 130;
 /** 鼠标停多久后眼睛开始自己四处看（毫秒） */
 const IDLE_AFTER = 2200;
 
@@ -41,8 +43,10 @@ interface Eye {
  * - 鼠标不动 2 秒后眼睛自己四处看；scanning 时左右扫视
  * 系统开启「减少动态效果」时保持静止。
  */
-export function LynxFace({ scanning = false }: { scanning?: boolean }) {
+export function LynxFace({ scanning = false, className }: { scanning?: boolean; className?: string }) {
   const ref = useRef<SVGSVGElement>(null);
+  // 同一页面可能同时有多张脸（首页 + 扫描遮罩），clipPath 的 id 必须各自唯一
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const scanRef = useRef(scanning);
 
   useEffect(() => {
@@ -106,14 +110,14 @@ export function LynxFace({ scanning = false }: { scanning?: boolean }) {
       const active = now - st.lastMove < IDLE_AFTER;
 
       if (scanningNow) {
-        const sx = Math.sin(now / 240) * MAX_X;
+        const sx = Math.sin(now / SCAN_PERIOD) * MAX_X;
         const sy = Math.sin(now / 610) * 1.2;
         for (const p of st.p) {
           p.tx = sx;
           p.ty = sy;
         }
         st.dilT = 1.25;
-        st.tiltT = Math.sin(now / 240) * 2;
+        st.tiltT = Math.sin(now / SCAN_PERIOD) * 2;
       } else if (active) {
         const r = svg.getBoundingClientRect();
         const k = r.width / VIEW.w;
@@ -236,10 +240,10 @@ export function LynxFace({ scanning = false }: { scanning?: boolean }) {
   }, []);
 
   return (
-    <svg ref={ref} className="face" viewBox="140 236 232 116" aria-hidden="true">
+    <svg ref={ref} className={className ? `face ${className}` : 'face'} viewBox="140 236 232 116" aria-hidden="true">
       <defs>
         {EYE_POINTS.map((pts, i) => (
-          <clipPath key={i} id={`lynx-eye-${i}`}>
+          <clipPath key={i} id={`lynx-eye-${uid}-${i}`}>
             <polygon points={pts} />
           </clipPath>
         ))}
@@ -249,7 +253,7 @@ export function LynxFace({ scanning = false }: { scanning?: boolean }) {
           <g key={i} data-eye>
             <polygon points={pts} fill="#00C2FF" />
             {/* 瞳孔裁在眼眶里，滑到边上会被眼皮盖住，不会越界 */}
-            <g clipPath={`url(#lynx-eye-${i})`}>
+            <g clipPath={`url(#lynx-eye-${uid}-${i})`}>
               <ellipse data-pupil cx={PUPIL_C[i].x} cy={PUPIL_C[i].y} rx="7" ry="13" fill="#0B1F4D" />
             </g>
             <polygon points={pts} fill="none" stroke="#0B1F4D" strokeWidth="4" strokeLinejoin="round" />

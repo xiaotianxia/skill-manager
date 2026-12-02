@@ -146,10 +146,12 @@ export function buildModel(scan: ScanResult): Model {
   });
   skills.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name));
 
-  const sources = [...new Set(skills.map((s) => s.source))].sort();
+  const counts = new Map<string, number>();
+  for (const s of skills) counts.set(s.source, (counts.get(s.source) ?? 0) + 1);
+  const sources = [...counts.keys()].sort();
   const categories: Category[] = sources.map((key, i) => ({
     key,
-    count: skills.filter((s) => s.source === key).length,
+    count: counts.get(key) ?? 0,
     tone: CATEGORY_TONES[i % CATEGORY_TONES.length],
   }));
 

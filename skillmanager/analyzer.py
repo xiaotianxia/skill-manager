@@ -21,16 +21,18 @@ def _names(group: list[Skill]) -> list[str]:
 
 
 class Analyzer:
-    def __init__(self, skills: list[Skill], dup_threshold: float = 0.82):
+    def __init__(self, skills: list[Skill], dup_threshold: float = 0.82, check_dups: bool = True):
         self.skills = skills
         self.dup_threshold = dup_threshold
+        self.check_dups = check_dups   # 引擎用 checks.check_duplicates 重做了重复检测，会关掉这里避免白算
         self.issues: list[Issue] = []
 
     def run(self) -> list[Issue]:
         self.issues = []
         self._check_load_errors()
         self._check_same_name()
-        self._check_duplicates()
+        if self.check_dups:
+            self._check_duplicates()
         self._check_missing_metadata()
         self._check_dependencies()
         self._check_vague_description()
@@ -57,8 +59,9 @@ class Analyzer:
         """同名 skill 多个。版本不一致时报更具体的 version-conflict，否则报 same-name（不重复报）。"""
         by_name: dict[str, list[Skill]] = defaultdict(list)
         for s in self.skills:
-            by_name[s.name].append(s)
-        for name, group in by_name.items():
+            # 全局模式下只在同一 agent、同一范围内比同名；不同应用各装一份是正常的。老模式 agent/scope 为空，行为不变
+            by_name[(s.name, s.agent, s.scope)].append(s)
+        for (name, _agent, _scope), group in by_name.items():
             if len(group) < 2:
                 continue
             where = "、".join(s.source for s in group)
@@ -90,7 +93,7 @@ class Analyzer:
             a = cands[i]
             for j in range(i + 1, n):
                 b = cands[j]
-                if a.name == b.name:
+                if a.name == b.name or (a.agent, a.scope) != (b.agent, b.scope):
                     continue
                 sm = SequenceMatcher(None, a.description.lower(), b.description.lower())
                 # real_quick_ratio / quick_ratio 是 ratio 的上界，低于阈值可直接跳过
@@ -179,8 +182,8 @@ class Analyzer:
         """目录不规范：不在标准 skills 目录。bundled 来源除外（本就该在应用目录）。"""
         standard = config.standard_dirs()
         for s in self.skills:
-            if s.source == config.BUNDLED_LABEL:
-                continue
+            if s.source == config.BUNDLED_LABEL or s.scope:
+                continue   # 全局发现模式（带 scope）的目录本来就散在各处，不按三个标准目录判定
             if not any(config.is_under(s.path, d) for d in standard):
                 self.issues.append(Issue(
                     rule="nonstandard-location",

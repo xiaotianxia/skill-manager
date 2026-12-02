@@ -8,6 +8,7 @@ from typing import Any, Optional
 
 import yaml
 
+from .discovery import _PRUNE, _PRUNE_PREFIX
 from .models import Skill
 
 _BOM = "\ufeff"
@@ -133,6 +134,9 @@ def scan_skill_dir(
     dir_path: Path,
     source: str,
     seen: Optional[dict[str, Skill]] = None,
+    agent: str = "",
+    scope: str = "",
+    recursive: bool = False,
 ) -> list[Skill]:
     """扫描一个目录，把它下面所有含 SKILL.md 的子目录当成 skill。
 
@@ -144,10 +148,7 @@ def scan_skill_dir(
         seen = {}
     if not dir_path.is_dir():
         return skills
-    try:
-        entries = sorted(dir_path.iterdir())
-    except OSError:
-        return skills
+    entries = _list_entries(dir_path, recursive)
 
     for entry in entries:
         if entry.is_symlink() and not entry.exists():
@@ -160,6 +161,7 @@ def scan_skill_dir(
             continue
 
         real = os.path.realpath(entry)
+        rel = os.path.relpath(str(entry), str(dir_path))   # 平铺目录下等于目录名；分类子目录下带上子路径，保证 id 唯一
         if real in seen:
             if str(entry) not in seen[real].aliases:
                 seen[real].aliases.append(str(entry))
@@ -187,8 +189,10 @@ def scan_skill_dir(
             disable_model_invocation=_as_bool(fm.get("disable-model-invocation", False)),
             file_count=_count_files(entry),
             raw=fm,
-            id=f"{source}:{entry.name}",
+            id=f"{source}:{rel}",
             real_path=real,
+            agent=agent,
+            scope=scope,
             load_error=load_error,
             link_chain=_link_chain(entry),
         )
@@ -197,10 +201,45 @@ def scan_skill_dir(
     return skills
 
 
-def scan_sources(sources: dict[str, str]) -> list[Skill]:
-    """扫描多个源。sources: {source_label: dir_path}"""
+def _list_entries(dir_path: Path, recursive: bool) -> list[Path]:
+    """候选 skill 目录。recursive=False：只看直接子目录；True：往下找，遇到含 SKILL.md 的目录就停（与全局发现规则一致）。"""
+    if not recursive:
+        try:
+            return sorted(dir_path.iterdir())
+        except OSError:
+            return []
+    found: list[Path] = []
+    for cur, dirs, _files in os.walk(dir_path):
+        keep: list[str] = []
+        for d in sorted(dirs):
+            if d in _PRUNE or d.startswith(_PRUNE_PREFIX):
+                continue
+            full = Path(cur) / d
+            if (full / "SKILL.md").is_file():
+                found.append(full)
+                continue
+            keep.append(d)
+        dirs[:] = keep
+    return found
+
+
+def scan_sources(sources: dict[str, str], meta: Optional[dict[str, dict[str, str]]] = None) -> list[Skill]:
+    """扫描多个源。sources: {source_label: dir_path}。
+
+    meta: {source_label: {agent, scope}}。给了 meta 的源按全局发现模式处理：递归找、带上 agent/scope。
+    """
+    from . import progress
     all_skills: list[Skill] = []
     seen: dict[str, Skill] = {}
-    for label, path in sources.items():
-        all_skills.extend(scan_skill_dir(Path(path), label, seen))
+    meta = meta or {}
+    for n, (label, path) in enumerate(sources.items()):
+        progress.tick(n, len(sources))
+        m = meta.get(label)
+        if m:
+            all_skills.extend(scan_skill_dir(
+                Path(path), label, seen,
+                agent=m.get("agent", ""), scope=m.get("scope", ""), recursive=True,
+            ))
+        else:
+            all_skills.extend(scan_skill_dir(Path(path), label, seen))
     return all_skills

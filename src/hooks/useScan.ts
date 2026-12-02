@@ -8,7 +8,8 @@ export type ScanStatus = 'loading' | 'ready' | 'offline';
 export function useScan() {
   const [model, setModel] = useState<Model | null>(null);
   const [status, setStatus] = useState<ScanStatus>('loading');
-  const [scanning, setScanning] = useState(false);
+  // 启动即开始首次扫描，初值为 true，遮罩第一帧就在，不会先闪一下「正在读取…」
+  const [scanning, setScanning] = useState(true);
   const alive = useRef(true);
 
   const refresh = useCallback(async (): Promise<Model> => {

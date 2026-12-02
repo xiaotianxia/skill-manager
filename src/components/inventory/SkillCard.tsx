@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { KIND_TONE } from '../../domain/kinds';
 import type { SkillView } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -13,7 +14,7 @@ interface Props {
 }
 
 /** 单个 skill 卡片。名称、描述、版本都来自磁盘，一律按普通文本渲染。 */
-export function SkillCard({ skill, index, onShowUsage }: Props) {
+function SkillCardInner({ skill, index, onShowUsage }: Props) {
   const { lang, t } = useI18n();
   const toast = useToast();
   const openDir = () => {
@@ -27,7 +28,7 @@ export function SkillCard({ skill, index, onShowUsage }: Props) {
   const hasOriginDetail = Boolean(kindLabel || ref || installedAt);
 
   return (
-    <article className={`sk s-${skill.status}`} data-skill-id={skill.id} style={{ animationDelay: `${Math.min(index, 16) * 40}ms` }}>
+    <article className={`sk s-${skill.status}${index >= 12 ? ' still' : ''}`} data-skill-id={skill.id} style={index < 12 ? { animationDelay: `${index * 40}ms` } : undefined}>
       <div className="sk1">
         <b>{skill.name}</b>
         <span className="pill">
@@ -87,3 +88,5 @@ export function SkillCard({ skill, index, onShowUsage }: Props) {
     </article>
   );
 }
+
+export const SkillCard = memo(SkillCardInner);

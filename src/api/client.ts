@@ -1,4 +1,4 @@
-import type { FixResult, ScanResult } from "./types";
+import type { FixResult, ScanProgressInfo, ScanResult } from "./types";
 
 interface Runtime {
   api: string;
@@ -47,10 +47,13 @@ async function request<T>(path: string, body?: unknown): Promise<T> {
 }
 
 export const lynxApi = {
-  scan: () => request<ScanResult>("/api/scan", {}),
+  /** 全局扫描：按发现结果覆盖用户级、项目级、插件（只读）、运行态（只读）；不传 scopes 用引擎默认范围 */
+  scan: () => request<ScanResult>("/api/scan", { global: true, slim: true }),
+  /** 扫描进行时轮询：阶段、百分比、已用和预计剩余时间（引擎按真实处理量上报） */
+  progress: () => request<ScanProgressInfo>("/api/progress", {}),
   /** 真正写盘：dry_run 必须显式关闭；skillIds 限定只处理这些 skill */
   fix: (skillIds: string[]) =>
-    request<FixResult>("/api/fix", { dry_run: false, skill_ids: skillIds }),
+    request<FixResult>("/api/fix", { dry_run: false, skill_ids: skillIds, global: true }),
   /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
-  openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId }),
+  openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }),
 };

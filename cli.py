@@ -42,6 +42,10 @@ def main(argv: list[str] | None = None) -> int:
                         help="重新全盘发现并刷新缓存（较慢，约 1 分钟）")
     parser.add_argument("--discover-full", action="store_true",
                         help="同 --discover，但逐条展开所有分组（默认只展开默认纳入的两类）")
+    parser.add_argument("--global", dest="global_scan", action="store_true",
+                        help="全局扫描：按发现结果扫本机所有放 skill 的目录（默认范围：用户级、项目级；插件、运行态等只读来源用 --scopes 显式加上）")
+    parser.add_argument("--scopes", default=None,
+                        help="--global 的范围，逗号分隔：user,project,plugin,builtin,runtime（默认 user,project；插件和运行态只读，要看就显式加上）")
     args = parser.parse_args(argv)
 
     if args.serve:
@@ -74,12 +78,23 @@ def main(argv: list[str] | None = None) -> int:
         else:
             custom[item] = item
 
-    sources = build_sources(
-        custom,
-        include_bundled=args.include_bundled,
-        use_defaults=not args.no_default_sources,
-    )
-    skills, issues = analyze(sources, args.dup_threshold)
+    if args.global_scan:
+        from skillmanager.engine import DEFAULT_SCOPES, build_sources_from_discovery
+        valid = {"user", "project", "plugin", "builtin", "runtime"}
+        scopes = tuple(s.strip() for s in args.scopes.split(",") if s.strip()) if args.scopes else DEFAULT_SCOPES
+        bad = [s for s in scopes if s not in valid]
+        if bad:
+            parser.error(f"--scopes 里有不认识的范围：{','.join(bad)}（可选：{','.join(sorted(valid))}）")
+        sources, meta = build_sources_from_discovery(scopes)
+        sources.update(custom)          # 自定义目录追加，按老模式扫（不带 agent/scope）
+        skills, issues = analyze(sources, args.dup_threshold, meta=meta)
+    else:
+        sources = build_sources(
+            custom,
+            include_bundled=args.include_bundled,
+            use_defaults=not args.no_default_sources,
+        )
+        skills, issues = analyze(sources, args.dup_threshold)
 
     # fix 流程：dry-run 预览 或 实际执行
     if args.fix or args.fix_dry_run:

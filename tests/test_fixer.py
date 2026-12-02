@@ -182,3 +182,12 @@ def test_invalid_version_rejected(tmp_path):
             _fixer(skill, tmp_path).apply(version=bad)
     assert validate_version("1.2.3-rc.1+build5")
     assert _read(tmp_path, "foo") == BASIC
+
+
+def test_plugin_and_runtime_scopes_are_protected():
+    from skillmanager import config
+    from skillmanager.models import Skill
+    for scope in ('plugin', 'runtime', 'builtin'):
+        s = Skill(name='x', path='/tmp/x', source='s', scope=scope)
+        assert config.protect_reason(s), scope
+    assert config.protect_reason(Skill(name='x', path='/tmp/x', source='s', scope='user')) is None

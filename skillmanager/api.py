@@ -21,7 +21,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
-from . import __version__, config
+from . import __version__, config, progress
 from .engine import analyze, build_sources
 from .catalog import build_meta
 from .fixer import Fixer, validate_version
@@ -68,8 +68,46 @@ def _scan_options(payload: dict[str, Any]) -> tuple[dict[str, str], bool, bool, 
 
 def _analyze(payload: dict[str, Any]):
     custom, include_bundled, use_defaults, threshold = _scan_options(payload)
+    use_global = payload.get("global", False)
+    if not isinstance(use_global, bool):
+        raise ApiError(400, "global 必须是布尔值")
+    if use_global:
+        from .engine import DEFAULT_SCOPES, build_sources_from_discovery
+        raw = payload.get("scopes")
+        valid = {"user", "project", "plugin", "builtin", "runtime"}
+        if raw is None:
+            scopes = DEFAULT_SCOPES
+        elif isinstance(raw, list) and all(isinstance(s, str) and s in valid for s in raw):
+            scopes = tuple(raw)
+        else:
+            raise ApiError(400, "scopes 必须是 user/project/plugin/builtin/runtime 组成的数组")
+        sources, meta = build_sources_from_discovery(scopes)
+        sources.update(custom)
+        return analyze(sources, threshold, meta=meta)
     sources = build_sources(custom, include_bundled=include_bundled, use_defaults=use_defaults)
     return analyze(sources, threshold)
+
+
+# 界面精简模式（slim=true）只带前端真正用到的字段：全局扫描 3000+ 条时完整数据近 8 MB，
+# 其中 raw / installs / real_path 等界面从不读取，却要每次传输、解析、建模。命令行和报告仍输出完整数据。
+_SLIM_SKILL_KEYS = ("id", "name", "path", "source", "description", "version", "file_count", "origin", "usage")
+_SLIM_DATA_KEYS = ("hits", "chain", "target")
+
+
+def _slim_skill(s) -> dict[str, Any]:
+    out = {k: getattr(s, k, None) for k in _SLIM_SKILL_KEYS}
+    out["install_count"] = len(getattr(s, "installs", None) or [])
+    return out
+
+
+def _slim_issue(i) -> dict[str, Any]:
+    d = i.to_dict()
+    data = d.get("data") or {}
+    return {
+        "rule": d["rule"], "severity": d["severity"], "message": d["message"],
+        "skills": d["skills"], "skill_ids": d["skill_ids"],
+        "data": {k: data[k] for k in _SLIM_DATA_KEYS if k in data},
+    }
 
 
 def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
@@ -77,14 +115,29 @@ def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
 
     自定义 sources 追加到默认目录；use_defaults=false 则只扫自定义目录（与 CLI 语义一致）。
     """
-    skills, issues = _analyze(payload)
-    return {
-        "total": len(skills),
-        "issue_count": len(issues),
-        "summary": build_summary(skills, issues),
-        "issues": [i.to_dict() for i in issues],
-        "skills": [s.to_dict() for s in skills],
-    }
+    slim = payload.get("slim", False)
+    if not isinstance(slim, bool):
+        raise ApiError(400, "slim 必须是布尔值")
+    progress.begin("global" if payload.get("global") is True else "local")
+    ok = False
+    try:
+        skills, issues = _analyze(payload)
+        result = {
+            "total": len(skills),
+            "issue_count": len(issues),
+            "summary": build_summary(skills, issues),
+            "issues": [_slim_issue(i) if slim else i.to_dict() for i in issues],
+            "skills": [_slim_skill(s) if slim else s.to_dict() for s in skills],
+        }
+        ok = True
+        return result
+    finally:
+        progress.end(ok)
+
+
+def run_progress(payload: dict[str, Any]) -> dict[str, Any]:
+    """当前（或最近一次）扫描的进度。不含路径等本机信息，只有阶段、百分比、已用和预计剩余时间。"""
+    return progress.snapshot()
 
 
 def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
@@ -271,7 +324,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._gate(require_token=True):
             return
         path = self.path.split("?", 1)[0]
-        handlers = {"/api/scan": run_scan, "/api/fix": run_fix, "/api/open": run_open}
+        handlers = {"/api/scan": run_scan, "/api/fix": run_fix, "/api/open": run_open, "/api/progress": run_progress}
         fn = handlers.get(path)
         if fn is None:
             self._send(404, {"error": "not found"})

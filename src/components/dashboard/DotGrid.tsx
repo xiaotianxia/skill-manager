@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { KIND_TONE } from '../../domain/kinds';
 import type { SkillView } from '../../domain/model';
@@ -24,6 +24,11 @@ const GAP = 10;
 const MARGIN = 8;
 /** 鼠标从圆点移向卡片要跨过一段空隙，给一点宽限时间，卡片才不会在半路消失 */
 const HIDE_DELAY = 220;
+/** 默认展开的分组数（按待处理数从多到少）；其余折叠成「另外 N 组」 */
+const TOP_GROUPS = 6;
+
+/** 组内排序：有安全风险的在前，其次有其他问题的，没问题的在后 */
+const rankOf = (s: SkillView): number => (s.kinds.includes('sec') ? 0 : s.kinds.length ? 1 : 2);
 
 /** 每个 skill 一个点：亮 = 没问题，红 = 有安全风险。悬浮显示该 skill 的具体信息，卡片可进入、可跳转。 */
 export function DotGrid({ skills, lit, flagged, risky, onOpenSkill }: Props) {
@@ -31,6 +36,26 @@ export function DotGrid({ skills, lit, flagged, risky, onOpenSkill }: Props) {
   const [hover, setHover] = useState<Hover | null>(null);
   const tipRef = useRef<HTMLDivElement>(null);
   const timer = useRef<number | undefined>(undefined);
+  const [showAll, setShowAll] = useState(false);
+
+  // 按来源分组：待处理多的组排前面，组内风险在前。一次遍历分桶，skills 不变就不重算
+  const groups = useMemo(() => {
+    const bySource = new Map<string, SkillView[]>();
+    for (const s of skills) {
+      const list = bySource.get(s.source);
+      if (list) list.push(s);
+      else bySource.set(s.source, [s]);
+    }
+    return [...bySource]
+      .map(([key, list]) => ({
+        key,
+        list: [...list].sort((a, b) => rankOf(a) - rankOf(b)),
+        bad: list.reduce((n, s) => n + (s.kinds.length ? 1 : 0), 0),
+      }))
+      .sort((a, b) => b.bad - a.bad || b.list.length - a.list.length || a.key.localeCompare(b.key));
+  }, [skills]);
+  const visible = showAll ? groups : groups.slice(0, TOP_GROUPS);
+  const hidden = groups.length - visible.length;
 
   const cancelHide = () => window.clearTimeout(timer.current);
   const hideNow = () => {
@@ -71,7 +96,7 @@ export function DotGrid({ skills, lit, flagged, risky, onOpenSkill }: Props) {
   }, [hover]);
 
   return (
-    <div className="c span4" style={cssVars({ '--d': 6 })}>
+    <div className="c span4 fillc" style={cssVars({ '--d': 6 })}>
       <div className="dh">
         <div>
           <h3>{t('dots.h', { total: skills.length })}</h3>
@@ -92,20 +117,40 @@ export function DotGrid({ skills, lit, flagged, risky, onOpenSkill }: Props) {
           </span>
         </div>
       </div>
-      <div className="dotgrid" onMouseLeave={scheduleHide}>
-        {skills.map((s, i) => {
-          const cls = [s.kinds.length ? '' : 'lit', s.kinds.includes('sec') ? 'risk' : ''].filter(Boolean).join(' ');
-          return (
-            <i
-              key={s.id}
-              className={cls}
-              style={cssVars({ '--i': i })}
-              aria-label={s.name}
-              onMouseEnter={(e) => show(s, e.currentTarget)}
-              onClick={(e) => show(s, e.currentTarget)}
-            />
-          );
-        })}
+      <div className="dgs" onMouseLeave={scheduleHide}>
+        {visible.map((g) => (
+          <section key={g.key} className="dg">
+            <header className="dg-h">
+              <b title={sourceLabel(g.key, lang)}>{sourceLabel(g.key, lang)}</b>
+              <em>{g.list.length}</em>
+              {g.bad > 0 && (
+                <span className="dg-bad">
+                  {g.bad} {t('attn')}
+                </span>
+              )}
+            </header>
+            <div className="dotgrid">
+              {g.list.map((s, i) => {
+                const cls = [s.kinds.length ? '' : 'lit', s.kinds.includes('sec') ? 'risk' : ''].filter(Boolean).join(' ');
+                return (
+                  <i
+                    key={s.id}
+                    className={cls}
+                    style={cssVars({ '--i': Math.min(i, 24) })}
+                    aria-label={s.name}
+                    onMouseEnter={(e) => show(s, e.currentTarget)}
+                    onClick={(e) => show(s, e.currentTarget)}
+                  />
+                );
+              })}
+            </div>
+          </section>
+        ))}
+        {(hidden > 0 || showAll) && groups.length > TOP_GROUPS && (
+          <button type="button" className="dg-more" onClick={() => setShowAll((v) => !v)}>
+            {showAll ? t('dots.less') : t('dots.more', { n: hidden })}
+          </button>
+        )}
       </div>
       {hover &&
         createPortal(

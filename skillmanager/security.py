@@ -5,9 +5,13 @@
 '''
 from __future__ import annotations
 
+import hashlib
+import json
 import os
 import re
-from typing import Any
+import tempfile
+from pathlib import Path
+from typing import Any, Optional
 
 SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__'}
 SCRIPT_EXT = {'.sh', '.bash', '.zsh', '.py', '.js', '.mjs', '.ts'}
@@ -60,22 +64,28 @@ def _hit(rel: str, no: int, rule: str, level: str, label: str, snippet: str) -> 
 
 def scan_text(rel: str, text: str, is_script: bool) -> list[dict[str, Any]]:
     hits: list[dict[str, Any]] = []
+    # 整文本预检：逐行匹配命中的，整文本一定也命中（超集）。没命中的规则整条跳过，省掉绝大部分逐行正则
+    secrets = [r for r in _SECRETS if r[2].search(text)]
+    cmds = [r for r in _CMDS if r[3].search(text)]
+    cred = bool(_CRED_RE.search(text))
+    if not (secrets or cmds or cred):
+        return hits
     in_fence = False
     for no, raw in enumerate(text.splitlines(), 1):
         line = raw.strip()
         if not is_script and line.startswith('```'):
             in_fence = not in_fence
             continue
-        for rule, label, rx in _SECRETS:
+        for rule, label, rx in secrets:
             m = rx.search(raw)
             if m and not _placeholder(m.group(0)):
                 hits.append(_hit(rel, no, rule, CRIT, label, _mask(line)))
         if not (is_script or in_fence) or line.startswith('#'):
             continue
-        for rule, level, label, rx in _CMDS:
+        for rule, level, label, rx in cmds:
             if rx.search(raw):
                 hits.append(_hit(rel, no, rule, level, label, _mask(line)))
-        if _CRED_RE.search(raw) and _READ_RE.search(raw):
+        if cred and _CRED_RE.search(raw) and _READ_RE.search(raw):
             net = bool(_NET_RE.search(raw))
             hits.append(_hit(rel, no, 'cred-access', CRIT if net else HIGH,
                              '读取凭证文件并外发' if net else '读取凭证文件', _mask(line)))
@@ -113,6 +123,92 @@ def scan_skill(root: str) -> list[dict[str, Any]]:
                 if seen[key] <= PER_RULE_FILE and len(hits) < MAX_HITS:
                     hits.append(h)
     return hits
+
+
+def fingerprint(root: str) -> str:
+    return fingerprint_sized(root)[0]
+
+
+def fingerprint_sized(root: str) -> tuple[str, int]:
+    '''目录指纹：被扫描的文本文件的（相对路径、大小、mtime）。指纹不变 = 扫描结果不变，可直接复用缓存。只 stat，不读内容。'''
+    h = hashlib.sha1()
+    n = 0
+    size = 0
+    for dirpath, dirs, files in os.walk(root):
+        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
+        for fn in sorted(files):
+            if os.path.splitext(fn)[1].lower() not in TEXT_EXT:
+                continue
+            full = os.path.join(dirpath, fn)
+            try:
+                st = os.lstat(full)
+            except OSError:
+                continue
+            h.update(('%s|%d|%d\n' % (os.path.relpath(full, root), st.st_size, st.st_mtime_ns)).encode('utf-8', 'ignore'))
+            n += 1
+            size += st.st_size
+            if n > MAX_FILES + 1:
+                return h.hexdigest(), size
+    return h.hexdigest(), size
+
+
+# 规则一变缓存自动失效：签名取所有正则的文本和阈值常量
+_RULES_SIG = hashlib.sha1(repr((
+    [(r, rx.pattern) for r, _l, rx in _SECRETS],
+    [(r, lv, rx.pattern) for r, lv, _l, rx in _CMDS],
+    _CRED_RE.pattern, _NET_RE.pattern, _READ_RE.pattern, MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE,
+)).encode('utf-8')).hexdigest()
+
+
+class ScanCache:
+    '''安全扫描结果缓存：{目录真实路径: {fp: 指纹, hits: 命中}}。损坏或规则变了就当没有，不影响结果正确性。'''
+
+    def __init__(self, path: Optional[Path]):
+        self.path = path
+        self.entries: dict[str, dict[str, Any]] = {}
+        self.dirty = False
+        if path is None:
+            return
+        try:
+            data = json.loads(path.read_text(encoding='utf-8'))
+        except (OSError, ValueError):
+            return
+        if isinstance(data, dict) and data.get('rules') == _RULES_SIG and isinstance(data.get('entries'), dict):
+            self.entries = data['entries']
+
+    def lookup(self, root: str) -> tuple[str, int, Optional[list[dict[str, Any]]]]:
+        '''(指纹, 文本总字节, 缓存命中的结果或 None)。只 stat，不读内容；调用方据此提前算出要真扫的工作量。'''
+        if not root or not os.path.isdir(root):
+            return '', 0, []
+        fp, size = fingerprint_sized(root)
+        e = self.entries.get(root)
+        if isinstance(e, dict) and e.get('fp') == fp and isinstance(e.get('hits'), list):
+            return fp, size, e['hits']
+        return fp, size, None
+
+    def scan(self, root: str, pre: Optional[tuple[str, int, Optional[list[dict[str, Any]]]]] = None) -> list[dict[str, Any]]:
+        if not root or not os.path.isdir(root):
+            return []
+        fp, _size, cached = pre if pre is not None else self.lookup(root)
+        if cached is not None:
+            return cached
+        hits = scan_skill(root)
+        self.entries[root] = {'fp': fp, 'hits': hits}
+        self.dirty = True
+        return hits
+
+    def save(self) -> None:
+        if self.path is None or not self.dirty:
+            return
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            fd, tmp = tempfile.mkstemp(dir=str(self.path.parent), prefix='.security.', suffix='.tmp')
+            with os.fdopen(fd, 'w', encoding='utf-8') as f:
+                json.dump({'rules': _RULES_SIG, 'entries': self.entries}, f, ensure_ascii=False)
+            os.replace(tmp, str(self.path))
+            self.dirty = False
+        except OSError:
+            pass   # 缓存写不进去不影响扫描结果
 
 
 def worst_level(hits: list[dict[str, Any]]) -> str:
