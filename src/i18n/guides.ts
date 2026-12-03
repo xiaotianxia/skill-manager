@@ -142,7 +142,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       steps: [
         [`区分别名与真重复`, `别名是刻意转发（如 <code>lark-minutes → lark-meeting</code>），应保留；真重复才合并。`],
         [`对比影响面`, `删掉谁？哪些 skill 依赖它？先看依赖图再决定。`],
-        [`合并或禁用`, `保留更完整的，其余禁用。删除前已知 canonical 源。`],
+        [`选择保留哪一个`, `每组选一个保留，另一个会先备份再停用，可在备份里恢复。`],
       ],
     },
     en: {
@@ -153,7 +153,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       steps: [
         [`Alias vs real dupe`, `Aliases route on purpose (<code>lark-minutes → lark-meeting</code>) — keep them. Merge only real dupes.`],
         [`Impact check`, `Which skills depend on it? Check the graph first.`],
-        [`Merge or disable`, `Keep the fuller one, disable the rest. Canonical source known before delete.`],
+        [`Pick one to keep`, `Keep one per group; the other is backed up first, then disabled. Restore it from backups any time.`],
       ],
     },
   },
@@ -166,7 +166,7 @@ export const WIZARD_ACTIONS: Record<Kind, Record<Lang, readonly string[]>> = {
   weak: { zh: [`采用新描述`, `跳过`], en: [`Use new text`, `Skip`] },
   unk: { zh: [`补 version`, `跳过`], en: [`Add version`, `Skip`] },
   out: { zh: [`快进升级`, `保留本地`, `跳过`], en: [`Fast-forward`, `Keep local`, `Skip`] },
-  dup: { zh: [`合并`, `禁用副本`, `保留`], en: [`Merge`, `Disable copy`, `Keep`] },
+  dup: { zh: [`保留前者`, `保留后者`, `都保留`], en: [`Keep first`, `Keep second`, `Keep both`] },
 };
 
 const SOURCE_LABELS: Record<string, Record<Lang, string>> = {

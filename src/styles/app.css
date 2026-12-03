@@ -362,6 +362,7 @@ button{font-family:inherit}
 .wrow.run .ic{border-color:var(--c);border-top-color:transparent;animation:spin .8s linear infinite}
 .wrow.ok .ic{background:var(--c);border-color:var(--c)}
 .t-sun .wrow.ok .ic{color:#3A2A00}
+.wrow.chg .ic,.wrow.ok .ic{background:var(--mint);border-color:var(--mint);color:#fff}
 .wrow.skipd{opacity:.5}
 .wrow.skipd .ic{border-style:dashed}
 .wdone{text-align:center;padding:28px 10px 8px}

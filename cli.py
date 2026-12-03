@@ -8,7 +8,8 @@ import sys
 from pathlib import Path
 
 from skillmanager.engine import analyze, build_sources
-from skillmanager.fixer import FAILED, Fixer, render_fix_plan, suggest_manual_fixes, validate_version
+from skillmanager import clibackup
+from skillmanager.fixer import DEFAULT_RULES, FAILED, RULE_ACTIONS, Fixer, render_fix_plan, suggest_manual_fixes, validate_version
 from skillmanager.reporter import render_report, save_index
 
 
@@ -29,11 +30,25 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dup-threshold", type=float, default=0.82,
                         help="描述相似度阈值，超过视为重复（默认 0.82）")
     parser.add_argument("--fix", action="store_true",
-                        help="执行安全修复（当前只补缺失的 version 字段；写入前自动备份）")
+                        help="执行安全修复（默认只补缺失的 version；软链修复要用 --fix-rules 指定；写入前自动打成一个备份包）")
     parser.add_argument("--fix-dry-run", action="store_true",
                         help="只预览安全修复计划，不落盘")
     parser.add_argument("--fix-version", "--version", dest="fix_version", default="0.1.0",
                         help="--fix 补 version 时使用的版本号（默认 0.1.0；--version 为兼容旧用法的别名）")
+    parser.add_argument("--fix-rules", default=None,
+                        help="--fix / --fix-dry-run 处理哪些问题，逗号分隔：" + ",".join(RULE_ACTIONS)
+                             + "（不传只补 version；broken-symlink 是移除断开的软链，必须显式写出）")
+    parser.add_argument("--backups", action="store_true", help="列出备份包（可配合 --json）")
+    parser.add_argument("--restore", metavar="ID", default=None,
+                        help="恢复备份包；默认只预览，加 --yes 才真正写盘；恢复前会先把当前状态另存为一个备份")
+    parser.add_argument("--restore-overwrite", action="store_true",
+                        help="和 --restore 一起用：有冲突的项（备份之后又被改过）也覆盖；默认跳过")
+    parser.add_argument("--pin", metavar="ID", default=None, help="置顶备份包（置顶的不会被建议清理，也不能删除）")
+    parser.add_argument("--unpin", metavar="ID", default=None, help="取消置顶")
+    parser.add_argument("--delete-backup", metavar="ID", default=None, help="删除备份包，需要加 --yes；置顶的会被拒绝")
+    parser.add_argument("--export-backup", metavar="ID", default=None, help="把备份包复制到 --to 指定的已存在目录")
+    parser.add_argument("--to", metavar="DIR", default=None, help="--export-backup 的目标目录")
+    parser.add_argument("--yes", action="store_true", help="确认写盘：用于 --restore 和 --delete-backup")
     parser.add_argument("--serve", action="store_true", help="启动本地 HTTP API（桌面应用使用同一个引擎）")
     parser.add_argument("--port", type=int, default=8765, help="--serve 的端口（0 = 系统分配）")
     parser.add_argument("--discover", action="store_true",
@@ -47,6 +62,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--scopes", default=None,
                         help="--global 的范围，逗号分隔：user,project,plugin,builtin,runtime（默认 user,project；插件和运行态只读，要看就显式加上）")
     args = parser.parse_args(argv)
+
+    if clibackup.check_args(args, parser):
+        return clibackup.run(args)
 
     if args.serve:
         from skillmanager.api import serve
@@ -69,6 +87,15 @@ def main(argv: list[str] | None = None) -> int:
         validate_version(args.fix_version)
     except ValueError as e:
         parser.error(str(e))
+
+    fix_rules = None
+    if args.fix_rules is not None:
+        if not (args.fix or args.fix_dry_run):
+            parser.error("--fix-rules 要和 --fix 或 --fix-dry-run 一起用")
+        fix_rules = {r.strip() for r in args.fix_rules.split(",") if r.strip()}
+        bad = sorted(fix_rules - set(RULE_ACTIONS))
+        if bad or not fix_rules:
+            parser.error(f"--fix-rules 不认识：{','.join(bad) or '(空)'}（可选：{','.join(RULE_ACTIONS)}）")
 
     custom: dict[str, str] = {}
     for item in args.sources or []:
@@ -100,11 +127,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.fix or args.fix_dry_run:
         dry_run = args.fix_dry_run
         fixer = Fixer(skills, issues)
-        results = fixer.apply(version=args.fix_version, dry_run=dry_run)
+        results = fixer.apply(version=args.fix_version, dry_run=dry_run, rules=fix_rules)
         print(render_fix_plan(results, dry_run=dry_run))
-        if any(r.applied for r in results):
+        if any(r.applied for r in results) and fixer.backup_dir:
             print(f"\n原文件已备份到：{fixer.backup_dir}")
-        print(suggest_manual_fixes(issues))
+            print(f"如需撤销：cli.py --restore {fixer.backup_dir.stem}（先预览，加 --yes 才真正恢复）")
+        print(suggest_manual_fixes(issues, handled=fix_rules or DEFAULT_RULES))
         return 1 if any(r.status == FAILED for r in results) else 0
 
     if args.index_out:

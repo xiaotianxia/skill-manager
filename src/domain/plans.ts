@@ -20,6 +20,8 @@ export interface PlanItem {
   fixable: boolean;
   /** 在可写方案里，引擎处理不了的项：动作锁定为「跳过」 */
   locked: boolean;
+  /** 重复组：两个 skill 的 id 和名字。用户选保留其一，另一个由引擎停用 */
+  pair?: { ids: [string, string]; names: [string, string] };
 }
 
 export interface WizardPlan {
@@ -84,7 +86,19 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
     const desc = skills.get(issue.skill_ids[0] ?? "")?.description ?? "";
     if (desc) item.diff.push({ sign: "-", text: `description: ${oneLine(desc, 120)}` });
   } else if (kind === "dup") {
-    item.defaultChoice = 2; // 保留：重复判断有误报，默认不动
+    item.defaultChoice = 2; // 都保留：重复判断有误报，默认不动
+    const [a, b] = issue.skill_ids;
+    if (issue.rule === "duplicate-description" && a && b) {
+      item.pair = {
+        ids: [a, b],
+        names: [skills.get(a)?.name ?? issue.skills[0] ?? a, skills.get(b)?.name ?? issue.skills[1] ?? b],
+      };
+      item.fixable = true;
+      const reason = asText(data.reason);
+      if (reason) item.evidence = `${issue.message}；${reason}`;
+    } else {
+      item.locked = true; // 缺少成对的 skill 信息，没法让用户选保留哪个，只预览
+    }
   }
   return item;
 }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { lynxApi } from '../../api/client';
 import { KIND_TONE } from '../../domain/kinds';
 import type { WizardPlan } from '../../domain/plans';
-import { fixIds, fixRules, initialChoices, isSkip } from '../../domain/wizard';
+import { actionLabels, fixIds, fixRules, hasConflict, initialChoices, isSkip } from '../../domain/wizard';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
 import { GUIDES, WIZARD_ACTIONS } from '../../i18n/guides';
@@ -47,6 +47,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const ids = fixIds(plan, choices);
   const changes = ids.length;
   const skips = plan.items.length - changes;
+  const conflict = hasConflict(plan, choices);
 
   const close = useCallback(() => {
     if (!busy) onClose();
@@ -68,7 +69,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     setChoices((prev) => prev.map((c, i) => (i === item ? option : c)));
 
   const apply = async () => {
-    if (!plan.writable || ids.length === 0) return;
+    if (!plan.writable || ids.length === 0 || conflict) return;
     setPhase('run');
     try {
       const r = await lynxApi.fix(ids, fixRules(plan.kind));
@@ -90,12 +91,18 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   };
 
   const rowState = (skipped: boolean): RowState => (skipped ? 'skipd' : phase === 'run' ? 'run' : '');
-  const rows: Row[] = plan.items.map((it, i) => ({
-    id: `${i}-${it.skillId}`,
-    name: it.name,
-    action: actions[choices[i] ?? 0] ?? '',
-    state: rowState(isSkip(choices[i] ?? 0, actions.length)),
-  }));
+  const keepLabel = (n: string) => t('w.keepN', { n });
+  const rows: Row[] = plan.items.map((it, i) => {
+    const c = choices[i] ?? 0;
+    // 引擎不能写、被锁定、或选了跳过，都不会改动：行状态要和汇总一致，不能显示成「将改动」
+    const writes = it.fixable && !it.locked && !isSkip(c, actions.length);
+    return {
+      id: `${i}-${it.skillId}`,
+      name: it.name,
+      action: actionLabels(it, actions, keepLabel)[c] ?? '',
+      state: rowState(!writes),
+    };
+  });
 
   const current = phase === 'edit' ? step : phase === 'run' ? 2 : 3;
   const note = plan.kind === 'unk' && (result?.applied ?? 0) > 0 ? t('w.res.unk') : undefined;
@@ -163,8 +170,10 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
         <button type="button" className="b-g" onClick={() => setStep(1)}>
           {t('w.back')}
         </button>
-        <span className="ro">{!plan.writable ? t('w.manual') : changes ? t('w.snap') : t('w.none')}</span>
-        <button type="button" className="b-p" disabled={!plan.writable || ids.length === 0} onClick={apply}>
+        <span className="ro">
+          {!plan.writable ? t('w.manual') : conflict ? t('w.conflict') : changes ? t('w.snap') : t('w.none')}
+        </span>
+        <button type="button" className="b-p" disabled={!plan.writable || ids.length === 0 || conflict} onClick={apply}>
           {t('w.applyN', { n: changes })}
         </button>
       </>

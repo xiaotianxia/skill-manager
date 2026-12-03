@@ -26,7 +26,7 @@ export const RULE_KIND: Record<string, Kind> = {
   "missing-version": "unk",
   outdated: "out",
   "duplicate-description": "dup",
-  "sibling-overlap": "dup",
+  // sibling-overlap（同套件描述相似）不是重复，不归入任何治理类别，只在扫描报告里作提示
 };
 
 export const SEVERITY_RANK: Record<Severity, number> = {

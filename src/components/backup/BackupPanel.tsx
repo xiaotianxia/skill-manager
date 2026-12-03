@@ -23,6 +23,7 @@ const OP_KEY: Record<string, UiKey> = {
   'add-version': 'bk.op.addVersion',
   'pre-restore': 'bk.op.preRestore',
   'fix-symlinks': 'bk.op.fixSymlinks',
+  'disable-skill': 'bk.op.disableSkill',
 };
 
 const ITEM_STATUS: Record<RestoreItem['status'], UiKey> = {

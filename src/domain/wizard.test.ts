@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { PlanItem, WizardPlan } from './plans';
-import { fixIds, initialChoices, isSkip, tally } from './wizard';
+import { actionLabels, fixIds, hasConflict, initialChoices, isSkip, tally } from './wizard';
 
 const item = (over: Partial<PlanItem>): PlanItem => ({
   skillId: 'a',
@@ -45,5 +45,37 @@ describe('wizard logic', () => {
   it('被锁定的项即使选了写入也不提交', () => {
     const p = plan([item({ skillId: 'z', fixable: true, locked: true })]);
     expect(fixIds(p, [0])).toEqual([]);
+  });
+});
+
+describe('重复组：选保留其一', () => {
+  const dup = (a: string, b: string, over: Partial<PlanItem> = {}) =>
+    item({ skillId: a, fixable: true, defaultChoice: 2, pair: { ids: [a, b], names: [a, b] }, ...over });
+
+  it('保留前者提交后者，保留后者提交前者，都保留不提交', () => {
+    const p = plan([dup('a', 'b'), dup('c', 'd'), dup('e', 'f')]);
+    expect(fixIds(p, [0, 1, 2])).toEqual(['b', 'c']);
+  });
+
+  it('默认选「都保留」，什么都不提交', () => {
+    const p = plan([dup('a', 'b')]);
+    expect(fixIds(p, initialChoices(p))).toEqual([]);
+  });
+
+  it('同套件相似（锁定）的项不提交', () => {
+    const p = plan([dup('a', 'b', { locked: true, fixable: false })]);
+    expect(fixIds(p, [0])).toEqual([]);
+  });
+
+  it('同一个 skill 一处保留、一处停用算矛盾', () => {
+    const p = plan([dup('a', 'b'), dup('b', 'c')]);
+    expect(hasConflict(p, [0, 0])).toBe(true); // 第一组保留 b? 不：保留 a 停用 b；第二组保留 b 停用 c → b 又被保留
+    expect(hasConflict(p, [0, 1])).toBe(false);
+    expect(hasConflict(p, [2, 2])).toBe(false);
+  });
+
+  it('动作文案换成具体名字，最后一项不变', () => {
+    const labels = actionLabels(dup('a', 'b'), ['x', 'y', '都保留'], (n) => `保留 ${n}`);
+    expect(labels).toEqual(['保留 a', '保留 b', '都保留']);
   });
 });

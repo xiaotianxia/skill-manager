@@ -19,8 +19,9 @@ export function ActionRows({ rows }: { rows: Row[] }) {
   return (
     <>
       {shown.map((r) => (
-        <div key={r.id} className={`wrow ${r.state}`.trim()}>
-          <span className="ic">{r.state === 'ok' ? <CheckIcon /> : null}</span>
+        <div key={r.id} className={`wrow ${r.state || 'chg'}`}>
+          {/* 将改动（chg）和已完成（ok）都显示绿色对勾；跳过是虚线空框，执行中是转圈 */}
+          <span className="ic">{r.state === 'ok' || r.state === '' ? <CheckIcon /> : null}</span>
           <span className="nm" title={r.name}>
             {r.name}
           </span>

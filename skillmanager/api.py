@@ -92,7 +92,7 @@ def _analyze(payload: dict[str, Any]):
 # 界面精简模式（slim=true）只带前端真正用到的字段：全局扫描 3000+ 条时完整数据近 8 MB，
 # 其中 raw / installs / real_path 等界面从不读取，却要每次传输、解析、建模。命令行和报告仍输出完整数据。
 _SLIM_SKILL_KEYS = ("id", "name", "path", "source", "description", "version", "file_count", "origin", "usage")
-_SLIM_DATA_KEYS = ("hits", "chain", "target")
+_SLIM_DATA_KEYS = ("hits", "chain", "target", "keep", "drop", "confidence", "reason", "sim")
 
 
 def _slim_skill(s) -> dict[str, Any]:

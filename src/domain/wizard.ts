@@ -1,10 +1,11 @@
 import type { Kind } from './kinds';
-import type { WizardPlan } from './plans';
+import type { PlanItem, WizardPlan } from './plans';
 
 /** 软链类方案提交给引擎时要带的规则；其他方案不传，引擎只补 version */
 export const LINK_RULES = ['broken-symlink', 'double-hop-symlink'] as const;
 
-export const fixRules = (kind: Kind): string[] | undefined => (kind === 'brk' ? [...LINK_RULES] : undefined);
+export const fixRules = (kind: Kind): string[] | undefined =>
+  kind === 'brk' ? [...LINK_RULES] : kind === 'dup' ? ['duplicate-description'] : undefined;
 
 /** 治理向导的纯逻辑：默认选择、统计、要提交给引擎的 skill。不碰 DOM，方便单测。 */
 
@@ -27,7 +28,30 @@ export function tally(choices: readonly number[], optionCount: number): { change
 export function fixIds(plan: WizardPlan, choices: readonly number[]): string[] {
   const ids: string[] = [];
   plan.items.forEach((item, i) => {
-    if (item.fixable && !item.locked && choices[i] === 0 && item.skillId) ids.push(item.skillId);
+    if (!item.fixable || item.locked) return;
+    const c = choices[i];
+    if (item.pair) {
+      // 重复组提交的是「要停用的那个」：选 0 保留前者、停用后者；选 1 反过来；选 2 都保留
+      if (c === 0) ids.push(item.pair.ids[1]);
+      else if (c === 1) ids.push(item.pair.ids[0]);
+    } else if (c === 0 && item.skillId) {
+      ids.push(item.skillId);
+    }
   });
-  return ids;
+  return [...new Set(ids)];
+}
+
+/** 重复组的矛盾选择：某个 skill 在一组里被保留、在另一组里又被停用。引擎会拒绝，界面提前拦下 */
+export function hasConflict(plan: WizardPlan, choices: readonly number[]): boolean {
+  const drop = new Set(fixIds(plan, choices));
+  return plan.items.some((item, i) => {
+    const c = choices[i] ?? 0;
+    return !!item.pair && !item.locked && c <= 1 && drop.has(item.pair.ids[c]);
+  });
+}
+
+/** 每项的动作文案：重复组把「保留前者/后者」换成具体的 skill 名 */
+export function actionLabels(item: PlanItem, base: readonly string[], keep: (name: string) => string): string[] {
+  if (!item.pair) return [...base];
+  return [keep(item.pair.names[0]), keep(item.pair.names[1]), ...base.slice(2)];
 }

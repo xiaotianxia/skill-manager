@@ -1,4 +1,5 @@
 import type { DiffLine, PlanItem, WizardPlan } from '../../domain/plans';
+import { actionLabels } from '../../domain/wizard';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { UiKey } from '../../i18n/ui';
 import { useProgressive } from '../../hooks/useProgressive';
@@ -38,12 +39,21 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
       <div className="dry">{t('w.dry')}</div>
       {shown.map((it, i) => {
         const choice = choices[i] ?? 0;
+        const labels = actionLabels(it, actions, (n) => t('w.keepN', { n }));
+        const lines: DiffLine[] =
+          it.pair && choice < 2
+            ? [
+                { sign: '-', text: t('w.disN', { n: it.pair.names[choice === 0 ? 1 : 0] }) },
+                { sign: ' ', text: labels[choice] ?? '' },
+              ]
+            : previewLines(it, choice, actions, t);
         return (
           <div className="wi" key={`${i}-${it.skillId}`} style={cssVars({ '--i': i })}>
             <div className="r1">
               <b className="nm">{it.name}</b>
               <div className="wseg">
-                {actions.map((label, j) => (
+                {labels.map((label, j) =>
+                  it.locked && j !== last ? null : (
                   <button
                     key={label}
                     type="button"
@@ -56,7 +66,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
                 ))}
               </div>
             </div>
-            <DiffView lines={previewLines(it, choice, actions, t)} />
+            <DiffView lines={lines} />
           </div>
         );
       })}

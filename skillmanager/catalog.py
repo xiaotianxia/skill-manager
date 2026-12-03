@@ -61,7 +61,7 @@ RULES: dict[str, dict[str, str]] = {
         "title": "功能重复",
         "impact": "多个 skill 描述高度相似，模型可能选错调用目标。",
         "fix_mode": FIX_MANUAL,
-        "fix_hint": "对比两者，保留更完整的那个。工具不会自动删除或合并。",
+        "fix_hint": "对比两者，保留更完整的那个。在治理向导里选保留哪一个，另一个会先备份再停用（可恢复）；工具不会自动合并。",
     },
     "missing-version": {
         "title": "缺少版本号",

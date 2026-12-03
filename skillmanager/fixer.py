@@ -10,6 +10,11 @@
 - relink：双跳软链改成直接指向真身；remove-link：移除目标已不存在的软链
 - 只动软链本身，不碰它指向的内容；判断受保护看软链所在位置；写入前重新核对现状，扫描之后变了就跳过
 - 同样先打备份包（软链只记指向字符串），备份失败则一个都不改
+
+停用重复 skill（disable-skill，需显式传 rules=duplicate-description 且用 skill_ids 指定要停用哪一个）：
+- 不批量自动选：没指定、或一组全被选为停用，一律跳过；保留的那一份必须还在磁盘上
+- 目录先打进备份包再移走（软链只移除软链本身），备份包自动置顶，恢复它就能找回
+- 受保护位置（内置、插件、运行态、.app 内）和还有别名指向的目录不动
 """
 from __future__ import annotations
 
@@ -39,9 +44,12 @@ RULE_ACTIONS = {
     "missing-version": "add-version",
     "broken-symlink": "remove-link",
     "double-hop-symlink": "relink",
+    "duplicate-description": "disable-skill",
 }
 DEFAULT_RULES = frozenset({"missing-version"})
 LINK_ACTIONS = frozenset({"remove-link", "relink"})
+# 必须由调用方明确指定对象的动作：停用重复 skill 要告诉引擎停用哪一个（skill_ids），不会批量自动选
+SELECT_ACTIONS = frozenset({"disable-skill"})
 
 
 def validate_version(version: str) -> str:
@@ -72,7 +80,7 @@ class FixResult:
 
 
 class Fixer:
-    """自动修复只做三件可回滚的小事：补 version、双跳软链改指真身、移除断开的软链。其他危险操作只给建议。"""
+    """自动修复只做几件可回滚的小事：补 version、双跳软链改指真身、移除断开的软链、停用用户选定的重复 skill。其他危险操作只给建议。"""
 
     def __init__(self, skills: list[Skill], issues: list[Issue], backup_dir: Optional[Path] = None):
         self.skills = list(skills)
@@ -83,6 +91,7 @@ class Fixer:
             self._by_name[s.name].append(s)
         self.backup_root = Path(backup_dir) if backup_dir else config.backup_root()
         self.backup_dir: Optional[Path] = None  # 真正写盘后是本次备份包（zip）的路径
+        self._keepers: dict[str, list[str]] = {}  # 被停用的 skill id -> 同一组里保留下来的 skill id
 
     # ---- 目标解析（用 id，不用 name；name 重名时不猜）----
 
@@ -126,6 +135,9 @@ class Fixer:
             if issue.rule not in wanted_rules:
                 continue
             action = RULE_ACTIONS[issue.rule]
+            if action in SELECT_ACTIONS:
+                results.extend(self._plan_disable(issue, wanted, done))
+                continue
             for skill, ref in self._targets(issue):
                 if wanted is not None and (skill.id if skill else ref) not in wanted:
                     continue
@@ -154,7 +166,14 @@ class Fixer:
             seen.add(key)
             entries.append({"path": key, "action": r.action, "skill_id": r.skill_id})
         actions = {r.action for r in planned}
-        op = "add-version" if actions == {"add-version"} else "fix-symlinks" if actions <= LINK_ACTIONS else "mixed"
+        if actions == {"add-version"}:
+            op = "add-version"
+        elif actions == {"disable-skill"}:
+            op = "disable-skill"
+        elif actions <= LINK_ACTIONS:
+            op = "fix-symlinks"
+        else:
+            op = "mixed"
         try:
             self.backup_dir = bk.create_backup(op, entries, root=self.backup_root)
         except bk.BackupError as e:
@@ -169,6 +188,12 @@ class Fixer:
             bk.seal(self.backup_dir)  # 记录改动后的状态；封存失败只会让恢复时多一次冲突确认，不影响安全
         except bk.BackupError:
             pass
+        if "disable-skill" in actions:
+            # 被停用的目录只剩备份包里这一份，置顶，避免被当成「建议清理」
+            try:
+                bk.pin_backup(self.backup_dir.stem, True, root=self.backup_root)
+            except bk.BackupError:
+                pass
         return results
 
     # ---- 实现 ----
@@ -230,7 +255,90 @@ class Fixer:
     def _run(self, action: str, skill: Skill, version: str, dry_run: bool) -> FixResult:
         if action == "add-version":
             return self._fix_version(skill, version, dry_run)
+        if action == "disable-skill":
+            return self._disable(skill, dry_run)
         return self._fix_link(skill, action, dry_run)
+
+    def _plan_disable(self, issue: Issue, wanted: Optional[set[str]], done: set[tuple[str, str]]) -> list[FixResult]:
+        """重复组里停用被选中的那一个。必须由调用方用 skill_ids 指定停用谁；一组里至少保留一个。"""
+        action = "disable-skill"
+        ids = list(issue.skill_ids)
+        if len(ids) < 2:
+            return []
+
+        def name(sid: str) -> str:
+            s = self._by_id.get(sid)
+            return s.name if s else sid
+
+        if wanted is None:
+            return [FixResult(name(i), action, SKIPPED, "停用要明确指定停用哪一个，不会批量自动处理", i) for i in ids]
+        drops = [i for i in ids if i in wanted]
+        if not drops:
+            return []
+        if len(drops) == len(ids):
+            return [FixResult(name(i), action, SKIPPED, "这一组全被选为停用，至少要保留一个，不处理", i) for i in drops]
+        out: list[FixResult] = []
+        for sid in drops:
+            skill = self._by_id.get(sid)
+            if skill is None:
+                out.append(FixResult(sid, action, SKIPPED, "找不到这个 skill（已不存在），不处理", sid))
+                continue
+            keepers = self._keepers.setdefault(sid, [])
+            keepers.extend(i for i in ids if i != sid and i not in wanted and i not in keepers)
+            if (action, sid) in done:
+                continue
+            done.add((action, sid))
+            out.append(self._disable(skill, True))
+        return out
+
+    def _disable(self, skill: Skill, dry_run: bool) -> FixResult:
+        """停用一个重复的 skill：目录先打进备份包，再从原位置移走（软链只移除软链本身）。恢复备份即可找回。
+
+        保留的另一份每次都按磁盘现状重新核对：不在了、或指向同一份内容，就不动手。
+        """
+        path = skill.path
+        target = Path(path)
+
+        def res(status: str, detail: str) -> FixResult:
+            return FixResult(skill.name, "disable-skill", status, detail, skill.id, target)
+
+        is_link = os.path.islink(path)
+        probe = dataclasses.replace(skill, real_path=path) if is_link else skill
+        reason = config.protect_reason(probe)
+        if reason:
+            return res(SKIPPED, f"受保护，不修改：{reason}")
+        if not is_link and not os.path.isdir(path):
+            return res(SKIPPED, "找不到这个 skill 的目录（扫描之后被改动过），不处理")
+        if not is_link and skill.aliases:
+            return res(SKIPPED, "还有其他路径指向这份目录，移走会让它们断掉，不自动处理")
+
+        mine = os.path.realpath(path)
+        alive = []
+        for kid in self._keepers.get(skill.id, []):
+            keeper = self._by_id.get(kid)
+            if keeper is not None and os.path.isfile(os.path.join(keeper.path, "SKILL.md")):
+                alive.append(keeper)
+        if not alive:
+            return res(SKIPPED, "同一组里没有可保留的另一份（已不存在，或也被选为停用），不处理")
+        for keeper in alive:
+            theirs = os.path.realpath(keeper.path)
+            if not is_link and (theirs == mine or config.is_under(theirs, mine) or config.is_under(mine, theirs)):
+                return res(SKIPPED, "保留的那一份和这份是同一内容或互相嵌套，停用会让两边一起消失，不处理")
+
+        kept = "、".join(k.name for k in alive)
+        if dry_run:
+            return res(PLANNED, f"将停用（先备份再移走，可恢复）；保留 {kept}")
+        where = self.backup_dir.name if self.backup_dir else "?"
+        try:
+            if is_link:
+                os.unlink(path)
+            else:
+                shutil.rmtree(path)
+        except OSError as e:
+            return res(FAILED, f"停用失败: {e}（原内容在备份里：{where}，可恢复）")
+        if os.path.lexists(path):
+            return res(FAILED, f"停用后目录仍在，可能只移走了一部分（原内容在备份里：{where}，可恢复）")
+        return res(APPLIED, f"已停用，保留 {kept}（原内容已备份：{where}，恢复它就能找回）")
 
     def _fix_link(self, skill: Skill, action: str, dry_run: bool) -> FixResult:
         """软链修复。relink：双跳改成直接指向真身；remove-link：移除目标已不存在的软链。
@@ -330,10 +438,10 @@ def render_fix_plan(results: list[FixResult], dry_run: Optional[bool] = None) ->
     return "\n".join(lines)
 
 
-def suggest_manual_fixes(issues: list[Issue]) -> str:
-    """把危险/需人工的操作列成建议。"""
+def suggest_manual_fixes(issues: list[Issue], handled=None) -> str:
+    """把没有自动处理的问题列成建议。handled：这次已交给修复器处理的规则，默认只有 missing-version。"""
     lines = ["\n# 需要人工确认的操作（本工具不自动执行）"]
-    handled = {"missing-version"}
+    handled = set(handled) if handled is not None else set(DEFAULT_RULES)
     manual = [i for i in issues if i.rule not in handled]
     if not manual:
         lines.append("（无）")
@@ -343,4 +451,8 @@ def suggest_manual_fixes(issues: list[Issue]) -> str:
         lines.append(f"- [{i.rule}] {i.message}：{skill_txt}")
         if i.suggestion:
             lines.append(f"  → {i.suggestion}")
+        if RULE_ACTIONS.get(i.rule) in SELECT_ACTIONS:
+            lines.append("  → 要在界面的治理向导里选择保留哪一个；命令行不批量停用")
+        elif i.rule in RULE_ACTIONS:
+            lines.append(f"  → 也可以自动处理：先 --fix-dry-run --fix-rules {i.rule} 预览，再 --fix")
     return "\n".join(lines)
