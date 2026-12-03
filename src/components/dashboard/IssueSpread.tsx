@@ -98,7 +98,6 @@ export function IssueSpread({ kinds, onGo }: { kinds: KindSummary[]; onGo: (kind
               <span>{t('iss.count', { n: hover.item.count })}</span>
               <span>{t('iss.share', { p: hover.pct })}</span>
             </div>
-            <div className="ig">{t('iss.go')} →</div>
           </div>,
           document.body,
         )}

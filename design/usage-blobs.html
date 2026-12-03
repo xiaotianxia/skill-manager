@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang='zh'><head><meta charset='utf-8'><title>Skill 石堆 · 设计稿 v3</title>
+<style>
+:root{--bg:#F3F6FF;--paper:#fff;--ink:#0B1F4D;--ink2:#4B5B86;--ink3:#8B97B8;--line:rgba(11,31,77,.09);--tick:#DDE5F7;--coral:#FF5A4E}
+*{box-sizing:border-box}
+body{margin:0;padding:32px;background:var(--bg);color:var(--ink);font:14px/1.6 system-ui,'PingFang SC','Microsoft YaHei',sans-serif}
+h1{font-size:20px;margin:0 0 4px}.lead{color:var(--ink2);margin:0 0 18px;max-width:840px}
+.tabs{display:flex;gap:8px;margin-bottom:14px}
+.tabs button{border:1px solid var(--line);background:var(--paper);color:var(--ink2);border-radius:99px;padding:6px 16px;font:600 13px inherit;cursor:pointer}
+.tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.card{background:var(--paper);border-radius:24px;padding:26px 28px 18px;box-shadow:0 10px 30px -14px rgba(11,31,77,.18);max-width:860px}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap}
+h3{margin:0;font-size:20px;letter-spacing:-.01em}.sub{margin:2px 0 0;color:var(--ink3);font-size:13.5px}
+.legend{display:flex;gap:18px;font-size:12.5px;color:var(--ink2);flex-wrap:wrap}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:40% 60% 55% 45%;margin-right:7px;vertical-align:-2px}
+.l1{background:linear-gradient(135deg,#2F6BFF,#00C2FF)}.l2{background:var(--tick)}.l3{background:var(--paper);box-shadow:0 0 0 2.5px var(--coral)}
+svg{display:block;width:100%;max-height:440px;margin-top:14px}
+.pb{animation:drop .6s cubic-bezier(.3,1.4,.5,1) both;cursor:pointer;transition:opacity .15s}
+.pb.u path:first-child{filter:drop-shadow(0 3px 4px rgba(47,107,255,.3))}
+.pb:hover{opacity:.82}
+@keyframes drop{from{transform:translateY(-90px);opacity:0}to{transform:none;opacity:1}}
+.pb text{font-family:inherit;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round;fill:var(--ink);text-anchor:middle;pointer-events:none}
+.notes{max-width:860px;margin-top:22px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.notes div{background:var(--paper);border-radius:18px;padding:16px 18px;font-size:13px;color:var(--ink2)}
+.notes h4{margin:0 0 6px;font-size:13.5px;color:var(--ink)}.notes ul{margin:0;padding-left:18px}
+.tip{position:fixed;pointer-events:none;background:var(--ink);color:#fff;border-radius:12px;padding:8px 12px;font-size:12.5px;line-height:1.5;opacity:0;transition:opacity .12s;z-index:9}
+</style></head><body>
+<h1>使用情况 · 石堆方案（设计稿 v3）</h1>
+<p class='lead'>v3 更紧凑：改用二维占位栅格 + 接触评分，石头之间只留约 1px 缝，小石头会嵌进大石头的凹处，不再只是「竖直落下」；堆的宽度也收窄，往上长成一座小山。</p>
+<div class='tabs' id='tabs'></div>
+<div class='card'>
+<div class='dh'><div><h3 id='h'></h3><p class='sub' id='sub'></p></div><div class='legend' id='lg'></div></div>
+<svg id='svg'></svg>
+</div>
+<div class='notes'>
+<div><h4>视觉编码</h4><ul><li>大小：单个 skill = 触发次数；岩块 = 包含的 skill 数</li><li>蓝色渐变：30 天内触发过；浅灰：从未触发</li><li>红环：安全风险；岩块右上角红徽标 = 风险个数</li></ul></div>
+<div><h4>数量多了怎么合并</h4><ul><li>不超过 40 个：一块石头一个 skill</li><li>40 到 200 个：在用和有风险的单独成石，其余按来源合并</li><li>超过 200 个：全部按来源合并，最多 8 块，其余并入「其他」</li></ul></div>
+</div>
+<div class='tip' id='tip'></div>
+<script>
+let HA=.5,DX=.2,CELL=2,GAP=1,NROT=10,JAG=.6;let W=480;const FLOOR=1000,TAU=Math.PI*2;let NC=W/CELL;
+const rng=a=>()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+/* 不规则石头轮廓：随机长宽比 + 随机半径 + 随机旋转 */
+function shape(r,seed,rot,jag){const R=rng(seed),n=8+Math.floor(R()*4),asp=.74+R()*.5,off=R()*TAU,p=[],c=Math.cos(rot),s=Math.sin(rot);
+ for(let i=0;i<n;i++){const a=off+(i+R()*.55)/n*TAU,k=r*(1-jag*R()),x=Math.cos(a)*k*asp,y=Math.sin(a)*k/asp;p.push([x*c-y*s,x*s+y*c])}
+ return p}
+function curve(p,cx,cy,sc,e){const n=p.length,P=i=>{const q=p[(i+n)%n];return[cx+q[0]*sc,cy+q[1]*sc]};
+ let b=P(0);e('M',b[0],b[1]);
+ for(let i=0;i<n;i++){const a=P(i-1),b=P(i),c=P(i+1),d=P(i+2);e('C',b[0]+(c[0]-a[0])/6,b[1]+(c[1]-a[1])/6,c[0]-(d[0]-b[0])/6,c[1]-(d[1]-b[1])/6,c[0],c[1])}}
+const pathD=(p,cx,cy,sc=1)=>{let d='';curve(p,cx,cy,sc,(t,...v)=>{d+=t+v.map(x=>x.toFixed(1)).join(' ')+' '});return d+'Z'};
+/* 二维占位栅格 + 接触评分：不再只看每列顶部，能把小石头塞进大石头之间的凹处 */
+let CW=.3,STRIDE=3;
+function raster(p,sc){let m=0;for(const q of p)m=Math.max(m,Math.abs(q[0]),Math.abs(q[1]));
+ const S=Math.ceil((m*sc+GAP+3)*2/CELL)+2,cv=mkCanvas(S,S),x=cv.getContext('2d',{willReadFrequently:true});
+ x.scale(1/CELL,1/CELL);x.translate(S*CELL/2,S*CELL/2);x.beginPath();curve(p,0,0,sc,(t,...v)=>t==='M'?x.moveTo(...v):x.bezierCurveTo(...v));x.closePath();
+ x.fillStyle='#000';x.fill();x.lineWidth=GAP;x.strokeStyle='#000';x.stroke();
+ const d=x.getImageData(0,0,S,S).data,inM=new Uint8Array(S*S);for(let i=0;i<S*S;i++)inM[i]=d[i*4+3]>110?1:0;
+ const body=[],ring=[];
+ for(let y=0;y<S;y++)for(let c=0;c<S;c++){const k=y*S+c;
+  if(inM[k]){const edge=!(c>0&&inM[k-1]&&c<S-1&&inM[k+1]&&y>0&&inM[k-S]&&y<S-1&&inM[k+S]);if(edge||((c+y)%3===0))body.push(c,y)}
+  else{if((c>0&&inM[k-1])||(c<S-1&&inM[k+1])||(y>0&&inM[k-S])||(y<S-1&&inM[k+S]))ring.push(c,y)}}
+ return{S,body:Int16Array.from(body),ring:Int16Array.from(ring)}}
+function pack(items){NC=Math.round(W/CELL);const NR=Math.round(FLOOR/CELL),G=new Uint8Array(NC*NR);let pileTop=NR;
+ items.sort((a,b)=>b.r-a.r).forEach((it,k)=>{const R=rng(it.seed*31+7),sc=it.risk&&!it.g?1+5/it.r:1;let best=null;
+  const ev=(m,px,py)=>{const b=m.body;for(let i=0;i<b.length;i+=2){const c=px+b[i],r=py+b[i+1];if(c<0||c>=NC||r>=NR)return null;if(r>=0&&G[r*NC+c])return null}
+   const q=m.ring;let ct=0;for(let i=0;i<q.length;i+=2){const c=px+q[i],r=py+q[i+1];if(r>=NR||(c>=0&&c<NC&&r>=0&&G[r*NC+c]))ct++}
+   return ct};
+  const score=(m,px,py,ct)=>{const mid=px+m.S/2;return -CW*ct+HA*(NR-(py+m.S*.85))+DX*Math.abs(mid-NC/2)};
+  for(let t=0;t<NROT;t++){const rot=R()*TAU,p=shape(it.r,it.seed,rot,it.jag*JAG),m=raster(p,sc);m.p=p;
+   const y0=Math.max(-m.S,pileTop-m.S-2),y1=NR-m.S+4;
+   for(let py=y1;py>=y0;py-=(py>NR-m.S-5?1:STRIDE))for(let px=-3;px<=NC-m.S+3;px+=STRIDE){const ct=ev(m,px,py);if(ct===null||ct<3)continue;const s=score(m,px,py,ct);if(!best||s<best.s)best={s,m,px,py}}}
+  const m=best.m;let{px,py}=best;
+  for(let it2=0;it2<3;it2++){let moved=false;
+   for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const ct=ev(m,px+dx,py+dy);if(ct===null)continue;const s=score(m,px+dx,py+dy,ct);if(s<best.s-1e-9){best.s=s;px+=dx;py+=dy;moved=true;dx=9;dy=9}}
+   if(!moved)break}
+  /* 把石头写进占位栅格（实心填充） */
+  const S=m.S,cv=mkCanvas(S,S),x=cv.getContext('2d',{willReadFrequently:true});x.scale(1/CELL,1/CELL);x.translate(S*CELL/2,S*CELL/2);x.beginPath();curve(m.p,0,0,sc,(t,...v)=>t==='M'?x.moveTo(...v):x.bezierCurveTo(...v));x.closePath();x.fillStyle='#000';x.fill();x.lineWidth=GAP;x.strokeStyle='#000';x.stroke();
+  const d=x.getImageData(0,0,S,S).data;for(let yy=0;yy<S;yy++)for(let c=0;c<S;c++)if(d[(yy*S+c)*4+3]>110){const r=py+yy,cc=px+c;if(r>=0&&r<NR&&cc>=0&&cc<NC){G[r*NC+cc]=1;if(r<pileTop)pileTop=r}}
+  it.p=m.p;it.x=(px+S/2)*CELL;it.y=(py+S/2)*CELL;it.k=k;it.sc=sc;
+  let mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9;for(const q of m.p){mnx=Math.min(mnx,q[0]);mxx=Math.max(mxx,q[0]);mny=Math.min(mny,q[1]);mxy=Math.max(mxy,q[1])}
+  it.ext={mnx,mxx,mny,mxy}});
+ return items}
+const CFG={S:{total:24,nsrc:4,used:8,risk:1,lod:0,label:'24 个 skill'},M:{total:79,nsrc:6,used:16,risk:3,lod:1,label:'79 个 skill'},L:{total:640,nsrc:11,used:130,risk:9,lod:2,label:'640 个 skill'}};
+const NAMES=['用户自建','superpowers','anthropic-skills','gstack','plugins','未知来源','claude-code','mcp-kit','team-shared','openai-curated','其他项目'];
+function gen(c){const R=rng(7),idx=[...Array(c.total).keys()];
+ for(let i=idx.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[idx[i],idx[j]]=[idx[j],idx[i]]}
+ const used=new Set(idx.slice(0,c.used)),risk=new Set(idx.slice(c.used-1,c.used-1+c.risk));
+ return Array.from({length:c.total},(_,i)=>({i,src:Math.min(c.nsrc-1,Math.floor(R()**1.6*c.nsrc)),used:used.has(i),risk:risk.has(i),n:used.has(i)?1+Math.floor(R()**2*30):0}))}
+function by(list){const m=new Map();for(const s of list){const g=m.get(s.src)||{src:s.src,total:0,used:0,risk:0};g.total++;g.used+=s.used?1:0;g.risk+=s.risk?1:0;m.set(s.src,g)}return[...m.values()].sort((a,b)=>b.total-a.total)}
+function build(mode){const c=CFG[mode],sk=gen(c);let items=[];
+ const pb=s=>({g:0,jag:.34,name:'skill-'+(s.i+1),used:s.used,risk:s.risk,n:s.n,src:NAMES[s.src],r:(s.used?15+Math.sqrt(s.n)*3.2:10+((s.i*7)%4))*1.3,seed:s.i+1});
+ const grp=(g,idle)=>({g:1,jag:.2,idle,name:NAMES[g.src],total:g.total,used:g.used,risk:g.risk,ratio:g.used/g.total,r:(16+Math.sqrt(g.total)*(idle?5.2:4.6))*1.2,seed:g.src+50});
+ if(c.lod===0)items=sk.map(pb);
+ else if(c.lod===1){items=sk.filter(s=>s.used||s.risk).map(pb);by(sk.filter(s=>!s.used&&!s.risk)).forEach(g=>items.push(grp({...g,used:0},1)))}
+ else{const gs=by(sk),top=gs.slice(0,8),rest=gs.slice(8);top.forEach(g=>items.push(grp(g,0)));
+  if(rest.length){const t=rest.reduce((a,g)=>({total:a.total+g.total,used:a.used+g.used,risk:a.risk+g.risk}),{total:0,used:0,risk:0});
+   items.push({...grp({src:0,...t},0),name:'其他 '+rest.length+' 个来源',seed:99})}}
+ return{items,total:c.total,usedN:sk.filter(s=>s.used).length,riskN:sk.filter(s=>s.risk).length,lod:c.lod}}
+function draw(it){const d=pathD(it.p,it.x,it.y),delay=Math.min(it.k,70)*16;let s='',bd='';
+ if(!it.g){s='<path d="'+d+'" fill="'+(it.used?'url(#gb)':'var(--tick)')+'"/>';
+  if(it.risk)s+='<path d="'+pathD(it.p,it.x,it.y,it.sc)+'" fill="none" stroke="#FF5A4E" stroke-width="2.5"/>'}
+ else{const e=it.ext,H=e.mxy-e.mny,h=H*it.ratio,nm=it.name.length>9?it.name.slice(0,8)+'…':it.name;
+  s='<clipPath id="c'+it.k+'"><path d="'+d+'"/></clipPath><path d="'+d+'" fill="var(--tick)"/>';
+  if(h>0)s+='<rect clip-path="url(#c'+it.k+')" x="'+(it.x+e.mnx-2)+'" y="'+(it.y+e.mxy-h)+'" width="'+(e.mxx-e.mnx+4)+'" height="'+h+'" fill="url(#gb)"/>';
+  if(it.r>=34)s+='<text x="'+it.x+'" y="'+(it.y-2)+'" font-size="12" font-weight="700">'+nm+'</text><text x="'+it.x+'" y="'+(it.y+14)+'" font-size="11">'+it.total+'</text>';
+  else s+='<text x="'+it.x+'" y="'+(it.y+4)+'" font-size="12" font-weight="700">'+it.total+'</text>';
+  if(it.risk){const bx=it.x+e.mxx*.62,by=it.y+e.mny*.62;bd='<g><circle cx="'+bx+'" cy="'+by+'" r="9" fill="#FF5A4E"/><text x="'+bx+'" y="'+(by+4)+'" font-size="11" font-weight="700" style="fill:#fff;stroke:none">'+it.risk+'</text></g>'}}
+ return{body:'<g class="pb'+(it.used||(it.g&&it.ratio>0)?' u':'')+'" style="animation-delay:'+delay+'ms" data-k="'+it.k+'">'+s+'</g>',badge:bd}}
+function scene(mode){W=mode==='L'?640:480;const b=build(mode);pack(b.items);const ds=b.items.map(draw);
+ const minY=Math.min(...b.items.map(i=>i.y+i.ext.mny*i.sc-3));
+ const defs='<defs><linearGradient id="gb" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2F6BFF"/><stop offset="1" stop-color="#00C2FF"/></linearGradient></defs>';
+ return{b,vb:'0 '+(minY-14)+' '+W+' '+(FLOOR-minY+22),inner:defs+ds.map(d=>d.body).join('')+ds.map(d=>d.badge).join('')}}
+
+const $=s=>document.querySelector(s);
+const mkCanvas=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.height=h;return c};
+const SUBS=['数量少：一块石头就是一个 skill','在用和有风险的单独成石，未触发的按来源合并成岩块','数量多：按来源合并成岩块，液面高度 = 30 天触发占比'];
+let cur=[];
+function render(mode){const sc=scene(mode),b=sc.b;cur=b.items;
+ $('#svg').setAttribute('viewBox',sc.vb);$('#svg').innerHTML=sc.inner;
+ $('#h').textContent=b.total+' 个技能使用情况';$('#sub').textContent=SUBS[b.lod];
+ $('#lg').innerHTML="<span><i class='l1'></i>30 天内触发 "+b.usedN+"</span><span><i class='l2'></i>从未触发 "+(b.total-b.usedN)+"</span><span><i class='l3'></i>安全风险 "+b.riskN+"</span>";
+ document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.m===mode))}
+$('#tabs').innerHTML=Object.entries(CFG).map(([m,c])=>"<button data-m='"+m+"'>"+c.label+"</button>").join('');
+$('#tabs').onclick=e=>{if(e.target.dataset.m)render(e.target.dataset.m)};
+const tip=$('#tip');
+$('#svg').onmousemove=e=>{const g=e.target.closest('.pb');if(!g){tip.style.opacity=0;return}
+ const it=cur.find(i=>i.k===+g.dataset.k);
+ tip.innerHTML=it.g?'<b>'+it.name+'</b><br>'+it.total+' 个 skill '+(it.idle?'（均未触发）':'· 触发 '+it.used)+(it.risk?'<br>安全风险 '+it.risk:''):'<b>'+it.name+'</b><br>来源 '+it.src+'<br>'+(it.used?'30 天内触发 '+it.n+' 次':'30 天内未触发')+(it.risk?'<br>安全风险':'');
+ tip.style.left=e.clientX+14+'px';tip.style.top=e.clientY+14+'px';tip.style.opacity=1};
+$('#svg').onmouseleave=()=>{tip.style.opacity=0};
+render('M');
+</script></body></html>

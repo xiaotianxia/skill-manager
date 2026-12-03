@@ -58,7 +58,11 @@ export interface KindSummary {
 }
 
 export interface PriorityItem {
+  /** 这一项对应的 skill id（去重、联动高亮都按它，skillName 可能重名） */
+  id: string;
   skillName: string;
+  /** 这条问题涉及的全部 skill id（含 skillName 对应的）：悬浮时在石堆里亮起 */
+  skillIds: string[];
   kind: Kind;
   tone: Tone;
   message: string;
@@ -89,7 +93,10 @@ export interface Model {
 const CLEAN_WEIGHT = [0, 0.3, 0.6, 0.85];
 const CATEGORY_TONES: Tone[] = ["blue", "lilac", "sun", "mint"];
 const STATUS_ORDER: Record<SkillStatus, number> = { bad: 0, warn: 1, ok: 2 };
-const PRIORITY_LIMIT = 4;
+/** 优先处理至少列这么多条（安全风险不够时用其他类型补齐） */
+const PRIORITY_MIN = 4;
+/** 上限：安全风险全部列出，但别让列表无限长 */
+const PRIORITY_MAX = 40;
 
 const dirname = (p: string): string => p.slice(0, Math.max(p.lastIndexOf("/"), 0));
 
@@ -171,11 +178,14 @@ export function buildModel(scan: ScanResult): Model {
   const seen = new Set<string>();
   const priority: PriorityItem[] = [];
   for (const { issue, kind } of ranked) {
+    const id = issue.skill_ids[0];
     const name = issue.skills[0];
-    if (!name || seen.has(name)) continue;
-    seen.add(name);
-    priority.push({ skillName: name, kind, tone: KIND_TONE[kind], message: issue.message });
-    if (priority.length >= PRIORITY_LIMIT) break;
+    if (!id || !name || seen.has(id)) continue;
+    // 安全风险全部列出（与使用情况里的红环数一致）；其他类型只补到 PRIORITY_MIN 条
+    if (kind !== "sec" && priority.length >= PRIORITY_MIN) continue;
+    if (priority.length >= PRIORITY_MAX) break;
+    seen.add(id);
+    priority.push({ id, skillName: name, skillIds: [...issue.skill_ids], kind, tone: KIND_TONE[kind], message: issue.message });
   }
 
   const total = skills.length;

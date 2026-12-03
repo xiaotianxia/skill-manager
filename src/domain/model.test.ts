@@ -69,3 +69,46 @@ describe("buildModel", () => {
     expect([levelOf(95), levelOf(60), levelOf(10)]).toEqual(["good", "mid", "bad"]);
   });
 });
+
+describe("buildModel priority", () => {
+  const mk = (n: number, risky: number): ScanResult => {
+    const skills = Array.from({ length: n }, (_, i) => ({
+      id: `s:${i}`,
+      // 故意让前两个同名：去重要按 id，不能按名字
+      name: i < 2 ? "dup" : `skill-${i}`,
+      path: `/r/${i}`,
+      source: "s",
+      description: "a description that is long enough",
+      version: "1.0.0",
+      file_count: 1,
+    }));
+    const issues: ScanResult["issues"] = [];
+    for (let i = 0; i < risky; i++) {
+      issues.push({ rule: "security-risk", severity: "critical", message: "curl | sh", skills: [skills[i].name], skill_ids: [skills[i].id] });
+    }
+    for (let i = risky; i < n; i++) {
+      issues.push({ rule: "vague-description", severity: "info", message: "too short", skills: [skills[i].name], skill_ids: [skills[i].id] });
+    }
+    return { total: n, issue_count: issues.length, skills, issues };
+  };
+
+  it("安全风险全部列出，数量与 stats.risky 一致，同名 skill 不会被合并", () => {
+    const m = buildModel(mk(30, 6));
+    const sec = m.priority.filter((p) => p.kind === "sec");
+    expect(sec).toHaveLength(6);
+    expect(sec.length).toBe(m.stats.risky);
+    expect(new Set(m.priority.map((p) => p.id)).size).toBe(m.priority.length);
+    expect(sec.filter((p) => p.skillName === "dup")).toHaveLength(2);
+  });
+
+  it("安全风险不够 4 条时用其他类型补齐，补齐后不再多加", () => {
+    const m = buildModel(mk(30, 2));
+    expect(m.priority).toHaveLength(4);
+    expect(m.priority.filter((p) => p.kind === "sec")).toHaveLength(2);
+  });
+
+  it("安全风险很多时有上限 40", () => {
+    const m = buildModel(mk(80, 60));
+    expect(m.priority).toHaveLength(40);
+  });
+});

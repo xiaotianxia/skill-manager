@@ -1,0 +1,179 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
+import type { PriorityItem, SkillView } from '../../domain/model';
+import { hashSeed, layoutPile, type Pile, type PileInput } from '../../domain/rockpile';
+import { buildUsagePile } from '../../domain/usagePile';
+import { useI18n } from '../../i18n/I18nProvider';
+import { sourceLabel } from '../../i18n/guides';
+import { cssVars } from '../common/cssVars';
+
+interface Props {
+  skills: SkillView[];
+  priority: PriorityItem[];
+  /** 正在悬浮的「优先处理」项（id）：与它有关的石头亮起 */
+  activePriority: string | null;
+}
+
+/** 画布越窄、石头越大，堆就越高；渲染时按卡片宽度等比放大 */
+const WIDTH = 400;
+
+/** 石头按来源配色：取主题里已有的色相，红色留给「安全风险」红环 */
+const TONES = ['blue', 'lilac', 'mint', 'sun', 'orange'] as const;
+type ToneName = (typeof TONES)[number];
+/** 在用的石头用渐变；没触发的用 var(--tone-s) 浅底，随深浅主题自动切换 */
+const GRAD: Record<ToneName, [string, string]> = {
+  blue: ['#2F6BFF', '#00C2FF'],
+  lilac: ['#8B6BFF', '#C7B3FF'],
+  mint: ['#14C99A', '#7BEBC9'],
+  sun: ['#FFB72B', '#FFE07A'],
+  orange: ['#FF7A3D', '#FFB878'],
+};
+/** 石头整体放大倍数 */
+const STONE_SCALE = 1.35;
+/** 动画延迟只排前这么多块，其余同时落下 */
+const MAX_DELAY_STEPS = 70;
+
+interface Hover {
+  id: string;
+  x: number;
+  y: number;
+  flipX: boolean;
+  flipY: boolean;
+}
+
+/** 使用情况：石堆。一块石头一个 skill，大小 = 近 30 天触发次数；悬浮看详情，与「优先处理」联动。 */
+export function UsageBoard({ skills, priority, activePriority }: Props) {
+  const { lang, t } = useI18n();
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const [hover, setHover] = useState<Hover | null>(null);
+
+  const view = useMemo(() => {
+    const up = buildUsagePile(
+      skills,
+      priority.flatMap((p) => p.skillIds),
+    );
+    const inputs: PileInput[] = up.stones.map((s) => {
+      const seed = hashSeed(s.id);
+      const r = (s.n > 0 ? 14 + Math.sqrt(s.n) * 3.4 : 12 + (seed % 4)) * STONE_SCALE;
+      return { key: s.id, r, seed, jag: 0.4, ring: s.risk };
+    });
+    // 来源排序后依次分配色相：同一来源永远同色，相邻来源颜色不同
+    const sources = [...new Set(up.stones.map((s) => s.source))].sort();
+    const tone = new Map<string, ToneName>(sources.map((k, i) => [k, TONES[i % TONES.length] as ToneName]));
+    return { up, inputs, tone, byId: new Map(up.stones.map((s) => [s.id, s] as const)) };
+  }, [skills, priority]);
+
+  // 布局要几百毫秒：放到下一个宏任务里算，先让页面其余部分画出来
+  const [done, setDone] = useState<{ src: typeof view; pile: Pile } | null>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDone({ src: view, pile: layoutPile(view.inputs, WIDTH) }), 0);
+    return () => window.clearTimeout(timer);
+  }, [view]);
+  const pile = done && done.src === view ? done.pile : null;
+
+  const { up } = view;
+  const sub = up.stones.length < up.total ? t('use.sub.part', { shown: up.stones.length, total: up.total }) : t('use.sub.all');
+
+  // 亮起的石头：鼠标在某块石头上就是它自己；否则看是否悬浮在某个优先处理项上
+  const hoverId = hover?.id ?? null;
+  const lit = useMemo<ReadonlySet<string> | null>(() => {
+    if (hoverId) return new Set([hoverId]);
+    const p = activePriority ? priority.find((x) => x.id === activePriority) : undefined;
+    return p ? new Set(p.skillIds) : null;
+  }, [hoverId, activePriority, priority]);
+
+  const onMove = (e: MouseEvent<SVGSVGElement>) => {
+    const box = wrapRef.current?.getBoundingClientRect();
+    const id = (e.target as Element).closest('[data-id]')?.getAttribute('data-id');
+    if (!box || !id) {
+      setHover(null);
+      return;
+    }
+    const x = e.clientX - box.left;
+    const y = e.clientY - box.top;
+    setHover({ id, x, y, flipX: x > box.width * 0.6, flipY: y > box.height * 0.7 });
+  };
+
+  const locale = lang === 'zh' ? 'zh-CN' : 'en-US';
+  const fmt = (ms: number) => new Date(ms).toLocaleDateString(locale, { year: 'numeric', month: 'numeric', day: 'numeric' });
+  const tipStone = hover ? view.byId.get(hover.id) : undefined;
+
+  return (
+    <div className="c span4 fillc" style={cssVars({ '--d': 6 })}>
+      <div className="dh">
+        <div>
+          <h3>{t('use.h', { total: up.total })}</h3>
+          <p className="sub">{sub}</p>
+        </div>
+        <div className="legend ub-legend">
+          <span>
+            <i className="l1" />
+            <span>{t('use.l1', { n: up.usedN })}</span>
+          </span>
+          <span>
+            <i className="l2" />
+            <span>{t('use.l2', { n: up.total - up.usedN })}</span>
+          </span>
+          <span>
+            <i className="l3" />
+            <span>{t('lg3', { risk: up.riskN })}</span>
+          </span>
+        </div>
+      </div>
+
+      {up.total === 0 ? (
+        <p className="ub-empty">{t('use.none')}</p>
+      ) : (
+        <div className="ub-wrap" ref={wrapRef}>
+          {pile && (
+            <svg
+              className={`ub-pile${lit && !hoverId ? ' lit-on' : ''}`}
+              viewBox={`0 ${pile.top} ${pile.width} ${pile.height}`}
+              role="img"
+              aria-label={sub}
+              onMouseMove={onMove}
+              onMouseLeave={() => setHover(null)}
+            >
+              <defs>
+                {TONES.map((tn) => (
+                  <linearGradient key={tn} id={`ub-g-${tn}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0" stopColor={GRAD[tn][0]} />
+                    <stop offset="1" stopColor={GRAD[tn][1]} />
+                  </linearGradient>
+                ))}
+              </defs>
+              {pile.shapes.map((sh) => {
+                const s = view.byId.get(sh.key);
+                if (!s) return null;
+                const tn = view.tone.get(s.source) ?? 'blue';
+                const cls = `pb${s.n > 0 ? ' u' : ''}${lit?.has(sh.key) ? ' lit' : ''}`;
+                return (
+                  <g key={sh.key} data-id={sh.key} className={cls} style={{ animationDelay: `${Math.min(sh.order, MAX_DELAY_STEPS) * 16}ms` }}>
+                    <path d={sh.d} fill={s.n > 0 ? `url(#ub-g-${tn})` : `var(--${tn}-s)`} />
+                    {sh.ringD && <path d={sh.ringD} fill="none" stroke="#FF5A4E" strokeWidth="2.5" strokeLinejoin="round" />}
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+          {hover && tipStone && (
+            <div
+              className="ub-tip"
+              style={{
+                left: hover.x + 14,
+                top: hover.y + 14,
+                transform: `translate(${hover.flipX ? 'calc(-100% - 28px)' : '0'}, ${hover.flipY ? 'calc(-100% - 28px)' : '0'})`,
+              }}
+            >
+              <b>{tipStone.name}</b>
+              <span>{t('use.tip.src', { src: sourceLabel(tipStone.source, lang) })}</span>
+              <span>{tipStone.n > 0 ? t('use.tip.hit', { n: tipStone.n }) : t('use.tip.idle')}</span>
+              {tipStone.last > 0 && <span>{t('use.tip.last', { d: fmt(tipStone.last) })}</span>}
+              {tipStone.risk && <span className="rk">{t('use.tip.risk')}</span>}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

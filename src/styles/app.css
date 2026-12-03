@@ -580,7 +580,6 @@ body{background:var(--bg)!important}
 .is-hint .ib{height:6px;border-radius:99px;background:rgba(255,255,255,.16);margin-top:10px;overflow:hidden}
 .is-hint .ib i{display:block;height:100%;border-radius:inherit;background:var(--c)}
 .is-hint .im{display:flex;justify-content:space-between;gap:16px;margin-top:6px;font:600 11.5px var(--fm);font-variant-numeric:tabular-nums}
-.is-hint .ig{margin-top:8px;font:700 12px var(--fb);color:#7FD8FF}
 .is-hint .im span{font:inherit}
 
 /* 扫描全屏遮罩：半透明盖住看板，轻微模糊；延迟 150ms 才淡入，极快的扫描不会闪一下 */
@@ -612,3 +611,46 @@ html,body{height:100%;overflow:hidden}
 #v-dash .fillc .ilist{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;gap:6px;margin-top:10px;align-content:start}
 #v-dash .fillc .ilist .ir{padding:7px 12px;flex:none}
 #v-dash .fillc .plist{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding-right:4px}
+
+/* 使用情况：占比条 + 固定条数的列表，DOM 数量与 skill 总数无关 */
+.ub-bar{display:flex;gap:3px;height:14px;margin:18px 0 4px}
+.ub-bar i{border-radius:99px;min-width:6px}
+.ub-bar .on{background:linear-gradient(135deg,#2F6BFF,#00C2FF)}
+.ub-bar .off{background:var(--tick)}
+.ub-cols{display:grid;grid-template-columns:1fr 1fr;gap:22px;margin-top:14px}
+@media (max-width:760px){.ub-cols{grid-template-columns:1fr}}
+.ub-col h4{margin:0 0 6px;font:700 12.5px var(--fb);color:var(--ink2)}
+.ub-col .ub-h2{margin-top:16px}
+.ub-row{display:flex;align-items:center;gap:10px;width:100%;padding:7px 8px;border:0;background:transparent;border-radius:10px;font:500 13px var(--fb);color:var(--ink);text-align:left;cursor:pointer;transition:background .2s}
+.ub-row:hover{background:var(--slate-s)}
+.ub-row b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.ub-row em{flex:none;font-style:normal;font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.ub-row.static{cursor:default}
+.ub-row.static:hover{background:transparent}
+.ub-mini{flex:none;width:72px;height:6px;border-radius:99px;background:var(--tick);overflow:hidden}
+.ub-mini i{display:block;height:100%;border-radius:99px;background:var(--blue)}
+.ub-risk-dot{flex:none;width:8px;height:8px;border-radius:50%;background:var(--coral)}
+.ub-empty{margin:0;padding:7px 8px;font-size:12.5px;color:var(--ink3)}
+
+/* 使用情况石堆 */
+.ub-wrap{position:relative;margin-top:14px;display:flex;justify-content:center;flex:1 1 0;min-height:0}
+.ub-pile{display:block;width:100%;height:100%;max-height:560px}
+.ub-pile .pb{animation:ub-drop .6s cubic-bezier(.3,1.4,.5,1) both;transition:opacity .18s,filter .18s}
+.ub-pile .pb.u path:first-of-type{filter:drop-shadow(0 3px 4px rgba(11,31,77,.22))}
+.ub-pile.lit-on .pb:not(.lit){opacity:.3}
+.ub-pile .pb.lit{filter:drop-shadow(0 0 8px rgba(47,107,255,.9))}
+.ub-pile .pb.lit path:first-of-type{stroke:var(--ink);stroke-width:2.5px;stroke-linejoin:round}
+.ub-tip{position:absolute;pointer-events:none;z-index:5;background:var(--ink);color:var(--paper);border-radius:12px;padding:8px 12px;font-size:12.5px;line-height:1.6;width:max-content;max-width:min(260px,80%);white-space:normal;overflow-wrap:anywhere;box-shadow:0 8px 24px -8px rgba(11,31,77,.45)}
+.ub-tip b{display:block;font-weight:700}
+.ub-tip span{display:block;opacity:.85}
+.ub-tip .rk{color:#FF8F86;opacity:1;font-weight:600}
+@keyframes ub-drop{from{transform:translateY(-90px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.ub-pile .pb{animation:none}}
+.pr{transition:background .2s}
+.pr.on{background:var(--slate-s);border-radius:14px}
+.ub-legend .l1{background:conic-gradient(#2F6BFF,#8B6BFF,#14C99A,#FFC83D,#FF8A3D,#2F6BFF)}
+.ub-legend .l2{background:var(--slate-s);box-shadow:inset 0 0 0 1.5px var(--tick)}
+
+/* 禁止鼠标划选文本；输入类控件除外，否则没法编辑 */
+html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:text}
