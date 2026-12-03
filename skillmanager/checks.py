@@ -14,9 +14,9 @@ import hashlib
 import os
 import re
 from difflib import SequenceMatcher
-from typing import Any
+from typing import Any, Optional
 
-from . import config, progress
+from . import config, outdated, progress
 from .models import CRITICAL, ERROR, INFO, WARN, Issue, Skill
 from .security import CRIT, scan_skill
 
@@ -145,6 +145,18 @@ def _mtime(skill: Skill) -> float:
         return 0.0
 
 
+def _modified(skill: Skill) -> Optional[bool]:
+    '''相对安装记录有没有被人改过。没有安装记录、或算不出本地 hash 时返回 None（不知道）。'''
+    o = skill.origin or {}
+    base = o.get('hash')
+    if o.get('kind') != 'lock' or not base:
+        return None
+    local = outdated.tree_hash(skill.real_path or skill.path)
+    if not local:
+        return None
+    return local != base
+
+
 def decide_keep(a: Skill, b: Skill) -> dict[str, Any]:
     '''两个冲突的 skill 该留哪个。判断不了就 keep=None，只列差异，不替用户决定。'''
     none = {'keep': None, 'drop': None, 'confidence': 'none'}
@@ -153,6 +165,12 @@ def decide_keep(a: Skill, b: Skill) -> dict[str, Any]:
     ha, hb = content_hash(a), content_hash(b)
     if ha and ha == hb:
         return {'keep': a.id, 'drop': b.id, 'confidence': 'high', 'reason': '两份 SKILL.md 内容完全相同，留一份即可'}
+    # 约定的第 2 步：有人为改动的留，没改动的是原版副本。只有「一改一没改」才能下结论，两边都改了或都没有记录就继续往下比
+    mod_a, mod_b = _modified(a), _modified(b)
+    if mod_a is not None and mod_b is not None and mod_a != mod_b:
+        keep, drop = (a, b) if mod_a else (b, a)
+        return {'keep': keep.id, 'drop': drop.id, 'confidence': 'mid',
+                'reason': '%s 与安装记录不一致（有人为改动），%s 与安装记录一致、是原版副本' % (keep.id, drop.id)}
     va, vb = _ver(a.version), _ver(b.version)
     if va and vb and va != vb:
         keep, drop = (a, b) if va > vb else (b, a)
