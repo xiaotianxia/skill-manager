@@ -10,10 +10,12 @@ interface Props {
   openKinds: ReadonlySet<Kind>;
   onToggle: (kind: Kind) => void;
   onRun: (kind: Kind) => void;
+  /** 重复卡的第二入口：多份安装收拢 */
+  onHub: () => void;
 }
 
 /** 治理页：按风险排序的问题类别，每类可展开查看处理步骤 */
-export function Governance({ kinds, active, openKinds, onToggle, onRun }: Props) {
+export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub }: Props) {
   const { t } = useI18n();
   const toast = useToast();
 
@@ -37,6 +39,7 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun }: Props)
             onToggle={() => onToggle(k.kind)}
             onRun={() => onRun(k.kind)}
             onLater={() => toast(t('later.t'))}
+            onHub={k.kind === 'dup' ? onHub : undefined}
           />
         ))
       )}

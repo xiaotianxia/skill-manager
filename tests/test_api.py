@@ -240,3 +240,36 @@ def test_run_scan_slim_must_be_bool():
     import pytest
     with pytest.raises(ApiError):
         run_scan({'slim': 'yes'})
+
+
+# ---------- 收拢（hub）接口 ----------
+
+def test_hub_plan_and_apply_require_token(server):
+    assert _req(server, "POST", "/api/hub/plan", {})[0] == 401
+    assert _req(server, "POST", "/api/hub/apply", {"names": ["x"]})[0] == 401
+
+
+def test_hub_apply_validates_inputs(server, monkeypatch):
+    assert _req(server, "POST", "/api/hub/apply", {"names": []}, AUTH)[0] == 400
+    assert _req(server, "POST", "/api/hub/apply", {"names": "x"}, AUTH)[0] == 400
+    assert _req(server, "POST", "/api/hub/apply", {"names": ["x"], "dry_run": "yes"}, AUTH)[0] == 400
+    # hub 不在允许根目录内 → 403
+    assert _req(server, "POST", "/api/hub/apply", {"names": ["x"], "hub": "/etc"}, AUTH)[0] == 403
+
+
+def test_hub_plan_calls_engine(server, monkeypatch):
+    calls = {}
+    monkeypatch.setattr("skillmanager.api.hub.plan_merge", lambda hub: calls.setdefault("hub", hub) or {"hub": hub, "groups": []})
+    status, _h, data = _req(server, "POST", "/api/hub/plan", {}, AUTH)
+    assert status == 200 and data["groups"] == []
+
+
+def test_hub_apply_calls_engine(server, monkeypatch):
+    captured = {}
+    def fake(names, hub=None, dry_run=True):
+        captured["x"] = (names, hub, dry_run)
+        return {"dry_run": dry_run, "results": []}
+    monkeypatch.setattr("skillmanager.api.hub.apply_merge", fake)
+    status, _h, data = _req(server, "POST", "/api/hub/apply", {"names": ["foo"], "dry_run": False}, AUTH)
+    assert status == 200 and data["dry_run"] is False
+    assert captured["x"] == (["foo"], None, False)

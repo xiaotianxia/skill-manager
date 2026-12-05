@@ -1,4 +1,4 @@
-import type { BackupList, FixResult, RestoreResult, ScanProgressInfo, ScanResult } from "./types";
+import type { BackupList, FixResult, HubApplyResult, HubPlan, RestoreResult, ScanProgressInfo, ScanResult } from "./types";
 
 interface Runtime {
   api: string;
@@ -70,4 +70,13 @@ export const lynxApi = {
   deleteBackup: (id: string) => request<{ deleted: string }>("/api/backups/delete", { backup_id: id }),
   /** 用系统文件管理器打开备份目录；路径由引擎决定 */
   openBackupFolder: () => request<{ opened: string }>("/api/backups/open", {}),
+  /** 重复安装收拢候选（只读）；hub 可选覆盖默认共享目录 */
+  hubPlan: (hub?: string) => request<HubPlan>("/api/hub/plan", hub ? { hub } : {}),
+  /** 执行收拢；dryRun 默认 true 只预览 */
+  hubApply: (names: string[], opts: { dryRun: boolean; hub?: string }) =>
+    request<HubApplyResult>("/api/hub/apply", {
+      names,
+      dry_run: opts.dryRun,
+      ...(opts.hub ? { hub: opts.hub } : {}),
+    }),
 };

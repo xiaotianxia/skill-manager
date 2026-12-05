@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
 from . import __version__, config, progress
-from . import backup as bk
+from . import backup as bk, hub
 from .engine import analyze, build_sources
 from .catalog import build_meta
 from .fixer import RULE_ACTIONS, Fixer, validate_version
@@ -218,6 +218,39 @@ def run_open(payload: dict[str, Any]) -> dict[str, Any]:
         raise ApiError(404, "目录不存在（可能是失效的软链）")
     open_folder(target)
     return {"opened": target}
+
+
+# ---------- 重复安装收拢（hub merge） ----------
+
+def _hub_call(fn, *args, **kwargs):
+    try:
+        return fn(*args, **kwargs)
+    except hub.HubError as e:
+        raise ApiError(400, str(e))
+
+
+def run_hub_plan(payload: dict[str, Any]) -> dict[str, Any]:
+    """收拢候选（只读）。hub 可选覆盖默认共享目录；必须是中立目录。"""
+    hub_path = payload.get("hub")
+    if hub_path is not None and (not isinstance(hub_path, str) or not hub_path):
+        raise ApiError(400, "hub 必须是非空字符串")
+    return _hub_call(hub.plan_merge, hub_path)
+
+
+def run_hub_apply(payload: dict[str, Any], roots: Optional[list[str]] = None) -> dict[str, Any]:
+    """执行收拢。names 是组名数组；dry_run 默认 true（只预览）。"""
+    names = payload.get("names")
+    if not isinstance(names, list) or not names or not all(isinstance(x, str) for x in names):
+        raise ApiError(400, "names 必须是非空字符串数组")
+    dry_run = _bool_field(payload, "dry_run", True)
+    hub_path = payload.get("hub")
+    if hub_path is not None and (not isinstance(hub_path, str) or not hub_path):
+        raise ApiError(400, "hub 必须是非空字符串")
+    if hub_path is not None:
+        allowed = [os.path.realpath(r) for r in (roots if roots is not None else [config.home()])]
+        if not any(config.is_under(os.path.realpath(hub_path), r) for r in allowed):
+            raise ApiError(403, "目标目录不在允许范围内")
+    return _hub_call(hub.apply_merge, names, hub=hub_path, dry_run=dry_run)
 
 
 # ---------- 备份与恢复 ----------
@@ -421,6 +454,8 @@ class Handler(BaseHTTPRequestHandler):
             "/api/backups/pin": run_backup_pin,
             "/api/backups/export": lambda p: run_backup_export(p, roots),
             "/api/backups/open": run_backup_open,
+            "/api/hub/plan": run_hub_plan,
+            "/api/hub/apply": lambda p: run_hub_apply(p, roots),
         }
         fn = handlers.get(path)
         if fn is None:

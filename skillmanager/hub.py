@@ -1,0 +1,203 @@
+'''重复安装收拢（hub merge）：把同一 skill 的多份可写副本集中到统一目录，其余位置改成指向它的软链。
+
+安全模型沿用 fixer / backup 的约定：
+- plan_merge 只读，返回候选组；只读副本（plugin/builtin/runtime、.app 内）只展示、绝不动作
+- apply_merge 先 create_backup 打包所有可写副本，校验通过才动手；每个副本改名 .bak → 建软链 → 复验，任何一步失败即回退
+- 目标 hub 必须是中立目录：拒绝 .app 内路径与引擎数据目录（~/.skill-manager）
+- 只动 user / project 层；内容不同的同名 skill 不会进候选（交给 same-name 规则处理）
+'''
+from __future__ import annotations
+
+import hashlib
+import os
+import shutil
+from typing import Any, Optional
+
+from . import backup as bk, config
+from .engine import build_sources_from_discovery
+from .installs import merge_installs
+from .scanner import scan_sources
+
+# 收拢要看到全部副本（含只读的那份，用于展示「不动它」），所以候选发现走全范围；
+# 但只有 user/project 两层是可写的，其余一律跳过。
+ALL_SCOPES = ('user', 'project', 'plugin', 'builtin', 'runtime')
+WRITABLE_SCOPES = ('user', 'project')
+DEFAULT_HUB = os.path.join(config.home(), '.agents', 'skills')
+OP = 'merge-hub'
+
+
+class HubError(Exception):
+    '''收拢相关的可预期错误（非法目标、找不到组、校验不一致等）。'''
+
+
+# ---------- 候选发现 ----------
+
+def _sha_skillmd(path: str) -> str:
+    try:
+        with open(os.path.join(path, 'SKILL.md'), 'rb') as f:
+            return hashlib.sha1(f.read()).hexdigest()
+    except OSError:
+        return 'unreadable:' + path
+
+
+def _writable(inst: dict[str, Any]) -> bool:
+    return inst.get('scope') in WRITABLE_SCOPES and config.protect_reason_for_path(inst['path']) is None
+
+
+def _derive() -> list:
+    '''全范围发现 + 同内容归并，返回带 installs 的 skill 列表。'''
+    sources, meta = build_sources_from_discovery(ALL_SCOPES)
+    skills = scan_sources(sources, meta)
+    return merge_installs(skills)
+
+
+def _groups(skills, hub: str) -> list[dict[str, Any]]:
+    '''从已归并的 skill 列表里挑出可收拢的候选组（>=2 处可写）。'''
+    groups: list[dict[str, Any]] = []
+    for s in skills:
+        insts = s.installs or []
+        if len(insts) < 2:
+            continue
+        writable = [i for i in insts if _writable(i)]
+        if len(writable) < 2:                       # 至少要两处可写，才有「收拢到一处」的意义
+            continue
+        readonly = [i for i in insts if i not in writable]
+        canonical = next((i for i in writable if config.is_under(i['path'], hub)), writable[0])
+        groups.append({
+            'name': s.name,
+            'content_hash': _sha_skillmd(canonical['path']),
+            'writable': writable,
+            'readonly': readonly,
+            'canonical': canonical['path'],
+            'target': os.path.join(hub, s.name),
+        })
+    groups.sort(key=lambda g: (-len(g['writable']), g['name']))
+    return groups
+
+
+def plan_merge(hub: Optional[str] = None) -> dict[str, Any]:
+    '''只读：列出可收拢的候选组。每组含可写副本与只读副本（后者仅展示）。'''
+    hub = hub or DEFAULT_HUB
+    groups = _groups(_derive(), hub)
+    return {'hub_default': DEFAULT_HUB, 'hub': hub, 'groups': groups}
+
+
+def _validate_hub(hub: str) -> str:
+    hub = os.path.abspath(os.path.expanduser(hub or DEFAULT_HUB))
+    if config.protect_reason_for_path(hub):
+        raise HubError('目标目录不能在 .app 应用包内（改动会破坏签名，升级时会被覆盖）')
+    if config.is_under(hub, str(config.data_dir())) or config.is_under(str(config.data_dir()), hub):
+        raise HubError('目标目录不能是引擎自己的数据目录（清缓存/卸载会连带删除）')
+    if not config.is_under(hub, config.home()):
+        raise HubError('目标目录必须在主目录下')
+    return hub
+
+
+# ---------- 执行 ----------
+
+def _copy_verify(src: str, dst: str, expected_sha: str) -> None:
+    if os.path.lexists(dst):
+        raise HubError(f'目标位置已有内容：{dst}')
+    shutil.copytree(src, dst, symlinks=True)
+    if _sha_skillmd(dst) != expected_sha:
+        shutil.rmtree(dst, ignore_errors=True)
+        raise HubError(f'复制后内容校验不一致：{dst}')
+
+
+def _replace_with_symlink(path: str, target_real: str) -> None:
+    '''把一个副本替换成指向 target_real 的软链。目录用「改名 .bak → 建软链 → 复验」保证原子与可回退。'''
+    if os.path.islink(path):
+        os.unlink(path)
+        os.symlink(target_real, path)
+        if os.path.realpath(path) != target_real:
+            raise HubError(f'软链校验未通过：{path}')
+        return
+    bak = f'{path}.lynx-bak-{os.getpid()}'
+    os.replace(path, bak)                          # 原子改名：目录瞬间消失，不留在半截状态
+    try:
+        os.symlink(target_real, path)
+        if os.path.realpath(path) != target_real:
+            raise HubError(f'软链校验未通过：{path}')
+    except BaseException:
+        if os.path.lexists(path):
+            os.unlink(path)
+        os.replace(bak, path)                      # 回退：把 .bak 改回原位置
+        raise
+    shutil.rmtree(bak, ignore_errors=True)         # 内容已进备份包，这里清掉 .bak 不留残余
+
+
+def apply_merge(names: list[str], hub: Optional[str] = None, dry_run: bool = True) -> dict[str, Any]:
+    '''对选定组执行收拢。names 是组名（skill 名）列表；dry_run=True 只给计划。'''
+    if not names:
+        raise HubError('没有选择要收拢的组')
+    hub = _validate_hub(hub)
+    plan = plan_merge(hub)
+    by_name = {g['name']: g for g in plan['groups']}
+    unknown = [n for n in names if n not in by_name]
+    if unknown:
+        raise HubError('找不到这些组（可能已收拢或内容变了）：' + '、'.join(unknown))
+
+    results: list[dict[str, Any]] = []
+    backup_stems: list[str] = []
+    for n in names:
+        g = by_name[n]
+        results.append(_apply_group(g, hub, dry_run))
+        if dry_run is False and results[-1].get('backup'):
+            backup_stems.append(results[-1]['backup'])
+    return {'dry_run': dry_run, 'hub': hub, 'results': results, 'backups': backup_stems}
+
+
+def _apply_group(g: dict[str, Any], hub: str, dry_run: bool) -> dict[str, Any]:
+    name = g['name']
+    target = g['target']
+    target_real = os.path.realpath(target)
+
+    # 去重（多个路径可能指向同一真实目录），保持代表优先的排序
+    seen: set[str] = set()
+    uniq: list[dict[str, Any]] = []
+    for c in g['writable']:
+        r = os.path.realpath(c['path'])
+        if r in seen:
+            continue
+        seen.add(r)
+        uniq.append(c)
+
+    at_target = [c for c in uniq if os.path.realpath(c['path']) == target_real]
+    source = at_target[0]['path'] if at_target else uniq[0]['path']
+    to_link = [c for c in uniq if c not in at_target]
+
+    skip_reason = None
+    if not at_target and os.path.lexists(target):
+        skip_reason = f'目标位置已有内容（不是本组副本）：{target}'
+
+    if dry_run:
+        status = 'skipped' if skip_reason else 'planned'
+        detail = skip_reason or f'将保留 {source} 为唯一真身（{target}），其余 {len(to_link)} 处改为软链'
+        return {'name': name, 'status': status, 'detail': detail, 'links': 0 if skip_reason else len(to_link)}
+
+    if skip_reason:
+        return {'name': name, 'status': 'skipped', 'detail': skip_reason, 'links': 0}
+
+    # 先打包所有可写副本（目录和软链都能快照），校验通过才动手
+    entries = [{'path': c['path'], 'action': OP, 'skill_id': c['id']} for c in uniq]
+    try:
+        backup = bk.create_backup(OP, entries)
+    except bk.BackupError as e:
+        return {'name': name, 'status': 'failed', 'detail': f'备份失败，已放弃：{e}', 'links': 0}
+
+    try:
+        if not at_target:
+            _copy_verify(source, target, g['content_hash'])
+        for c in to_link:
+            _replace_with_symlink(c['path'], target_real)
+    except (HubError, OSError) as e:
+        return {'name': name, 'status': 'failed', 'detail': f'收拢失败（原内容在备份里，可回滚）：{e}',
+                'backup': backup.stem, 'links': 0}
+
+    bk.seal(backup)
+    try:
+        bk.pin_backup(backup.stem, True)           # 收拢会移走副本，置顶这个包，避免被「建议清理」
+    except bk.BackupError:
+        pass
+    return {'name': name, 'status': 'done', 'detail': f'已收拢到 {target}，建立 {len(to_link)} 条软链',
+            'backup': backup.stem, 'links': len(to_link)}

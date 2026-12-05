@@ -19,6 +19,7 @@ function skill(i: number, o: { source?: string; daysAgo?: number[]; risk?: boole
     source: o.source ?? 'a',
     origin: {},
     usage: history.length ? { count: history.length, last_at: history[0]?.at ?? null, history } : null,
+    installCount: 1,
   };
 }
 

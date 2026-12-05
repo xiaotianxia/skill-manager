@@ -41,6 +41,8 @@ export interface SkillView {
   files: number;
   version: string | null;
   source: string;
+  /** 同一内容被安装到的位置数（归并后） */
+  installCount: number;
   origin: SkillOrigin;
   usage: SkillUsage | null;
 }
@@ -147,6 +149,7 @@ export function buildModel(scan: ScanResult): Model {
       files: s.file_count ?? 0,
       version: s.version,
       source: s.source,
+      installCount: s.install_count ?? 1,
       origin: (s.origin ?? {}) as SkillOrigin,
       usage: normalizeUsage(s.usage),
     };

@@ -1,0 +1,337 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lynxApi } from '../../api/client';
+import type { HubApplyResult, HubPlan } from '../../api/types';
+import { useEntered } from '../../hooks/useEntered';
+import { useI18n } from '../../i18n/I18nProvider';
+import type { UiKey } from '../../i18n/ui';
+import { useToast } from '../common/Toast';
+import { CheckIcon, UndoIcon } from '../common/Icons';
+import { WizardHeader } from '../wizard/WizardHeader';
+
+interface Props {
+  onClose: () => void;
+  /** 收拢写盘后通知外层重新扫描 */
+  onApplied: () => void;
+  /** 完成页「查看操作记录」：关掉本抽屉，打开备份与回滚抽屉 */
+  onOpenBackups: () => void;
+}
+
+/** 只留路径最后两段，完整路径放在 title 里 */
+const tail = (path: string) => path.split('/').filter(Boolean).slice(-2).join('/');
+
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** 客户端对自定义目录的软校验（引擎会再校验一次，这里只负责即时反馈） */
+function validateHub(path: string): UiKey | null {
+  const p = path.trim();
+  if (!p) return 'hm.custom.badHome';
+  if (!p.startsWith('/') && !p.startsWith('~/')) return 'hm.custom.badHome';
+  if (p.includes('.app/') || p.endsWith('.app')) return 'hm.custom.badApp';
+  if (p.includes('.skill-manager')) return 'hm.custom.badData';
+  return null;
+}
+
+/** 收拢向导：选副本（含目标位置）→ 预检确认 → 收拢。候选来自 /api/hub/plan，写盘走 /api/hub/apply。 */
+export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
+  const { t } = useI18n();
+  const toast = useToast();
+  const entered = useEntered();
+  const panel = useRef<HTMLElement>(null);
+
+  const [plan, setPlan] = useState<HubPlan | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [step, setStep] = useState(0);
+  const [phase, setPhase] = useState<'edit' | 'run' | 'done'>('edit');
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  const [hubMode, setHubMode] = useState<'default' | 'custom'>('default');
+  const [customHub, setCustomHub] = useState('');
+  const [ack, setAck] = useState(false);
+  const [result, setResult] = useState<HubApplyResult | null>(null);
+
+  const busy = phase === 'run';
+
+  const load = useCallback(async () => {
+    try {
+      setPlan(await lynxApi.hubPlan());
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    panel.current?.focus({ preventScroll: true });
+  }, []);
+
+  const close = useCallback(() => {
+    if (!busy) onClose();
+  }, [busy, onClose]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || busy) return;
+      if (phase === 'done') onClose();
+      else if (step > 0) setStep(step - 1);
+      else onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [busy, phase, step, onClose]);
+
+  const groups = plan?.groups ?? [];
+  const selectedGroups = useMemo(() => groups.filter((g) => selected.has(g.name)), [groups, selected]);
+  const customError = hubMode === 'custom' ? validateHub(customHub) : null;
+
+  const toggle = (name: string) =>
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(name)) next.add(name);
+      return next;
+    });
+
+  const selectAll = () => setSelected(new Set(groups.map((g) => g.name)));
+
+  const apply = async () => {
+    if (selectedGroups.length === 0) return;
+    setPhase('run');
+    try {
+      const hub = hubMode === 'custom' ? customHub.trim() : undefined;
+      const r = await lynxApi.hubApply(
+        selectedGroups.map((g) => g.name),
+        { dryRun: false, hub },
+      );
+      setResult(r);
+      setPhase('done');
+      onApplied();
+    } catch (err) {
+      setPhase('edit');
+      setStep(1);
+      toast(message(err));
+    }
+  };
+
+  const done = result?.results.filter((r) => r.status === 'done').length ?? 0;
+  const skipped = result?.results.filter((r) => r.status === 'skipped').length ?? 0;
+  const failedCount = result?.results.filter((r) => r.status === 'failed').length ?? 0;
+  const madeLinks = result?.results.reduce((sum, r) => sum + r.links, 0) ?? 0;
+
+  const steps = [
+    [t('hm.s1'), ''],
+    [t('hm.s2'), ''],
+    [t('hm.s3'), ''],
+  ] as const;
+
+  const current = phase === 'done' ? 3 : phase === 'run' ? 2 : step;
+
+  return (
+    <>
+      <div className={entered ? 'scrim on' : 'scrim'} onClick={close} />
+      <aside
+        ref={panel}
+        className={`wiz hm${entered ? ' on' : ''} t-lilac`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="hmT"
+        tabIndex={-1}
+      >
+        <WizardHeader count={groups.length} title={t('hm.h')} desc={t('hm.sub')} onClose={close} />
+
+        <ol className="wst">
+          {steps.map(([title], i) => (
+            <li key={title} className={i < current ? 'done' : i === current ? 'on' : ''}>
+              <span className="n">{i < current ? <CheckIcon /> : i + 1}</span>
+              <b>{title}</b>
+            </li>
+          ))}
+        </ol>
+
+        <div className="wb" key={`${phase}-${step}`}>
+          {!plan ? (
+            <div className="hm-empty">{failed ? t('hm.loadFail') : t('loading')}</div>
+          ) : phase === 'done' && result ? (
+            <div className="wdone">
+              <span className="bigc">{failedCount ? <UndoIcon /> : <CheckIcon />}</span>
+              <h4>{failedCount ? t('hm.failed') : t('hm.done.t')}</h4>
+              <p>{t('hm.done.s', { n: done, m: madeLinks, k: skipped + failedCount })}</p>
+              <p>{t('hm.done.bak')}</p>
+            </div>
+          ) : phase === 'run' ? (
+            <div className="hm-run">
+              <span className="spin" />
+              <p>{t('hm.running')}</p>
+            </div>
+          ) : groups.length === 0 ? (
+            <div className="hm-empty">{t('hm.empty')}</div>
+          ) : step === 0 ? (
+            <div>
+              <div className="hm-prin">
+                <div className="hm-p">
+                  <b>{t('hm.p1')}</b>
+                  <span>{t('hm.p1d')}</span>
+                </div>
+                <div className="hm-p">
+                  <b>{t('hm.p2')}</b>
+                  <span>{t('hm.p2d')}</span>
+                </div>
+                <div className="hm-p">
+                  <b>{t('hm.p3')}</b>
+                  <span>{t('hm.p3d')}</span>
+                </div>
+              </div>
+
+              <div className="hm-selhd">
+                <h4 className="hm-sub">{t('hm.sel.h')}</h4>
+                <button type="button" className="hm-all" onClick={selectAll}>
+                  {t('hm.all')}
+                </button>
+              </div>
+              <p className="wlead">{t('hm.sel.lead')}</p>
+              <div className="hm-list">
+                {groups.map((g) => {
+                  const on = selected.has(g.name);
+                  return (
+                    <label key={g.name} className={`hm-g${on ? ' on' : ''}`}>
+                      <span className="hm-box">{on ? <CheckIcon /> : null}</span>
+                      <input type="checkbox" checked={on} onChange={() => toggle(g.name)} />
+                      <span className="hm-gi">
+                        <b>{g.name}</b>
+                        <span>
+                          {t('hm.copies', { n: g.writable.length + g.readonly.length })}
+                          {g.readonly.length > 0 && <em>{t('hm.ro')}</em>}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
+              <h4 className="hm-sub">{t('hm.target.h')}</h4>
+              <div className="hm-target">
+                <label className="hm-rad">
+                  <input type="radio" checked={hubMode === 'default'} onChange={() => setHubMode('default')} />
+                  <span>
+                    <b>{t('hm.target.default')}</b>
+                    <code>{plan.hub_default}</code>
+                  </span>
+                </label>
+                <label className="hm-rad">
+                  <input type="radio" checked={hubMode === 'custom'} onChange={() => setHubMode('custom')} />
+                  <span>
+                    <b>{t('hm.target.custom')}</b>
+                    {hubMode === 'custom' && (
+                      <input
+                        type="text"
+                        className="hm-input"
+                        value={customHub}
+                        placeholder={t('hm.custom.ph')}
+                        onChange={(e) => setCustomHub(e.target.value)}
+                        spellCheck={false}
+                      />
+                    )}
+                  </span>
+                </label>
+                {customError && (
+                  <p className="hm-err">
+                    {t('hm.custom.bad')} {t(customError)}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <p className="wlead">{t('hm.confirm.lead')}</p>
+              {selectedGroups.map((g) => (
+                <div key={g.name} className="hm-conf">
+                  <div className="hm-ct">
+                    <b>{g.name}</b>
+                    <span>{t('hm.copies', { n: g.writable.length + g.readonly.length })}</span>
+                  </div>
+                  <div className="dv keep" title={g.target}>
+                    <i>+</i>
+                    <b>{tail(g.target)}</b>
+                    <span>{t('hm.keep')}</span>
+                  </div>
+                  {g.writable
+                    .filter((c) => c.path !== g.target)
+                    .map((c) => (
+                      <div key={c.id} className="dv add" title={c.path}>
+                        <i>→</i>
+                        <b>{tail(c.path)}</b>
+                        <span>{t('hm.link')}</span>
+                      </div>
+                    ))}
+                  {g.readonly.map((c) => (
+                    <div key={c.id} className="dv" title={c.path}>
+                      <i>·</i>
+                      <b>{tail(c.path)}</b>
+                      <span>{t('hm.ro')}</span>
+                    </div>
+                  ))}
+                </div>
+              ))}
+              <label className="hm-ack">
+                <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+                <span>{t('hm.ack')}</span>
+              </label>
+            </div>
+          )}
+        </div>
+
+        <footer className="wf">
+          {phase === 'done' && result ? (
+            <>
+              <span className="ro">{t('hm.done.bak')}</span>
+              <button type="button" className="b-g" onClick={onOpenBackups}>
+                {t('hm.openOps')}
+              </button>
+              <button type="button" className="b-p" onClick={onClose}>
+                {t('w.fin')}
+              </button>
+            </>
+          ) : phase === 'run' ? (
+            <>
+              <span className="ro">{t('w.snap')}</span>
+              <button type="button" className="b-p" disabled>
+                {t('hm.running')}
+              </button>
+            </>
+          ) : step === 0 ? (
+            <>
+              <button type="button" className="b-g" onClick={close}>
+                {t('w.cancel')}
+              </button>
+              <span className="ro">
+                {selectedGroups.length ? t('hm.selN', { n: selectedGroups.length }) : t('hm.noneSel')}
+              </span>
+              <button
+                type="button"
+                className="b-p"
+                disabled={selectedGroups.length === 0 || !!customError}
+                onClick={() => {
+                  setAck(false);
+                  setStep(1);
+                }}
+              >
+                {t('w.next')}
+              </button>
+            </>
+          ) : (
+            <>
+              <button type="button" className="b-g" onClick={() => setStep(0)}>
+                {t('w.back')}
+              </button>
+              <span className="ro">{t('w.ro')}</span>
+              <button type="button" className="b-p" disabled={!ack} onClick={apply}>
+                {t('hm.applyN', { n: selectedGroups.length })}
+              </button>
+            </>
+          )}
+        </footer>
+      </aside>
+    </>
+  );
+}

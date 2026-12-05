@@ -25,6 +25,7 @@ const OP_KEY: Record<string, UiKey> = {
   'pre-restore': 'bk.op.preRestore',
   'fix-symlinks': 'bk.op.fixSymlinks',
   'disable-skill': 'bk.op.disableSkill',
+  'merge-hub': 'bk.op.mergeHub',
 };
 
 const ITEM_STATUS: Record<RestoreItem['status'], UiKey> = {

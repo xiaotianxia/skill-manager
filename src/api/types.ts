@@ -10,6 +10,8 @@ export interface ScanSkill {
   description: string;
   version: string | null;
   file_count: number;
+  /** 同一 skill 的内容在多处被安装的次数（归并后） */
+  install_count?: number;
   /** 来源登记：谁装的、repo、安装时间、来源类型等 */
   origin?: Record<string, unknown>;
   /** 调用记录：count / last_at / history */
@@ -103,4 +105,45 @@ export interface RestoreResult {
   dry_run: boolean;
   pre_restore_backup: string | null;
   results: RestoreItem[];
+}
+
+/** /api/hub/plan 与 /api/hub/apply：重复安装收拢（见 skillmanager/hub.py） */
+export interface HubInstall {
+  id: string;
+  path: string;
+  source: string;
+  agent: string;
+  scope: string;
+}
+
+export interface HubGroup {
+  name: string;
+  content_hash: string;
+  /** 可写副本（user/project），收拢会动这些 */
+  writable: HubInstall[];
+  /** 只读副本（plugin/builtin/runtime、.app 内），只展示不动作 */
+  readonly: HubInstall[];
+  canonical: string;
+  target: string;
+}
+
+export interface HubPlan {
+  hub_default: string;
+  hub: string;
+  groups: HubGroup[];
+}
+
+export interface HubResultItem {
+  name: string;
+  status: 'planned' | 'skipped' | 'done' | 'failed';
+  detail: string;
+  links: number;
+  backup?: string;
+}
+
+export interface HubApplyResult {
+  dry_run: boolean;
+  hub: string;
+  results: HubResultItem[];
+  backups: string[];
 }

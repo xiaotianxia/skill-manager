@@ -9,6 +9,7 @@ import { UsagePanel } from './components/inventory/UsagePanel';
 import { ScanOverlay } from './components/common/ScanOverlay';
 import { Wizard } from './components/wizard/Wizard';
 import { BackupPanel } from './components/backup/BackupPanel';
+import { HubMergeDrawer } from './components/governance/HubMergeDrawer';
 import type { Kind } from './domain/kinds';
 import type { SkillView } from './domain/model';
 import type { WizardPlan } from './domain/plans';
@@ -33,6 +34,7 @@ export default function App() {
   const [wizard, setWizard] = useState<OpenWizard | null>(null);
   const [usageSkill, setUsageSkill] = useState<SkillView | null>(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
+  const [hubMergeOpen, setHubMergeOpen] = useState(false);
 
   const changeView = useCallback((next: View) => {
     setView(next);
@@ -109,6 +111,7 @@ export default function App() {
                 openKinds={openKinds}
                 onToggle={toggleKind}
                 onRun={runKind}
+                onHub={() => setHubMergeOpen(true)}
               />
             </>
           ) : (
@@ -125,6 +128,16 @@ export default function App() {
       )}
       {usageSkill && <UsagePanel skill={usageSkill} onClose={() => setUsageSkill(null)} />}
       {backupsOpen && <BackupPanel onClose={() => setBackupsOpen(false)} onRestored={afterApply} />}
+      {hubMergeOpen && (
+        <HubMergeDrawer
+          onClose={() => setHubMergeOpen(false)}
+          onApplied={afterApply}
+          onOpenBackups={() => {
+            setHubMergeOpen(false);
+            setBackupsOpen(true);
+          }}
+        />
+      )}
       {/* 扫描时统一用全屏遮罩，启动时的首次扫描也一样 */}
       {scanning && <ScanOverlay />}
     </>
