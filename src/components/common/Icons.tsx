@@ -27,6 +27,12 @@ export const ChevronIcon = () => (
     <path d="M6 9l6 6 6-6" />
   </Svg>
 );
+export const UndoIcon = () => (
+  <Svg width={2.2}>
+    <path d="M9 14L4 9l5-5" />
+    <path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H8" />
+  </Svg>
+);
 export const CheckIcon = () => (
   <Svg width={3}>
     <path d="M5 12.5l4.5 4.5L19 7.5" />

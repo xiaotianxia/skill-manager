@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang='zh' data-theme='light'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>Lynx — 回滚入口 · 交互稿（基于现有界面）</title>
+<link rel='preconnect' href='https://fonts.googleapis.com'>
+<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>
+<link href='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap' rel='stylesheet'>
+<style>
+/* ==========================================================
+   以下全部复制自 src/styles/app.css 与 src/styles/backup.css
+   —— 保证与现有界面像素一致。仅末尾「新增」段是本稿新加的。
+   ========================================================== */
+:root{--bg:#F3F6FF;--paper:#fff;--ink:#0B1F4D;--ink2:#4B5B86;--ink3:#8B97B8;--line:rgba(11,31,77,.09);--tick:#DDE5F7;--code:rgba(255,255,255,.75);--dock:rgba(255,255,255,.82);
+--blue:#2F6BFF;--cyan:#00C2FF;--sun:#FFC83D;--coral:#FF5A4E;--orange:#FF8A3D;--mint:#14C99A;--lilac:#8B6BFF;--slate:#7C8AB0;
+--blue-s:#DEE8FF;--sun-s:#FFF1C2;--coral-s:#FFE2DE;--orange-s:#FFE8D6;--mint-s:#D4F6EB;--lilac-s:#E9E2FF;--slate-s:#E6EAF4;
+--b1:#CFE3FF;--b2:#FFE7C7;--b3:#E3DBFF;
+--sh:0 1px 0 rgba(255,255,255,.9) inset,0 14px 34px -18px rgba(30,79,216,.28);
+--fd:'Bricolage Grotesque','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fb:'DM Sans','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fm:'DM Mono',ui-monospace,Menlo,monospace}
+[data-theme=dark]{--bg:#080F28;--paper:#101A3D;--ink:#EAF0FF;--ink2:#A3B1D6;--ink3:#6D7BA3;--line:rgba(180,200,255,.12);--tick:#22305E;--code:rgba(255,255,255,.09);--dock:rgba(16,26,61,.85);
+--blue-s:#1B2C63;--sun-s:#3A3010;--coral-s:#42201F;--orange-s:#42281A;--mint-s:#0F3A33;--lilac-s:#2B2354;--slate-s:#1F2A4C;--b1:#10236B;--b2:#2A1E3F;--b3:#1B1650;
+--sh:0 14px 34px -18px rgba(0,0,0,.6)}
+.t-coral{--c:var(--coral);--cs:var(--coral-s)}.t-orange{--c:var(--orange);--cs:var(--orange-s)}.t-blue{--c:var(--blue);--cs:var(--blue-s)}.t-slate{--c:var(--slate);--cs:var(--slate-s)}.t-sun{--c:var(--sun);--cs:var(--sun-s)}.t-lilac{--c:var(--lilac);--cs:var(--lilac-s)}.t-mint{--c:var(--mint);--cs:var(--mint-s)}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font-family:inherit}
+body{font-family:var(--fb);color:var(--ink);-webkit-font-smoothing:antialiased;min-height:100vh;background:radial-gradient(900px 520px at 6% -8%,var(--b1),transparent 62%),radial-gradient(760px 520px at 100% 0%,var(--b2),transparent 58%),radial-gradient(900px 640px at 62% 112%,var(--b3),transparent 62%),var(--bg);background-attachment:fixed;transition:background .4s}
+/* ---- header（app.css 原样） ---- */
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;padding:22px 24px 18px;flex-wrap:wrap;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2)}
+.brand{display:flex;align-items:center;gap:12px}
+.brand img{width:42px;height:42px}
+.brand b{font:800 26px var(--fd);letter-spacing:-.04em}
+.brand small{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:3px 10px;border-radius:0}
+.seg{position:relative;display:flex;background:var(--paper);border:1px solid var(--line);padding:5px;border-radius:0;box-shadow:var(--sh)}
+.seg .ind{position:absolute;left:0;top:5px;bottom:5px;width:0;border-radius:0;background:linear-gradient(135deg,#1E4FD8,#2F6BFF 60%,#00B4F5);box-shadow:0 8px 18px -8px rgba(47,107,255,.75);transition:transform .45s cubic-bezier(.3,1.25,.5,1),width .45s cubic-bezier(.3,1.25,.5,1)}
+.seg button{position:relative;z-index:1;display:flex;gap:8px;align-items:center;padding:10px 18px;border:0;background:none;border-radius:0;font:600 14px var(--fb);color:var(--ink2);cursor:pointer;transition:color .25s}
+.seg button svg{width:16px;height:16px}
+.seg button.on{color:#fff}
+.nb{font-size:11px;font-weight:700;padding:1px 8px;border-radius:0;background:var(--slate-s);color:var(--ink2)}
+.seg button.on .nb{background:rgba(255,255,255,.25);color:#fff}
+.seg button[data-view=gov]:not(.on) .nb{background:var(--sun-s);color:#9A6B00}
+.ctl{display:flex;gap:8px}
+.rb{width:42px;height:42px;border-radius:0;border:1px solid var(--line);background:var(--paper);color:var(--ink);display:grid;place-items:center;cursor:pointer;font:700 13px var(--fd);box-shadow:var(--sh);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.rb:hover{transform:translateY(-2px) rotate(8deg)}
+.rb svg{width:18px;height:18px}
+[data-theme=dark] .rb .sun,[data-theme=light] .rb .moon{display:none}
+/* ---- 抽屉 / 遮罩 / 按钮（app.css 原样） ---- */
+.scrim{position:fixed;inset:0;background:rgba(11,31,77,.38);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .35s;z-index:30}
+.scrim.on{opacity:1;pointer-events:auto}
+.wiz{position:fixed;top:12px;right:12px;bottom:12px;width:min(580px,calc(100vw - 24px));display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:0;box-shadow:0 40px 80px -30px rgba(11,31,77,.55);transform:translateX(calc(100% + 24px));transition:transform .5s cubic-bezier(.2,.8,.2,1);z-index:31;outline:0;overflow:hidden}
+.wiz.on{transform:none}
+.wh{display:flex;align-items:center;gap:12px;padding:18px 20px 12px}
+.wh .wd{flex:none;width:40px;height:40px;border-radius:0;background:var(--cs,var(--blue-s));color:var(--c,var(--blue));display:grid;place-items:center;font:800 15px var(--fd)}
+.wh h3{font:800 20px var(--fd);letter-spacing:-.02em}
+.wh p{font-size:12.5px;color:var(--ink2);margin-top:1px}
+.wx{margin-left:auto;flex:none;width:34px;height:34px;border-radius:0;border:1px solid var(--line);background:transparent;color:var(--ink2);display:grid;place-items:center;cursor:pointer}
+.wx:hover{background:var(--slate-s)}.wx svg{width:15px;height:15px}
+.wf{display:flex;align-items:center;gap:10px;padding:14px 20px;border-top:1px solid var(--line)}
+.wf .ro{flex:1;font-size:11.5px;color:var(--ink3);line-height:1.45}
+.b-p,.b-g{border-radius:0;padding:11px 20px;font:600 13.5px var(--fb);cursor:pointer;transition:transform .25s cubic-bezier(.3,1.6,.5,1),background .2s}
+.b-p{background:var(--ink);color:var(--paper);border:0}.b-p:hover{background:var(--blue);color:#fff;transform:translateY(-2px)}
+.b-g{background:transparent;color:var(--ink2);border:1px solid var(--line)}.b-g:hover{background:var(--slate-s)}
+.b-p:disabled,.b-p:disabled:hover{opacity:.45;cursor:not-allowed;background:var(--ink);color:var(--paper);transform:none}
+.b-g:disabled{opacity:.45;cursor:not-allowed}
+.wbar{height:6px;border-radius:0;background:var(--tick);overflow:hidden;max-width:360px;margin:14px 0 10px}
+.wbar i{display:block;height:100%;width:var(--p,0);border-radius:0;background:linear-gradient(90deg,#1E4FD8,#00B4F5);transition:width .5s}
+.wdone{text-align:center;padding:28px 10px 8px}
+.wdone .bigc{width:68px;height:68px;border-radius:0;background:var(--c);color:#fff;display:grid;place-items:center;margin:0 auto 16px}
+.wdone .bigc svg{width:32px;height:32px}
+.wdone h4{font:800 24px var(--fd);letter-spacing:-.03em}
+.wdone p{font-size:13px;color:var(--ink2);margin-top:8px;line-height:1.6}
+.wdone .snap{display:inline-block;font:500 12px var(--fm);background:var(--slate-s);color:var(--ink2);padding:4px 12px;border-radius:0;margin-top:12px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,20px);background:var(--ink);color:var(--paper);font:600 13px var(--fb);padding:10px 18px;border-radius:0;opacity:0;transition:opacity .3s,transform .3s;z-index:40;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+/* ---- 备份抽屉（backup.css 原样） ---- */
+.bk .bk-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:20px 22px 10px}
+.bk-t h3{font:800 20px var(--fd);letter-spacing:-.02em}
+.bk-t p{font-size:12.5px;color:var(--ink2);margin-top:3px}
+.bk-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 22px 16px}
+.bk-empty{padding:56px 0;text-align:center;color:var(--ink3);font-size:14px}
+.bk-lead{font-size:12.5px;color:var(--ink2);line-height:1.6;margin:0 0 12px}
+.bk-list,.bk-items{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.bk-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:0;background:var(--paper)}
+.bk-row.bad{border-color:color-mix(in srgb,#C0392B 45%,var(--line))}
+.bk-main{min-width:0;flex:1;display:flex;flex-direction:column;gap:4px}
+.bk-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.bk-line b{font:700 14px var(--fb)}
+.bk-meta{font-size:12px;color:var(--ink2)}
+.bk-err{font-size:11.5px;color:#C0392B;word-break:break-all}
+.bk-tag{font:600 11px var(--fb);padding:1px 8px;border-radius:0;background:var(--slate-s);color:var(--ink2)}
+.bk-tag.pin{background:var(--blue-s);color:var(--blue)}
+.bk-tag.ok{background:var(--mint-s);color:#0A8F6C}
+.bk-tag.warn{background:color-mix(in srgb,#E8A100 18%,transparent);color:#9A6700}
+.bk-tag.bad{background:color-mix(in srgb,#C0392B 16%,transparent);color:#C0392B}
+[data-theme=dark] .bk-tag.ok{color:#4EE3BC}
+[data-theme=dark] .bk-tag.warn{color:#F2C14E}
+.bk-acts{display:flex;flex:none;flex-wrap:wrap;justify-content:flex-end;gap:6px;max-width:220px}
+.bk-b{border:1px solid var(--line);background:transparent;color:var(--ink2);border-radius:0;padding:5px 12px;font:600 12px var(--fb);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.bk-b:hover:not(:disabled){background:var(--slate-s)}
+.bk-b.main{background:var(--blue-s);border-color:var(--blue-s);color:var(--blue)}
+.bk-b.main:hover:not(:disabled){background:var(--blue);color:#fff}
+.bk-b.danger{background:#C0392B;border-color:#C0392B;color:#fff}
+.bk-b:disabled{opacity:.45;cursor:not-allowed}
+.bk-item{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:0}
+.bk-chip{flex:none;font:700 11px var(--fb);padding:2px 9px;border-radius:0;margin-top:1px;background:var(--slate-s);color:var(--ink2)}
+.bk-chip.s-ready,.bk-chip.s-restored{background:var(--mint-s);color:#0A8F6C}
+.bk-chip.s-conflict{background:color-mix(in srgb,#E8A100 18%,transparent);color:#9A6700}
+.bk-chip.s-refused,.bk-chip.s-failed{background:color-mix(in srgb,#C0392B 16%,transparent);color:#C0392B}
+[data-theme=dark] .bk-chip.s-ready,[data-theme=dark] .bk-chip.s-restored{color:#4EE3BC}
+[data-theme=dark] .bk-chip.s-conflict{color:#F2C14E}
+.bk-ip{min-width:0;display:flex;flex-direction:column;gap:2px}
+.bk-ip b{font:600 13px var(--fm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-ip span{font-size:12px;color:var(--ink2);line-height:1.5}
+.bk-ow{display:flex;align-items:flex-start;gap:8px;margin-top:14px;padding:10px 12px;border-radius:0;background:var(--slate-s);font-size:12.5px;color:var(--ink);line-height:1.5;cursor:pointer}
+.bk-ow input{margin-top:3px}
+@media(max-width:600px){.bk-row{flex-direction:column;align-items:stretch}.bk-acts{justify-content:flex-start;max-width:none}}
+
+/* ==========================================================
+   新增（仅为本交互稿服务，量很小）
+   ========================================================== */
+/* 把真实 app 的 fixed 定位装进一个浏览器框里展示 */
+.frame{position:relative;max-width:1100px;margin:18px auto 0;height:660px;border:1px solid var(--line);border-radius:0;overflow:hidden;box-shadow:var(--sh);background:var(--bg)}
+.frame .top{position:absolute;top:0;left:0;right:0}
+.frame .scrim,.frame .wiz,.frame .toast{position:absolute}
+.frame .toast{bottom:20px}
+.frame-body{position:absolute;inset:64px 24px 24px;display:grid;grid-template-columns:repeat(12,1fr);gap:16px;align-content:start}
+.frame-body .c{border-radius:0;padding:20px}
+.skl{border-radius:0;background:linear-gradient(90deg,var(--slate-s),transparent,var(--slate-s));background-size:200% 100%;animation:shimmer 1.6s linear infinite}
+@keyframes shimmer{from{background-position:200% 0}to{background-position:-200% 0}}
+/* 变更标注徽章（设计稿标注，非界面元素） */
+.pin-b{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:0;background:var(--coral);color:#fff;font:700 11px var(--fd);box-shadow:0 0 0 3px color-mix(in srgb,var(--coral) 25%,transparent);animation:npulse 2s ease-in-out infinite;flex:none}
+@keyframes npulse{0%,100%{box-shadow:0 0 0 3px color-mix(in srgb,var(--coral) 25%,transparent)}50%{box-shadow:0 0 0 6px color-mix(in srgb,var(--coral) 12%,transparent)}}
+/* 行内展开的操作明细 */
+.bk-x{display:none;margin:10px 0 2px;border-top:1px dashed var(--line);padding-top:10px}
+.bk-row.exp .bk-x{display:block}
+.bk-row.exp{flex-wrap:wrap}
+.bk-x .dv{font:500 11.5px var(--fm);padding:6px 10px;border-radius:0;margin-bottom:5px;word-break:break-all}
+.dv.del{background:var(--coral-s);color:#B3261C}
+.dv.add{background:var(--mint-s);color:#0A8F6C}
+.dv.keep{background:var(--slate-s);color:var(--ink2)}
+[data-theme=dark] .dv.del{color:#FF8A80}[data-theme=dark] .dv.add{color:#4EE3BC}
+.bk-x-acts{display:flex;gap:6px;margin-top:8px}
+/* 完成页展示框（wiz 的静态变体，仅用于在规格区陈列） */
+.wiz.static{position:relative;inset:auto;transform:none;width:min(520px,100%);height:auto;min-height:380px;margin:0 auto}
+/* 规格区 */
+.spec{max-width:1100px;margin:0 auto;padding:34px 24px 90px}
+.spec h2{font:800 22px var(--fd);letter-spacing:-.02em;margin:34px 0 14px;display:flex;align-items:center;gap:10px}
+.spec h2:first-child{margin-top:0}
+.spec h2 .no{width:28px;height:28px;border-radius:0;background:var(--ink);color:var(--paper);display:grid;place-items:center;font:800 13px var(--fd)}
+.lead{font-size:13.5px;color:var(--ink2);line-height:1.7;max-width:760px}
+.c SPEC,.spec .c{border-radius:0;padding:22px}
+.chg{width:100%;border-collapse:collapse;font-size:12.5px}
+.chg th{text-align:left;font:600 11px var(--fb);color:var(--ink3);letter-spacing:.05em;padding:7px 10px;border-bottom:1px solid var(--line)}
+.chg td{padding:10px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.6}
+.chg tr:last-child td{border-bottom:0}
+.chg code{font-family:var(--fm);font-size:11px;background:var(--slate-s);padding:1px 6px;border-radius:0}
+.chg .keep{color:#0A8F6C;font-weight:700}
+[data-theme=dark] .chg .keep{color:#4EE3BC}
+.chg .new{color:var(--blue);font-weight:700}
+.flow{display:flex;flex-direction:column;gap:12px}
+.flow .frow{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px}
+.fstep{background:var(--slate-s);border-radius:0;padding:6px 14px;font-weight:600}
+.fstep.hot{background:var(--blue-s);color:var(--blue)}
+.farr{color:var(--ink3)}
+.gal{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+.gcard{border:1px solid var(--line);border-radius:0;padding:14px;display:flex;flex-direction:column;gap:8px;background:var(--paper)}
+.gcard h5{font:700 13px var(--fd)}
+.gcard p{font-size:11.5px;color:var(--ink2);line-height:1.55}
+.gal .bk-row{padding:10px 12px}
+@media(max-width:760px){.frame{height:560px}.chg{font-size:11.5px}}
+</style>
+</head>
+<body>
+
+<!-- ================= ① 现有界面 + 新回滚入口（在浏览器框里演示） ================= -->
+<div class="frame" id="frame">
+  <!-- 顶栏：与现有 Header.tsx 一致，一个元素都没加 -->
+  <header class="top">
+    <div class="brand">
+      <img src="../src/assets/logo.svg" alt="Lynx" onerror="this.style.display='none'">
+      <b>Lynx</b>
+      <small>skill governance</small>
+    </div>
+    <nav class="seg">
+      <i class="ind" style="width:96px;transform:translateX(5px)"></i>
+      <button class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg><span>概览</span></button>
+      <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8l-9-5-9 5 9 5 9-5z"/><path d="M3 8v8l9 5 9-5V8"/></svg><span>清单</span><span class="nb">79</span></button>
+      <button><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/></svg><span>治理</span><span class="nb">14</span></button>
+    </nav>
+    <div class="ctl">
+      <!-- 入口不变：现有时钟按钮（Header.tsx #bk） -->
+      <button class="rb" id="bkBtn" title="备份与恢复">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      </button>
+      <button class="rb" title="语言">EN</button>
+      <button class="rb" id="themeBtn" title="主题">
+        <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4 12H2M22 12h-2M5 5l1.5 1.5M17.5 17.5L19 19M19 5l-1.5 1.5M6.5 17.5L5 19"/></svg>
+        <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- 背后的应用主体（示意，灰色骨架，表示「这部分完全不动」） -->
+  <div class="frame-body">
+    <div class="c t-blue span12" style="background:linear-gradient(135deg,#1E4FD8,#2F6BFF 48%,#00B4F5);color:#fff;min-height:120px">
+      <div class="skl" style="width:120px;height:14px;background:rgba(255,255,255,.25)"></div>
+      <div class="skl" style="width:260px;height:30px;margin-top:12px;background:rgba(255,255,255,.2)"></div>
+    </div>
+    <div class="c span4"><div class="skl" style="width:80px;height:12px"></div><div class="skl" style="width:60%;height:34px;margin-top:14px"></div></div>
+    <div class="c span4"><div class="skl" style="width:80px;height:12px"></div><div class="skl" style="width:45%;height:34px;margin-top:14px"></div></div>
+    <div class="c span4"><div class="skl" style="width:80px;height:12px"></div><div class="skl" style="width:70%;height:34px;margin-top:14px"></div></div>
+    <div class="c span7" style="height:150px"><div class="skl" style="width:100px;height:12px"></div><div class="skl" style="width:90%;height:12px;margin-top:16px"></div><div class="skl" style="width:75%;height:12px;margin-top:10px"></div></div>
+    <div class="c span5" style="height:150px"><div class="skl" style="width:100px;height:12px"></div><div class="skl" style="width:85%;height:12px;margin-top:16px"></div><div class="skl" style="width:60%;height:12px;margin-top:10px"></div></div>
+  </div>
+
+  <div class="scrim on" id="scrim" title="点击关闭抽屉"></div>
+
+  <!-- ============ 抽屉：在现有 BackupPanel 上做的加法 ============ -->
+  <aside class="wiz bk on" id="bkPanel">
+    <!-- 列表态 -->
+    <div id="bkList">
+      <header class="bk-head">
+        <div class="bk-t">
+          <h3>备份与回滚 <span class="pin-b" data-ref="c1" style="vertical-align:2px">1</span></h3>
+          <p>每次写入都会自动打包并记录为一次操作。回滚 = 用当时的备份恢复相关文件。</p>
+        </div>
+        <button class="wx" id="bkClose">×</button>
+      </header>
+      <div class="bk-body">
+        <ul class="bk-list" id="rows"></ul>
+      </div>
+      <footer class="wf">
+        <span class="ro">共 4 个备份 · 8.2 MB</span>
+        <button class="b-g">打开备份目录</button>
+      </footer>
+    </div>
+    <!-- 预览态：复用现有「恢复预览」，只换文案 -->
+    <div id="bkPreview" style="display:none">
+      <header class="bk-head">
+        <div class="bk-t">
+          <h3>回滚预览 <span class="pin-b" data-ref="c4" style="vertical-align:2px">4</span></h3>
+          <p id="pvSub"></p>
+        </div>
+        <button class="wx" id="pvClose">×</button>
+      </header>
+      <div class="bk-body">
+        <p class="bk-lead">以下是逐项检查结果，确认之前不会写入任何文件。</p>
+        <ul class="bk-items" id="pvItems"></ul>
+        <label class="bk-ow" id="owWrap" style="display:none">
+          <input type="checkbox" id="owChk">
+          <span>同时覆盖有冲突的项（备份之后被改过的内容会被替换）</span>
+        </label>
+      </div>
+      <footer class="wf">
+        <button class="b-g" id="pvBack">上一步</button>
+        <span class="ro">回滚前会先把当前状态另存为一个备份，之后还能撤销。</span>
+        <button class="b-p" id="pvApply">确认回滚 2 项</button>
+      </footer>
+    </div>
+    <!-- 回滚中 -->
+    <div id="bkRun" style="display:none;padding:28px 22px">
+      <p style="font-size:13px;color:var(--ink2)">正在回滚，请稍候</p>
+      <div class="wbar"><i id="runBar"></i></div>
+    </div>
+  </aside>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<!-- ================= ② 设计规格 ================= -->
+<div class="spec">
+  <h2><span class="no">A</span>回滚入口 A — 备份抽屉（入口不变，行内升级）</h2>
+  <p class="lead">顶栏时钟按钮、抽屉外壳、遮罩、预览态、footer 全部沿用现有 BackupPanel。<b>不新增页面、不新增导航、引擎零改动</b>——回滚就是现有的恢复（<code>/api/backups/restore</code>），只是把「按备份恢复」包装成「按操作回滚」。</p>
+
+  <h2><span class="no">B</span>改动清单（每一条都是加法）</h2>
+  <div class="c">
+    <table class="chg">
+      <tr><th style="width:26px"></th><th>位置</th><th>现状</th><th>改为</th><th>为什么</th></tr>
+      <tr><td><span class="pin-b">1</span></td><td>抽屉标题 / 副标题</td><td>「备份与恢复」<br><code>bk.sub</code> 每次写入前都会自动打包原文件…</td><td class="new">标题改「备份与回滚」；副标题点明「写入=一次操作，回滚=恢复该次备份」</td><td>用户心智是「撤销我刚才做的事」，不是「恢复某个 zip」</td></tr>
+      <tr><td><span class="pin-b">2</span></td><td>行主按钮</td><td><code>恢复</code>（<code>bk-b main</code>）</td><td class="new">改叫「回滚」，同一 API；已回滚的行按钮变「再次恢复」</td><td>动作名对齐用户目标；引擎与参数完全不变</td></tr>
+      <tr><td><span class="pin-b">3</span></td><td>行次按钮</td><td><code>置顶</code> <code>删除</code> 平铺</td><td>收进新「<span class="new">详情</span>」展开区；行上只留 <code>回滚</code> + <code>详情</code></td><td>行内决策只留一个高频动作；置顶/删除是低频管理操作</td></tr>
+      <tr><td>—</td><td>详情展开区</td><td class="keep">（无）</td><td class="new">新增：这次操作改了哪些文件（diff 行）+ 置顶/删除收纳于此</td><td>回滚前想先看「那次到底动了什么」；数据可从 dry-run items 取，无新 API</td></tr>
+      <tr><td><span class="pin-b">4</span></td><td>预览态</td><td>「恢复预览」+ 状态 chips（将恢复/有冲突/无需恢复）+ 覆盖勾选</td><td class="new">标题改「回滚预览」，其余<b>逐字保留</b>；确认按钮改「确认回滚 {n} 项」</td><td>整套 ready/conflict 预检语义直接复用，零新交互模式</td></tr>
+      <tr><td>—</td><td>行状态 chip</td><td>已置顶 / 已恢复 / 已损坏 / 建议清理</td><td class="new">新增「已回滚」（mint 底，同 <code>bk-tag ok</code> 体系）</td><td>回滚后行不能消失（append-only 账本），要可见</td></tr>
+      <tr><td>—</td><td>footer</td><td class="keep">共 n 个备份 · 打开备份目录</td><td class="keep">不变</td><td>备份目录仍是兜底入口</td></tr>
+    </table>
+  </div>
+
+  <h2><span class="no">C</span>交互流程</h2>
+  <div class="c flow">
+    <div class="frow"><span class="fstep">顶栏时钟按钮</span><span class="farr">→</span><span class="fstep">抽屉 · 操作列表</span><span class="farr">→</span><span class="fstep hot">回滚</span><span class="farr">→</span><span class="fstep hot">回滚预览（dry-run）</span><span class="farr">→</span><span class="fstep hot">确认回滚 {n} 项</span><span class="farr">→</span><span class="fstep">行标记「已回滚」+ toast「已回滚 {n} 项」</span></div>
+    <div class="frow"><span class="fstep">冲突项</span><span class="farr">→</span><span class="fstep">预览中标「有冲突」</span><span class="farr">→</span><span class="fstep">默认跳过；勾「覆盖有冲突的项」才计入</span><span class="farr">→</span><span class="fstep">确认按钮数字实时变</span></div>
+    <div class="frow"><span class="fstep">详情</span><span class="farr">→</span><span class="fstep">行内展开 diff + 置顶 / 删除</span><span class="farr">→</span><span class="fstep">置顶的备份不可删除（现有约束保留）</span></div>
+    <div class="frow" style="color:var(--ink3)">API 全程只有 <code style="font-family:var(--fm);font-size:11px">restoreBackup(id, {dryRun:true|false, overwrite})</code>，与现状一致。</div>
+  </div>
+
+  <h2><span class="no">D</span>回滚入口 B — 向导完成页（恢复被丢掉的设计）</h2>
+  <p class="lead">prototype-v2 本来就有完成页「回滚」按钮（<code>w.rb</code>），实现时被丢了。治理刚完成是回滚意愿最强的时刻，在 <code>DoneStep</code> footer 加回 <code>[回滚] [完成]</code>。点击后复用入口 A 的恢复流程，成功后完成页切换为「已回滚」状态。</p>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px;margin-top:14px">
+    <aside class="wiz static">
+      <div class="wdone" id="doneA">
+        <span class="bigc t-mint" style="--c:var(--mint);background:var(--mint)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 12l6 6L20 6"/></svg></span>
+        <h4>治理完成</h4>
+        <p>已处理 3 项，跳过 1 项。</p>
+        <span class="snap">快照 20261205-185912-add-version</span>
+        <div style="margin-top:10px"><span class="pin-b" data-ref="c5">5</span></div>
+      </div>
+      <footer class="wf">
+        <button class="b-g" id="wRb">回滚</button>
+        <span class="ro"></span>
+        <button class="b-p">完成</button>
+      </footer>
+    </aside>
+    <aside class="wiz static" style="opacity:.92">
+      <div class="wdone">
+        <span class="bigc" style="background:var(--slate)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></span>
+        <h4>已回滚</h4>
+        <p>已回滚到快照 20261205-185912-add-version，没有保留任何改动。</p>
+        <span class="snap">状态已写入备份记录</span>
+      </div>
+      <footer class="wf">
+        <button class="b-g" disabled>已回滚</button>
+        <span class="ro"></span>
+        <button class="b-p">完成</button>
+      </footer>
+    </aside>
+  </div>
+
+  <h2><span class="no">E</span>状态一览（全部沿用现有 chip 体系，仅 +1）</h2>
+  <div class="gal">
+    <div class="gcard"><div class="bk-row"><div class="bk-main"><div class="bk-line"><b>补充 version</b><span class="bk-tag pin">已置顶</span></div><span class="bk-meta">今天 14:02 · 6 个技能 · 12 项 · 2.1 MB</span></div><div class="bk-acts"><button class="bk-b main">回滚</button><button class="bk-b">详情</button></div></div><p>置顶行：可回滚，不可删除（按钮 title 提示）。</p></div>
+    <div class="gcard"><div class="bk-row"><div class="bk-main"><div class="bk-line"><b>整理软链</b><span class="bk-tag ok">已回滚</span></div><span class="bk-meta">昨天 09:41 · 2 个技能 · 3 项 · 640 KB</span></div><div class="bk-acts"><button class="bk-b main">再次恢复</button><button class="bk-b">详情</button></div></div><p><b>新增「已回滚」chip</b>。回滚过的操作还能「再次恢复」（redo）——回滚本身也留档，可逆。</p></div>
+    <div class="gcard"><div class="bk-row bad"><div class="bk-main"><div class="bk-line"><b>停用重复 skill</b><span class="bk-tag bad">已损坏</span></div><span class="bk-meta">3 天前 · 1 个技能 · 2 项</span><span class="bk-err">备份包缺少 manifest</span></div></div><p>损坏行：不可回滚（现有逻辑，<code>openRestore</code> 已挡）。</p></div>
+    <div class="gcard"><div class="bk-row"><div class="bk-main"><div class="bk-line"><b>恢复前的状态</b><span class="bk-tag warn">建议清理：已恢复</span></div><span class="bk-meta">昨天 10:03 · 1 个技能 · 1 项 · 320 KB</span></div><div class="bk-acts"><button class="bk-b main">回滚</button><button class="bk-b">详情</button></div></div><p>pre-restore 行的「回滚」= 撤销那次恢复（redo 原修复），语义仍成立。</p></div>
+  </div>
+
+  <h2><span class="no">F</span>文案与工程落点（实现时用，本稿不改代码）</h2>
+  <div class="c">
+    <table class="chg">
+      <tr><th>UiKey</th><th>zh</th><th>en</th><th>落点</th></tr>
+      <tr><td><code>bk.h</code></td><td>备份与回滚</td><td>Backups & rollback</td><td>BackupPanel.tsx（标题）</td></tr>
+      <tr><td><code>bk.sub</code></td><td>每次写入都会自动打包并记录为一次操作。回滚 = 用当时的备份恢复相关文件。</td><td>Every write is packed as one operation. Roll back = restore its files from that snapshot.</td><td>同上</td></tr>
+      <tr><td><code>bk.restore</code></td><td>回滚（已回滚行：再次恢复）</td><td>Roll back / Restore again</td><td>BackupPanel.tsx（行主按钮，API 不变）</td></tr>
+      <tr><td><code>bk.detail</code> <span class="new">新增</span></td><td>详情</td><td>Details</td><td>BackupPanel.tsx（行次按钮 + 展开区）</td></tr>
+      <tr><td><code>bk.rolledTag</code> <span class="new">新增</span></td><td>已回滚</td><td>Rolled back</td><td>BackupPanel.tsx（新 chip；引擎加 status='rolled' 或前端按 restored_at 推导）</td></tr>
+      <tr><td><code>bk.preview.h</code></td><td>回滚预览</td><td>Rollback preview</td><td>BackupPanel.tsx</td></tr>
+      <tr><td><code>bk.apply</code></td><td>确认回滚 {n} 项</td><td>Roll back {n} items</td><td>BackupPanel.tsx</td></tr>
+      <tr><td><code>w.rollback</code> <span class="new">新增</span></td><td>回滚</td><td>Roll back</td><td>Wizard.tsx DoneStep footer（补回 prototype-v2 的 w.rb）</td></tr>
+      <tr><td><code>w.rolled</code></td><td>已回滚到快照 {s}，没有保留任何改动。</td><td>Rolled back to {s}. Nothing was kept.</td><td>Wizard.tsx（完成页第二状态）</td></tr>
+    </table>
+    <p style="font-size:12px;color:var(--ink3);margin-top:12px;line-height:1.7">不动的东西：Header、三个视图、扫描、向导四步、UsagePanel、恢复引擎（<code>skillmanager/backup.py</code> 的 plan_restore/restore/pin）、API 路由。operations.jsonl（操作账本）将来接入时，只是把抽屉列表的数据源从备份列表换成操作列表，交互稿的结构不需要变。</p>
+  </div>
+</div>
+
+<script>
+/* ---------- 行数据（模拟 BackupPanel 的 backups 列表） ---------- */
+const ROWS = [
+  { id:'r1', op:'补充 version', tags:[['pin','已置顶']], meta:'今天 14:02 · 6 个技能 · 12 项 · 2.1 MB', rolled:false,
+    diff:[['del','- ~/.claude/skills/treg/SKILL.md  →  备份包（补写 version: 1.2.0 前的原件）'],['del','- ~/.agents/skills/meegle/SKILL.md  →  备份包'],['keep','# 共 12 项 · 快照 20261205-140211-add-version']] },
+  { id:'r2', op:'整理软链', tags:[], meta:'昨天 09:41 · 2 个技能 · 3 项 · 640 KB', rolled:false,
+    diff:[['del','- ~/.qoder/skills/lark-base  →  备份包（原双跳软链）'],['add','+ ~/.qoder/skills/lark-base  →  ~/.agents/skills/lark-base（单跳）'],['keep','# 共 3 项 · 快照 20261204-094120-fix-symlinks']] },
+  { id:'r3', op:'停用重复 skill', tags:[], meta:'3 天前 · 1 个技能 · 2 项 · 320 KB', rolled:false,
+    diff:[['del','- ~/.config/alma/skills/lark-minutes/SKILL.md  →  备份包'],['keep','# 目录改名 .disabled · 快照 20261202-171005-disable-skill']] },
+  { id:'r4', op:'恢复前的状态', tags:[['warn','建议清理：已恢复']], meta:'昨天 10:03 · 1 个技能 · 1 项 · 320 KB', rolled:false,
+    diff:[['keep','# 这是对「整理软链」回滚前的留档，回滚它 = 恢复那次整理']] },
+];
+let delArm = null; // 删除二次确认
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),2400); }
+
+/* ---------- 抽屉开合 ---------- */
+function setDrawer(on){ $('#bkPanel').classList.toggle('on',on); $('#scrim').classList.toggle('on',on); }
+$('#bkBtn').addEventListener('click',()=>setDrawer(!$('#bkPanel').classList.contains('on')));
+$('#scrim').addEventListener('click',()=>setDrawer(false));
+$('#bkClose').addEventListener('click',()=>setDrawer(false));
+
+/* ---------- 列表态 ---------- */
+function renderRows(){
+  const el = $('#rows'); el.innerHTML='';
+  ROWS.forEach(r=>{
+    const li = document.createElement('li');
+    li.className = 'bk-row' + (r.exp?' exp':'');
+    const tags = r.tags.map(([c,t])=>`<span class="bk-tag ${c}">${t}</span>`).join('')
+      + (r.rolled?'<span class="bk-tag ok">已回滚</span>':'');
+    const diffs = (r.diff||[]).map(([c,t])=>`<div class="dv ${c}">${esc(t)}</div>`).join('');
+    const mainBtn = r.rolled ? '再次恢复' : '回滚';
+    li.innerHTML = `
+      <div class="bk-main">
+        <div class="bk-line"><b>${esc(r.op)}</b>${tags}
+          <span class="pin-b" data-ref="c2" title="主按钮：恢复 → 回滚">2</span>
+          <span class="pin-b" data-ref="c3" title="新增详情展开，收纳置顶/删除">3</span>
+        </div>
+        <span class="bk-meta">${esc(r.meta)}</span>
+        <div class="bk-x">${diffs}
+          <div class="bk-x-acts">
+            <button class="bk-b" data-pin>${r.pinned?'取消置顶':'置顶'}</button>
+            <button class="bk-b${delArm===r.id?' danger':''}" data-del ${r.pinned?'disabled title="置顶的备份不能删除，先取消置顶"':''}>${delArm===r.id?'确认删除':'删除'}</button>
+          </div>
+        </div>
+      </div>
+      <div class="bk-acts">
+        <button class="bk-b main" data-rb ${r.rolled?'':'data-main'}>${mainBtn}</button>
+        <button class="bk-b" data-x>${r.exp?'收起':'详情'}</button>
+      </div>`;
+    el.appendChild(li);
+    li.querySelector('[data-rb]').addEventListener('click',()=>openPreview(r));
+    li.querySelector('[data-x]').addEventListener('click',()=>{ r.exp=!r.exp; delArm=null; renderRows(); });
+    li.querySelector('[data-pin]').addEventListener('click',()=>{ r.pinned=!r.pinned;
+      r.tags = r.pinned ? [['pin','已置顶']] : []; toast(r.pinned?'已置顶，回滚所依赖的备份不会被清理':'已取消置顶'); renderRows(); });
+    li.querySelector('[data-del]').addEventListener('click',e=>{
+      if(r.pinned) return;
+      if(delArm!==r.id){ delArm=r.id; renderRows(); setTimeout(()=>{ if(delArm===r.id){delArm=null;renderRows();} },2500); return; }
+      delArm=null; ROWS.splice(ROWS.indexOf(r),1); toast('已删除备份'); renderRows();
+    });
+  });
+}
+
+/* ---------- 预览态（复用现有恢复预览） ---------- */
+const PV = [
+  { s:'ready',    p:'~/.qoder/skills/lark-base',           d:'将从备份写回（原双跳软链 → 恢复为改动前状态）' },
+  { s:'conflict', p:'~/.config/alma/skills/lark-whiteboard', d:'备份之后这里又被改过 → 默认跳过，勾选覆盖才恢复' },
+  { s:'unchanged',p:'~/.agents/skills/lark-base',          d:'当前内容已与备份一致，无需恢复' },
+];
+let ow=false;
+function openPreview(r){
+  $('#bkList').style.display='none';
+  $('#bkPreview').style.display='';
+  $('#pvSub').textContent = `${r.op} · ${r.meta}`;
+  const hasC = PV.some(i=>i.s==='conflict');
+  $('#owWrap').style.display = hasC?'':'none';
+  updApply();
+  renderPv();
+  $('#pvApply').onclick = ()=>runRollback(r);
+}
+function renderPv(){
+  $('#pvItems').innerHTML = PV.map(i=>`
+    <li class="bk-item"><span class="bk-chip s-${i.s}">${{ready:'将恢复',unchanged:'无需恢复',conflict:'有冲突',refused:'已拒绝'}[i.s]}</span>
+    <div class="bk-ip"><b title="${esc(i.p)}">${esc(i.p.split('/').slice(-2).join('/'))}</b><span>${esc(i.d)}</span></div></li>`).join('');
+  $('#pvItems').appendChild(Object.assign(document.createElement('li'),{className:'bk-item',innerHTML:`<span class="bk-chip" style="background:var(--orange-s);color:#9A6700">示例</span><div class="bk-ip"><b>预检数据为模拟</b><span>真实实现取 restoreBackup(id,{dryRun:true}) 的 results，字段与现状完全一致。</span></div>`}));
+}
+function updApply(){
+  const n = PV.filter(i=>i.s==='ready' || (i.s==='conflict'&&ow)).length;
+  const b=$('#pvApply'); b.textContent = n?`确认回滚 ${n} 项`:'没有可恢复的项'; b.disabled=!n;
+}
+$('#owChk').addEventListener('change',e=>{ ow=e.target.checked; updApply(); });
+function backToList(){ $('#bkPreview').style.display='none'; $('#bkRun').style.display='none'; $('#bkList').style.display=''; }
+$('#pvBack').addEventListener('click',backToList);
+$('#pvClose').addEventListener('click',backToList);
+
+/* ---------- 回滚执行 ---------- */
+function runRollback(r){
+  $('#bkPreview').style.display='none';
+  $('#bkRun').style.display='';
+  requestAnimationFrame(()=>{ $('#runBar').style.setProperty('--p','86%'); $('#runBar').style.width='86%'; });
+  setTimeout(()=>{
+    $('#runBar').style.width='100%';
+    setTimeout(()=>{
+      r.rolled=true; r.exp=false;
+      $('#bkRun').style.display='none'; backToList(); renderRows();
+      toast('已回滚 2 项，当前状态已另存为新备份');
+    },250);
+  },900);
+}
+
+/* ---------- 完成页演示 ---------- */
+$('#wRb').addEventListener('click',e=>{
+  const st=e.target.closest('.wiz.static');
+  st.querySelector('.wdone').innerHTML = `
+    <span class="bigc" style="background:var(--slate)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg></span>
+    <h4>已回滚</h4><p>已回滚到快照 20261205-185912-add-version，没有保留任何改动。</p>
+    <span class="snap">状态已写入备份记录</span>`;
+  const f=st.querySelector('.wf'); f.innerHTML='<button class="b-g" disabled>已回滚</button><span class="ro"></span><button class="b-p">完成</button>';
+  toast('已回滚，重新扫描后界面会反映恢复后的状态');
+});
+
+/* ---------- 主题 ---------- */
+$('#themeBtn').addEventListener('click',()=>{
+  const h=document.documentElement;
+  h.dataset.theme = h.dataset.theme==='dark'?'light':'dark';
+});
+
+renderRows();
+</script>
+</body>
+</html>

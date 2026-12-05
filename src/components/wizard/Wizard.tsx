@@ -40,7 +40,8 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const [step, setStep] = useState(0);
   const [phase, setPhase] = useState<Phase>('edit');
   const [choices, setChoices] = useState<number[]>(() => initialChoices(plan));
-  const [result, setResult] = useState<{ applied: number; snapshot: string } | null>(null);
+  const [result, setResult] = useState<{ applied: number; snapshot: string; backupId: string } | null>(null);
+  const [rolled, setRolled] = useState(false);
 
   const busy = phase === 'run';
   // 只统计引擎真能写入的项；纯预览的方案（安全、断链等）不能显示成「将改动」
@@ -74,13 +75,27 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     try {
       const r = await lynxApi.fix(ids, fixRules(plan.kind));
       const applied = r.results.filter((x) => x.applied).length;
-      const folder = r.backup_dir ? r.backup_dir.split('/').pop() : undefined;
-      setResult({ applied, snapshot: folder || '-' });
+      const id = r.backup_dir ? r.backup_dir.split('/').pop()! : '';
+      setResult({ applied, snapshot: id || '-', backupId: id });
       setPhase('done');
       onApplied();
     } catch (err) {
       setPhase('edit');
       setStep(2);
+      toast(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  /** 完成页回滚：用刚才那次写入的备份包把文件退回去。走与备份抽屉相同的恢复接口。 */
+  const rollback = async () => {
+    if (!result?.backupId) return;
+    try {
+      const r = await lynxApi.restoreBackup(result.backupId, { dryRun: false, overwrite: true });
+      const n = r.results.filter((x) => x.applied).length;
+      setRolled(true);
+      onApplied();
+      toast(t('bk.rolledToast', { n }));
+    } catch (err) {
       toast(err instanceof Error ? err.message : String(err));
     }
   };
@@ -117,13 +132,19 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
         skipped={Math.max(plan.items.length - result.applied, 0)}
         snapshot={result.snapshot}
         note={note}
+        rolled={rolled}
       />
     );
     footer = (
       <>
         <span className="ro" />
+        {!rolled && result.backupId && (
+          <button type="button" className="b-g" onClick={rollback}>
+            {t('w.rollback')}
+          </button>
+        )}
         <button type="button" className="b-p" onClick={finish}>
-          {t('w.fin')}
+          {rolled ? t('w.rolledClose') : t('w.fin')}
         </button>
       </>
     );

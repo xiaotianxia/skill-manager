@@ -39,4 +39,24 @@
 .bk-ip span{font-size:12px;color:var(--ink2);line-height:1.5}
 .bk-ow{display:flex;align-items:flex-start;gap:8px;margin-top:14px;padding:10px 12px;border-radius:14px;background:var(--slate-s);font-size:12.5px;color:var(--ink);line-height:1.5;cursor:pointer}
 .bk-ow input{margin-top:3px}
-@media(max-width:600px){.bk-row{flex-direction:column;align-items:stretch}.bk-acts{justify-content:flex-start;max-width:none}}
+
+/* 行内「详情」展开区：diff 行 + 收纳的置顶/删除（设计稿 rollback-entry.html D 节） */
+.bk-row.exp{flex-wrap:wrap}
+.bk-x{flex:1 1 100%;display:flex;flex-direction:column;gap:5px;margin-top:2px;border-top:1px dashed var(--line);padding-top:10px}
+.bk-x .dv{display:flex;align-items:baseline;gap:8px;font:500 11.5px var(--fm);padding:6px 10px;background:var(--slate-s);word-break:break-all}
+.bk-x .dv i{flex:none;font-style:normal;font-weight:700}
+.bk-x .dv b{flex:none;font-weight:600}
+.bk-x .dv span{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-x .dv.del{background:color-mix(in srgb,#C0392B 12%,transparent);color:#B3261C}
+.bk-x .dv.del span{color:inherit;opacity:.75}
+.bk-x .dv.add{background:var(--mint-s);color:#0A8F6C}
+.bk-x .dv.add span{color:inherit;opacity:.75}
+.bk-x .dv.keep{color:var(--ink2)}
+[data-theme=dark] .bk-x .dv.del{color:#F1998E}
+[data-theme=dark] .bk-x .dv.add{color:#4EE3BC}
+.bk-x-acts{display:flex;justify-content:flex-end;gap:6px;margin-top:6px}
+.bk-b .svg,.bk-b svg{width:12px;height:12px;vertical-align:-2px;margin-left:4px;transition:transform .2s}
+.bk-b.on svg{transform:rotate(180deg)}
+.bk-b.on{background:var(--slate-s);color:var(--ink)}
+.wdone .bigc.rolled{background:var(--slate-s);color:var(--ink2)}
+@media(max-width:600px){.bk-row{flex-direction:column;align-items:stretch}.bk-acts{justify-content:flex-start;max-width:none}.bk-x-acts{justify-content:flex-start}}
