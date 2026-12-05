@@ -100,12 +100,15 @@ fn main() {
                 "window.__LYNX__={{api:\"http://127.0.0.1:{}\",token:\"{}\"}};",
                 hs.port, hs.token
             );
-            WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let win = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("Lynx")
                 .inner_size(1200.0, 780.0)
                 .min_inner_size(960.0, 640.0)
-                .initialization_script(&init)
-                .build()?;
+                .initialization_script(&init);
+            // 发布版关掉 WebView2（Edge）自带的快捷键、缩放热键和开发者工具；调试版保留
+            #[cfg(not(debug_assertions))]
+            let win = win.browser_accelerator_keys(false).zoom_hotkeys_enabled(false).devtools(false);
+            win.build()?;
 
             let open = MenuItem::with_id(app, "open", "打开 Lynx", true, None::<&str>)?;
             let rescan = MenuItem::with_id(app, "rescan", "重新扫描", true, None::<&str>)?;
