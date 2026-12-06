@@ -2,6 +2,7 @@ import type { Kind } from '../../domain/kinds';
 import type { KindSummary } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useToast } from '../common/Toast';
+import { cssVars } from '../common/cssVars';
 import { IssueCard } from './IssueCard';
 
 interface Props {
@@ -10,12 +11,14 @@ interface Props {
   openKinds: ReadonlySet<Kind>;
   onToggle: (kind: Kind) => void;
   onRun: (kind: Kind) => void;
-  /** 重复卡的第二入口：多份安装收拢 */
+  /** 多份安装收拢入口 */
   onHub: () => void;
+  /** 可收拢候选组数（install_count > 1 的 skill 数），>0 时显示入口卡 */
+  hubCount: number;
 }
 
-/** 治理页：按风险排序的问题类别，每类可展开查看处理步骤 */
-export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub }: Props) {
+/** 治理页：按风险排序的问题类别，每类可展开查看处理步骤；顶部是独立的「重复安装」收拢入口 */
+export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, hubCount }: Props) {
   const { t } = useI18n();
   const toast = useToast();
 
@@ -25,7 +28,30 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub }:
         <h2>{t('gov.h')}</h2>
         <p>{t('gov.lead', { kinds: kinds.length })}</p>
       </div>
-      {kinds.length === 0 ? (
+      {hubCount > 0 && (
+        <article className="iss t-lilac open" id="iss-hub" style={cssVars({ '--i': 0 })}>
+          <div className="ih">
+            <span className="in">{hubCount}</span>
+            <span className="it">
+              <b>{t('hm.card.t')}</b>
+              <em>{t('hm.card.d')}</em>
+            </span>
+          </div>
+          <div className="ib">
+            <div className="ibi">
+              <div className="pad">
+                <p className="wlead">{t('hm.card.lead')}</p>
+                <div className="cta">
+                  <button type="button" className="b-p" onClick={onHub}>
+                    {t('hm.h')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      )}
+      {kinds.length === 0 && hubCount === 0 ? (
         <div className="empty">{t('gov.empty')}</div>
       ) : (
         kinds.map((k, i) => (
@@ -39,7 +65,6 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub }:
             onToggle={() => onToggle(k.kind)}
             onRun={() => onRun(k.kind)}
             onLater={() => toast(t('later.t'))}
-            onHub={k.kind === 'dup' ? onHub : undefined}
           />
         ))
       )}

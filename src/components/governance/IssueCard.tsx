@@ -15,12 +15,10 @@ interface Props {
   onToggle: () => void;
   onRun: () => void;
   onLater: () => void;
-  /** 重复卡的第二入口：多份安装收拢（可选） */
-  onHub?: () => void;
 }
 
 /** 一类问题：折叠标题 + 三步处理说明 + 进入向导的按钮 */
-export function IssueCard({ kind, tone, count, index, open, onToggle, onRun, onLater, onHub }: Props) {
+export function IssueCard({ kind, tone, count, index, open, onToggle, onRun, onLater }: Props) {
   const { lang, t } = useI18n();
   const g = GUIDES[kind][lang];
 
@@ -52,11 +50,6 @@ export function IssueCard({ kind, tone, count, index, open, onToggle, onRun, onL
               <button type="button" className="b-p" onClick={onRun}>
                 {format(g.cta, { n: count })}
               </button>
-              {kind === 'dup' && onHub && (
-                <button type="button" className="b-g" onClick={onHub}>
-                  {t('hm.h')}
-                </button>
-              )}
               {kind === 'sec' && (
                 <button type="button" className="b-g" onClick={onLater}>
                   {t('later')}

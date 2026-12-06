@@ -112,6 +112,7 @@ export default function App() {
                 onToggle={toggleKind}
                 onRun={runKind}
                 onHub={() => setHubMergeOpen(true)}
+                hubCount={model.skills.filter((s) => s.installCount > 1).length}
               />
             </>
           ) : (
