@@ -180,6 +180,25 @@ export function sourceLabel(key: string, lang: Lang): string {
   return SOURCE_LABELS[key]?.[lang] ?? key;
 }
 
+/** 来源 key 里通用到没有辨别力的末段，拼接展示名时跳过它们 */
+const GENERIC_SOURCE_TAIL_SEGMENTS = new Set(['skills']);
+
+/**
+ * 来源的紧凑展示名：已知来源原样返回；原始真实路径（全局发现模式）取路径末尾
+ * 1~2 个有辨别力的目录段（跳过结尾的 `skills` 等通用后缀），避免卡片/分组标题被超长路径撑开。
+ * 完整路径仍应放在 title 里悬浮查看，调用处自行处理。
+ */
+export function sourceTailLabel(key: string, lang: Lang): string {
+  const known = SOURCE_LABELS[key]?.[lang];
+  if (known) return known;
+  if (!key.includes('/')) return key;
+  const segs = key.split('/').filter(Boolean);
+  while (segs.length > 1 && GENERIC_SOURCE_TAIL_SEGMENTS.has(segs[segs.length - 1])) {
+    segs.pop();
+  }
+  return segs.slice(-2).join('/');
+}
+
 /** 来源登记 kind 的展示名；不认识的 kind 返回 null（表示不展示） */
 const ORIGIN_KIND_LABELS: Record<string, Record<Lang, string>> = {
   lock: { zh: `安装器登记`, en: `Installer` },

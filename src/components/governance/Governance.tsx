@@ -1,8 +1,10 @@
+import { useEffect } from 'react';
 import type { Kind } from '../../domain/kinds';
 import type { KindSummary } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useToast } from '../common/Toast';
 import { cssVars } from '../common/cssVars';
+import { lynxApi } from '../../api/client';
 import { IssueCard } from './IssueCard';
 
 interface Props {
@@ -21,6 +23,14 @@ interface Props {
 export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, hubCount }: Props) {
   const { t } = useI18n();
   const toast = useToast();
+
+  // 进入治理页就预热一次收拢候选：引擎侧有短 TTL 缓存，真正点开向导时往往已经命中，
+  // 不用再等一轮全量扫描（实测单次扫描要 10+ 秒）。静默请求，失败也不提示——向导自己会重试并报错。
+  useEffect(() => {
+    if (active && hubCount > 0) {
+      lynxApi.hubPlan().catch(() => undefined);
+    }
+  }, [active, hubCount]);
 
   return (
     <section className={active ? 'view on' : 'view'} id="v-gov">

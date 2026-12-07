@@ -31,7 +31,12 @@ function validateHub(path: string): UiKey | null {
   return null;
 }
 
-/** 收拢向导：选副本（含目标位置）→ 预检确认 → 收拢。候选来自 /api/hub/plan，写盘走 /api/hub/apply。 */
+/** 收拢向导：选副本（含目标位置）→ 预检确认 → 收拢。候选来自 /api/hub/plan，写盘走 /api/hub/apply。
+ *
+ * /api/hub/plan 要对全部来源（含只读）做一次全量扫描，机器上 skill 多时实测要 10+ 秒；引擎侧
+ * 有短 TTL 缓存，Governance 页进来就会预热一次，这里大概率直接命中缓存。加载期间显示明确的
+ * 「正在扫描…」提示而不是一行安静的「正在读取…」，避免用户在等待时误以为功能是空的。
+ */
 export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
   const { t } = useI18n();
   const toast = useToast();
@@ -51,9 +56,9 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
   const busy = phase === 'run';
 
   const load = useCallback(async () => {
+    setFailed(false);
     try {
       setPlan(await lynxApi.hubPlan());
-      setFailed(false);
     } catch {
       setFailed(true);
     }
@@ -138,7 +143,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
         aria-labelledby="hmT"
         tabIndex={-1}
       >
-        <WizardHeader count={groups.length} title={t('hm.h')} desc={t('hm.sub')} onClose={close} />
+        <WizardHeader count={plan ? groups.length : null} title={t('hm.h')} desc={t('hm.sub')} onClose={close} />
 
         <ol className="wst">
           {steps.map(([title], i) => (
@@ -151,7 +156,19 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
 
         <div className="wb" key={`${phase}-${step}`}>
           {!plan ? (
-            <div className="hm-empty">{failed ? t('hm.loadFail') : t('loading')}</div>
+            failed ? (
+              <div className="hm-empty">
+                <p>{t('hm.loadFail')}</p>
+                <button type="button" className="b-g hm-retry" onClick={() => void load()}>
+                  {t('hm.retry')}
+                </button>
+              </div>
+            ) : (
+              <div className="hm-run">
+                <span className="spin" />
+                <p>{t('hm.loading')}</p>
+              </div>
+            )
           ) : phase === 'done' && result ? (
             <div className="wdone">
               <span className="bigc">{failedCount ? <UndoIcon /> : <CheckIcon />}</span>

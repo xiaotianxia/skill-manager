@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { Category, SkillView } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
-import { sourceLabel } from '../../i18n/guides';
+import { sourceLabel, sourceTailLabel } from '../../i18n/guides';
 import { ChevronIcon } from '../common/Icons';
 import { SkillCard } from './SkillCard';
 
@@ -41,6 +41,8 @@ export function CategorySection({ category, skills, open, focusId, onToggle, onS
   const mounted = useMounted(open);
   const [limit, setLimit] = useState(PAGE);
   const attention = skills.filter((s) => s.status !== 'ok').length;
+  const fullLabel = sourceLabel(category.key, lang);
+  const label = sourceTailLabel(category.key, lang);
 
   useEffect(() => {
     if (!focusId) return;
@@ -55,7 +57,8 @@ export function CategorySection({ category, skills, open, focusId, onToggle, onS
     <section className={`cat t-${category.tone}${open ? ' open' : ''}`}>
       <button type="button" className="cah" aria-expanded={open} onClick={onToggle}>
         <span className="cb" />
-        <h3>{sourceLabel(category.key, lang)}</h3>
+        {/* 全局发现模式下来源可能是很长的真实路径；展示最后一段关键目录名，完整路径放 title 里悬浮查看 */}
+        <h3 title={fullLabel}>{label}</h3>
         <em>{category.count}</em>
         <span className="cl" />
         {attention > 0 && (

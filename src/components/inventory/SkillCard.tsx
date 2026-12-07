@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { KIND_TONE } from '../../domain/kinds';
 import type { SkillView } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
-import { GUIDES, originKindLabel, sourceLabel } from '../../i18n/guides';
+import { GUIDES, originKindLabel, sourceLabel, sourceTailLabel } from '../../i18n/guides';
 import { lynxApi } from '../../api/client';
 import { useToast } from '../common/Toast';
 import { relTime } from '../../utils/reltime';
@@ -26,6 +26,8 @@ function SkillCardInner({ skill, index, onShowUsage }: Props) {
   const ref = typeof o.ref === 'string' && o.ref ? o.ref : null;
   const installedAt = typeof o.installed_at === 'string' && o.installed_at ? o.installed_at : null;
   const hasOriginDetail = Boolean(kindLabel || ref || installedAt);
+  const srcFull = sourceLabel(skill.source, lang);
+  const srcLabel = sourceTailLabel(skill.source, lang);
 
   return (
     <article className={`sk s-${skill.status}${index >= 12 ? ' still' : ''}`} data-skill-id={skill.id} style={index < 12 ? { animationDelay: `${index * 40}ms` } : undefined}>
@@ -59,7 +61,10 @@ function SkillCardInner({ skill, index, onShowUsage }: Props) {
         <div className="sk-src">
           <label>{t('lbl.src')}</label>
           <span className="srcs">
-            <span className={`sp ${skill.source === 'claude-code' ? 'pi' : 'mg'}`}>{sourceLabel(skill.source, lang)}</span>
+            {/* 全局发现模式下来源可能是很长的真实路径；展示最后一段关键目录名，完整路径放 title 里悬浮查看 */}
+            <span className={`sp ${skill.source === 'claude-code' ? 'pi' : 'mg'}`} title={srcFull}>
+              {srcLabel}
+            </span>
           </span>
         </div>
       </div>

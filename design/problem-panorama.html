@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang='zh' data-theme='light'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>Lynx — Skill 问题全景 · 设计稿</title>
+<link rel='preconnect' href='https://fonts.googleapis.com'>
+<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>
+<link href='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap' rel='stylesheet'>
+<style>
+:root{--bg:#F3F6FF;--paper:#fff;--ink:#0B1F4D;--ink2:#4B5B86;--ink3:#8B97B8;--line:rgba(11,31,77,.09);--tick:#DDE5F7;
+--blue:#2F6BFF;--cyan:#00C2FF;--sun:#FFC83D;--coral:#FF5A4E;--orange:#FF8A3D;--mint:#14C99A;--lilac:#8B6BFF;--slate:#7C8AB0;
+--blue-s:#DEE8FF;--sun-s:#FFF1C2;--coral-s:#FFE2DE;--orange-s:#FFE8D6;--mint-s:#D4F6EB;--lilac-s:#E9E2FF;--slate-s:#E6EAF4;
+--b1:#CFE3FF;--b2:#FFE7C7;--b3:#E3DBFF;
+--sh:0 1px 0 rgba(255,255,255,.9) inset,0 14px 34px -18px rgba(30,79,216,.28);
+--fd:'Bricolage Grotesque','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fb:'DM Sans','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fm:'DM Mono',ui-monospace,Menlo,monospace}
+[data-theme=dark]{--bg:#080F28;--paper:#101A3D;--ink:#EAF0FF;--ink2:#A3B1D6;--ink3:#6D7BA3;--line:rgba(180,200,255,.12);--tick:#22305E;
+--blue-s:#1B2C63;--sun-s:#3A3010;--coral-s:#42201F;--orange-s:#42281A;--mint-s:#0F3A33;--lilac-s:#2B2354;--slate-s:#1F2A4C;--b1:#10236B;--b2:#2A1E3F;--b3:#1B1650;
+--sh:0 14px 34px -18px rgba(0,0,0,.6)}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font-family:inherit}
+body{font-family:var(--fb);color:var(--ink);-webkit-font-smoothing:antialiased;min-height:100vh;background:radial-gradient(900px 520px at 6% -8%,var(--b1),transparent 62%),radial-gradient(760px 520px at 100% 0%,var(--b2),transparent 58%),radial-gradient(900px 640px at 62% 112%,var(--b3),transparent 62%),var(--bg);background-attachment:fixed;transition:background .4s}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px;mask-image:linear-gradient(180deg,#000,transparent 70%);-webkit-mask-image:linear-gradient(180deg,#000,transparent 70%)}
+.shell{position:relative;max-width:1180px;margin:0 auto;padding:22px 24px 90px}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:-22px -24px 0;padding:22px 24px 18px;flex-wrap:wrap;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2)}
+.brand{display:flex;align-items:center;gap:12px}
+.brand b{font:800 26px var(--fd);letter-spacing:-.04em}
+.brand small{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:3px 10px;border-radius:99px}
+.rb{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--paper);color:var(--ink);display:grid;place-items:center;cursor:pointer;font:700 13px var(--fd);box-shadow:var(--sh);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.rb:hover{transform:translateY(-2px) rotate(8deg)}
+.rb svg{width:18px;height:18px}
+[data-theme=dark] .rb .sun,[data-theme=light] .rb .moon{display:none}
+.seg{position:relative;display:flex;background:var(--paper);border:1px solid var(--line);padding:5px;border-radius:99px;box-shadow:var(--sh)}
+.seg .ind{position:absolute;top:5px;bottom:5px;border-radius:99px;background:linear-gradient(135deg,#1E4FD8,#2F6BFF 60%,#00B4F5);box-shadow:0 8px 18px -8px rgba(47,107,255,.75);transition:transform .45s cubic-bezier(.3,1.25,.5,1),width .45s cubic-bezier(.3,1.25,.5,1)}
+.seg button{position:relative;z-index:1;display:flex;gap:8px;align-items:center;padding:10px 18px;border:0;background:none;border-radius:99px;font:600 14px var(--fb);color:var(--ink2);cursor:pointer;transition:color .25s}
+.seg button.on{color:#fff}
+.page{display:none}
+.page.on{display:block}
+.page-h{margin:26px 0 18px}
+.page-h h2{font:800 23px var(--fd);letter-spacing:-.025em}
+.page-h p{color:var(--ink2);font-size:13.5px;margin-top:6px;max-width:720px;line-height:1.6}
+
+/* KPI strip */
+.kpis{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin-bottom:22px}
+@media(max-width:900px){.kpis{grid-template-columns:repeat(2,1fr)}}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:18px;padding:14px 16px;box-shadow:var(--sh);animation:pop .5s both}
+.kpi .n{font:800 26px var(--fd);letter-spacing:-.03em;line-height:1}
+.kpi .l{font-size:11.5px;color:var(--ink2);font-weight:600;margin-top:7px}
+.kpi .n small{font:600 13px var(--fb);color:var(--ink3);letter-spacing:0}
+.kpi.coral{background:linear-gradient(135deg,var(--coral-s),var(--paper) 70%)}
+.kpi.slate{background:linear-gradient(135deg,var(--slate-s),var(--paper) 70%)}
+.kpi.mint{background:linear-gradient(135deg,var(--mint-s),var(--paper) 70%)}
+@keyframes pop{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* legend */
+.legend{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:0 0 18px}
+.legend .lg{display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:600;color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:5px 12px;border-radius:99px;cursor:pointer;box-shadow:var(--sh);transition:opacity .2s,transform .2s}
+.legend .lg:hover{transform:translateY(-1px)}
+.legend .lg.off{opacity:.3}
+.legend .dot{width:10px;height:10px;border-radius:3px}
+.legend .lg b{color:var(--ink);font-weight:700}
+.legend .spacer{flex:1}
+
+/* stage */
+.stage{background:var(--paper);border:1px solid var(--line);border-radius:26px;box-shadow:var(--sh);padding:22px 24px 20px;margin-bottom:20px;overflow:hidden}
+.stage-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px}
+.stage-h b{font:700 15px var(--fd)}
+.stage-h .sub{font-size:12px;color:var(--ink3)}
+.stage-cap{font-size:11.5px;color:var(--ink3);margin-bottom:10px;line-height:1.6}
+.stage-cap b{color:var(--ink2)}
+
+/* mosaic */
+.lane{margin-bottom:16px}
+.lane-h{display:flex;align-items:center;gap:10px;margin-bottom:7px}
+.lane-h .name{font:600 12px var(--fm);color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:78%}
+.lane-h .cnt{font-size:11px;font-weight:700;color:var(--ink3);background:var(--slate-s);padding:2px 9px;border-radius:99px;flex:none}
+.lane-h .bar{flex:1;height:5px;border-radius:99px;background:var(--slate-s);overflow:hidden;display:flex}
+.lane-h .bar i{display:block;height:100%}
+.tiles{display:flex;flex-wrap:wrap;gap:3px}
+.tile{width:14px;height:14px;border-radius:4px;cursor:pointer;position:relative;transition:transform .12s cubic-bezier(.3,1.6,.5,1),box-shadow .12s;flex:none}
+.tile:hover{transform:scale(1.55);z-index:5;box-shadow:0 4px 10px -2px rgba(0,0,0,.35)}
+.tile.off{opacity:.12}
+
+/* tooltip */
+.tip{position:fixed;z-index:100;pointer-events:none;background:var(--ink);color:#fff;padding:9px 12px;border-radius:12px;font:500 12px var(--fb);line-height:1.6;box-shadow:0 12px 30px -8px rgba(0,0,0,.5);max-width:340px;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+.tip.on{opacity:1;transform:none}
+.tip .tn{font-weight:700;font-size:13px}
+.tip .tk{display:inline-block;margin-top:5px;padding:1px 8px;border-radius:6px;font-size:10.5px;font-weight:700}
+.tip .ts{color:rgba(255,255,255,.65);font-size:11px;margin-top:4px;word-break:break-all}
+
+/* donut */
+.donut-wrap{display:flex;gap:26px;align-items:center;flex-wrap:wrap}
+.donut{position:relative;width:230px;height:230px;flex:none}
+.donut svg{width:100%;height:100%;transform:rotate(-90deg)}
+.donut .center{position:absolute;inset:0;display:grid;place-items:center;text-align:center}
+.donut .center b{font:800 30px var(--fd);letter-spacing:-.03em;display:block}
+.donut .center span{font-size:11px;color:var(--ink3);font-weight:600}
+.donut-legend{display:flex;flex-direction:column;gap:9px;min-width:230px}
+.dl{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:600;color:var(--ink2)}
+.dl .dot{width:11px;height:11px;border-radius:4px;flex:none}
+.dl .nm{flex:1}
+.dl b{color:var(--ink);font-variant-numeric:tabular-nums}
+.dl .pct{font-size:11.5px;color:var(--ink3);font-weight:600;min-width:44px;text-align:right}
+
+/* stacked source bars */
+.sbars{display:flex;flex-direction:column;gap:10px;margin-top:24px}
+.sbar{display:flex;align-items:center;gap:12px}
+.sbar .nm{width:210px;flex:none;font:500 11.5px var(--fm);color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbar .track{flex:1;height:16px;border-radius:8px;background:var(--slate-s);overflow:hidden;display:flex}
+.sbar .track i{display:block;height:100%;transition:width .5s cubic-bezier(.3,1.2,.5,1)}
+.sbar .n{width:38px;flex:none;text-align:right;font:700 12px var(--fm);color:var(--ink2);font-variant-numeric:tabular-nums}
+
+/* matrix */
+.mx{overflow-x:auto}
+.mx table{border-collapse:separate;border-spacing:5px;width:100%;min-width:640px}
+.mx th{font:600 11px var(--fb);color:var(--ink3);padding:4px 6px;text-align:center}
+.mx th.row{text-align:left;color:var(--ink2);font-family:var(--fm);font-weight:500;white-space:nowrap;max-width:300px;overflow:hidden;text-overflow:ellipsis}
+.mx td{text-align:center;font:700 12.5px var(--fm);color:var(--ink);border-radius:10px;padding:10px 6px;min-width:46px;font-variant-numeric:tabular-nums}
+.mx td.zero{color:var(--ink3);font-weight:500}
+.mx .tot{color:var(--ink2);font-weight:700}
+
+/* note */
+.note{background:var(--blue-s);border-radius:16px;padding:14px 18px;font-size:12.5px;color:var(--ink2);line-height:1.7;margin-bottom:24px}
+.note b{color:var(--blue)}
+</style>
+</head>
+<body>
+<div class='shell'>
+  <div class='top'>
+    <div class='brand'>
+      <svg width='30' height='30' viewBox='0 0 32 32' fill='none'><rect width='32' height='32' rx='9' fill='url(#g)'/><defs><linearGradient id='g' x1='0' y1='0' x2='32' y2='32'><stop stop-color='#1E4FD8'/><stop offset='1' stop-color='#00B4F5'/></linearGradient></defs><path d='M9 17l4-5 4 3 6-8' stroke='#fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/></svg>
+      <div><b>Lynx</b> <small>问题全景 · 设计稿</small></div>
+    </div>
+    <div style='display:flex;gap:12px;align-items:center'>
+      <div class='seg' id='seg'>
+        <span class='ind' id='segInd'></span>
+        <button data-p='0' class='on'>全景瓦片</button>
+        <button data-p='1'>问题构成</button>
+        <button data-p='2'>来源矩阵</button>
+      </div>
+      <button class='rb' id='theme' title='切换主题'>
+        <svg class='sun' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round'><circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/></svg>
+        <svg class='moon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/></svg>
+      </button>
+    </div>
+  </div>
+
+  <div class='kpis'>
+    <div class='kpi'><div class='n'>409</div><div class='l'>已扫描 Skill</div></div>
+    <div class='kpi slate'><div class='n'>348 <small>/ 85%</small></div><div class='l'>存在至少一个问题</div></div>
+    <div class='kpi slate'><div class='n'>309 <small>/ 76%</small></div><div class='l'>来源未知（第一大问题）</div></div>
+    <div class='kpi coral'><div class='n'>7</div><div class='l'>安全风险（需优先处理）</div></div>
+    <div class='kpi mint'><div class='n'>61</div><div class='l'>完全健康的 Skill</div></div>
+  </div>
+
+  <!-- page 0: mosaic -->
+  <div class='page on' id='p0'>
+    <div class='page-h'>
+      <h2>全景瓦片图 — 一眼看清问题在哪</h2>
+      <p>每个小方块是一个 Skill，颜色代表它<b style='color:var(--ink)'>最严重</b>的问题。按来源目录分泳道排列，让你直接看到：<b style='color:var(--slate)'>来源未知</b>像灰潮一样淹没了大部分目录，而绿色（健康）只集中在你亲手维护的少数目录里。</p>
+    </div>
+    <div class='legend' id='legend0'></div>
+    <div class='stage'>
+      <div class='stage-h'>
+        <b>409 个 Skill · 按来源目录分泳道</b>
+        <div class='sub'>悬浮方块查看详情 · 点击图例聚焦某类问题</div>
+      </div>
+      <div class='stage-cap'>排序：问题数多的目录在上。泳道内按问题严重度降序 → 红色的安全风险永远排最前。</div>
+      <div id='mosaic'></div>
+    </div>
+  </div>
+
+  <!-- page 1: composition -->
+  <div class='page' id='p1'>
+    <div class='page-h'>
+      <h2>问题构成 — 问题有多重</h2>
+      <p>左：全部 409 个 Skill 按「最严重问题」的构成。右：每个来源目录里健康（绿）与问题（其余色）的比例 —— 一眼看出哪些目录是重灾区。</p>
+    </div>
+    <div class='stage'>
+      <div class='stage-h'><b>总体构成</b><div class='sub'>按每个 Skill 最严重的问题计</div></div>
+      <div class='donut-wrap'>
+        <div class='donut'><svg id='donutSvg'></svg><div class='center'><div><b id='donutTotal'>0</b><span>有问题</span></div></div></div>
+        <div class='donut-legend' id='donutLegend'></div>
+      </div>
+      <div class='stage-h' style='margin-top:26px'><b>各来源目录的健康比例</b><div class='sub'>条 = 该目录的 Skill 数</div></div>
+      <div class='sbars' id='sbars'></div>
+    </div>
+  </div>
+
+  <!-- page 2: matrix -->
+  <div class='page' id='p2'>
+    <div class='page-h'>
+      <h2>来源 × 问题矩阵 — 锁定重灾目录</h2>
+      <p>行 = 来源目录，列 = 问题类别，格子里是数量。颜色越深问题越多。它直接回答「<b style='color:var(--ink)'>问题到底集中在哪几个目录</b>」——比如 <code style='font-family:var(--fm);font-size:12px'>anfe-infra/skills</code> 一家就贡献了 103 个来源未知。</p>
+    </div>
+    <div class='stage'>
+      <div class='stage-h'><b>Top 12 来源目录 × 6 类问题</b><div class='sub'>值 = 该目录下此问题的 Skill 数</div></div>
+      <div class='mx' id='matrix'></div>
+    </div>
+  </div>
+
+  <div class='note' style='margin-top:6px'>
+    <b>设计意图：</b>这条「问题全景」和之前的「关系图谱」是两张互补的图 —— 图谱回答 <b>Skill 之间有什么关系</b>（线 / 边），全景回答 <b>每个 Skill 自身有什么问题</b>（色块 / 面积）。全景用<b>面积和颜色密度</b>而非线条来表达，是为了让「309 / 409 来源未知」这种<b>比例失衡</b>被一眼看到。治理前灰潮一片，治理后应看到绿色占比显著上升、重灾目录（anfe-infra / qoder / qwenworkcn）的灰块被绿色替换。
+  </div>
+</div>
+
+<div class='tip' id='tip'></div>
+
+<script>
+const LANES = [{"src": "~/Desktop/project/anfe-infra/skills", "n": 104, "tiles": [{"k": "weak", "n": "cors-solutions"}, {"k": "unk", "n": "a-design-h5"}, {"k": "unk", "n": "accessibility-a11y"}, {"k": "unk", "n": "anfe-cicd"}, {"k": "unk", "n": "anfe-cicd"}, {"k": "unk", "n": "anfe-cicd-deploy"}, {"k": "unk", "n": "anfe-cicd-deploy"}, {"k": "unk", "n": "anfe-cicd-iteration"}, {"k": "unk", "n": "anfe-cicd-iteration"}, {"k": "unk", "n": "anfe-cicd-mr"}, {"k": "unk", "n": "anfe-cicd-mr"}, {"k": "unk", "n": "anfe-components"}, {"k": "unk", "n": "anfe-utils-guiding"}, {"k": "unk", "n": "anneng-ui"}, {"k": "unk", "n": "ant-design-vue"}, {"k": "unk", "n": "antdv"}, {"k": "unk", "n": "api-checklist"}, {"k": "unk", "n": "api-contract-guard"}, {"k": "unk", "n": "api-data-fetching"}, {"k": "unk", "n": "api-docs"}, {"k": "unk", "n": "api-extraction"}, {"k": "unk", "n": "arms-rum-integration"}, {"k": "unk", "n": "ask-user-push"}, {"k": "unk", "n": "axios"}, {"k": "unk", "n": "browser-web-api"}, {"k": "unk", "n": "build-troubleshooting"}, {"k": "unk", "n": "business-flow-analyzer"}, {"k": "unk", "n": "code-commit-review"}, {"k": "unk", "n": "compatibility-issues"}, {"k": "unk", "n": "component-checker"}, {"k": "unk", "n": "css-style"}, {"k": "unk", "n": "dayjs"}, {"k": "unk", "n": "debugging-techniques"}, {"k": "unk", "n": "deployment-issues"}, {"k": "unk", "n": "element-plus"}, {"k": "unk", "n": "enum-alignment-check"}, {"k": "unk", "n": "error-handling"}, {"k": "unk", "n": "feishu-bug-fixer"}, {"k": "unk", "n": "feishu-node-duration"}, {"k": "unk", "n": "feishu-remote-command"}, {"k": "unk", "n": "feishu-story-tasks"}, {"k": "unk", "n": "feishu-story-tasks"}, {"k": "unk", "n": "feishu-wiki-strikethrough-patch"}, {"k": "unk", "n": "figma-implement-design"}, {"k": "unk", "n": "form-handling"}, {"k": "unk", "n": "ftp-page"}, {"k": "unk", "n": "git-commit-convention"}, {"k": "unk", "n": "html-css-core"}, {"k": "unk", "n": "http-networking"}, {"k": "unk", "n": "i18n-practice"}, {"k": "unk", "n": "image-extraction-router"}, {"k": "unk", "n": "javascript-core"}, {"k": "unk", "n": "javascript-style"}, {"k": "unk", "n": "lark-chat-analysis"}, {"k": "unk", "n": "lark-chat-bug-fixer"}, {"k": "unk", "n": "lark-doc-deep-analysis"}, {"k": "unk", "n": "lodash-es"}, {"k": "unk", "n": "memory-leak-debugging"}, {"k": "unk", "n": "new-requirement-workflow"}, {"k": "unk", "n": "no-assumption-coding"}, {"k": "unk", "n": "page-verify"}, {"k": "unk", "n": "parsing-xmind"}, {"k": "unk", "n": "performance-basics"}, {"k": "unk", "n": "performance-optimization"}, {"k": "unk", "n": "pinia"}, {"k": "unk", "n": "pr-desc"}, {"k": "unk", "n": "prd-annotate"}, {"k": "unk", "n": "prd-scope-audit"}, {"k": "unk", "n": "prd-task-breakdown"}, {"k": "unk", "n": "prd-to-fe-page-tasks"}, {"k": "unk", "n": "pre-commit-auto-review"}, {"k": "unk", "n": "project-insight"}, {"k": "unk", "n": "project-structure"}, {"k": "unk", "n": "qoder-selfcheck"}, {"k": "unk", "n": "req-spec-flow"}, {"k": "unk", "n": "responsive-mobile"}, {"k": "unk", "n": "route-topology-mapping"}, {"k": "unk", "n": "scope-lock-checkpoint"}, {"k": "unk", "n": "sdd-to-fe-tech-plan"}, {"k": "unk", "n": "sdd-writer"}, {"k": "unk", "n": "seo-optimization"}, {"k": "unk", "n": "shared-component-impact-assessment"}, {"k": "unk", "n": "smoke-test-bug-fix-loop"}, {"k": "unk", "n": "stability-analysis"}, {"k": "unk", "n": "stability-checklist"}, {"k": "unk", "n": "tech-doc-layout"}, {"k": "unk", "n": "typescript-core"}, {"k": "unk", "n": "typescript-errors"}, {"k": "unk", "n": "typescript-style"}, {"k": "unk", "n": "umi-ant-design"}, {"k": "unk", "n": "vite"}, {"k": "unk", "n": "vue-component-design"}, {"k": "unk", "n": "vue-component-style"}, {"k": "unk", "n": "vue-router"}, {"k": "unk", "n": "vue3-core"}, {"k": "unk", "n": "vueuse"}, {"k": "unk", "n": "web-security"}, {"k": "unk", "n": "webpack-essentials"}, {"k": "unk", "n": "weekly-task-progress"}, {"k": "unk", "n": "white-screen-debugging"}, {"k": "unk", "n": "workflow-auto-recovery"}, {"k": "unk", "n": "workflow-timing-report"}, {"k": "unk", "n": "xmind-smoke-test"}, {"k": "unk", "n": "yapi-doc-reader"}]}, {"src": "~/.qwenworkcn/skills", "n": 61, "tiles": [{"k": "sec", "n": "dingtalk-aitable"}, {"k": "weak", "n": "lark-approval"}, {"k": "weak", "n": "lark-attendance"}, {"k": "unk", "n": "create-skill"}, {"k": "unk", "n": "dingtalk-aicard"}, {"k": "unk", "n": "dingtalk-aisearch"}, {"k": "unk", "n": "dingtalk-calendar"}, {"k": "unk", "n": "dingtalk-chat"}, {"k": "unk", "n": "dingtalk-contact"}, {"k": "unk", "n": "dingtalk-doc"}, {"k": "unk", "n": "dingtalk-drive"}, {"k": "unk", "n": "dingtalk-event"}, {"k": "unk", "n": "dingtalk-mail"}, {"k": "unk", "n": "dingtalk-minutes"}, {"k": "unk", "n": "dingtalk-misc"}, {"k": "unk", "n": "dingtalk-shared"}, {"k": "unk", "n": "dingtalk-tag"}, {"k": "unk", "n": "dingtalk-todo"}, {"k": "unk", "n": "dingtalk-wiki"}, {"k": "unk", "n": "docx"}, {"k": "unk", "n": "environment-packages"}, {"k": "unk", "n": "humanizer-zh"}, {"k": "unk", "n": "media-generation"}, {"k": "unk", "n": "media-generation-ecommerce"}, {"k": "unk", "n": "media-generation-premium"}, {"k": "unk", "n": "media-read"}, {"k": "unk", "n": "pdf"}, {"k": "unk", "n": "plugin-creator"}, {"k": "unk", "n": "pptx"}, {"k": "unk", "n": "qw-app"}, {"k": "unk", "n": "qw-pages"}, {"k": "unk", "n": "qw-pages-supabase"}, {"k": "unk", "n": "qwenwork-guidance"}, {"k": "unk", "n": "structured-longform-writing"}, {"k": "unk", "n": "web-search"}, {"k": "unk", "n": "xlsx"}, {"k": "ok", "n": "find-skills"}, {"k": "ok", "n": "lark-apps"}, {"k": "ok", "n": "lark-base"}, {"k": "ok", "n": "lark-calendar"}, {"k": "ok", "n": "lark-contact"}, {"k": "ok", "n": "lark-doc"}, {"k": "ok", "n": "lark-drive"}, {"k": "ok", "n": "lark-event"}, {"k": "ok", "n": "lark-im"}, {"k": "ok", "n": "lark-mail"}, {"k": "ok", "n": "lark-markdown"}, {"k": "ok", "n": "lark-minutes"}, {"k": "ok", "n": "lark-okr"}, {"k": "ok", "n": "lark-openapi-explorer"}, {"k": "ok", "n": "lark-shared"}, {"k": "ok", "n": "lark-sheets"}, {"k": "ok", "n": "lark-skill-maker"}, {"k": "ok", "n": "lark-slides"}, {"k": "ok", "n": "lark-task"}, {"k": "ok", "n": "lark-vc"}, {"k": "ok", "n": "lark-vc-agent"}, {"k": "ok", "n": "lark-whiteboard"}, {"k": "ok", "n": "lark-wiki"}, {"k": "ok", "n": "lark-workflow-meeting-summary"}, {"k": "ok", "n": "lark-workflow-standup-report"}]}, {"src": "~/.qoder/skills", "n": 55, "tiles": [{"k": "unk", "n": "anfe-cicd"}, {"k": "unk", "n": "anfe-cicd-deploy"}, {"k": "unk", "n": "anfe-cicd-iteration"}, {"k": "unk", "n": "anfe-cicd-mr"}, {"k": "unk", "n": "api-checklist"}, {"k": "unk", "n": "api-contract-guard"}, {"k": "unk", "n": "api-docs"}, {"k": "unk", "n": "api-extraction"}, {"k": "unk", "n": "arms-rum-integration"}, {"k": "unk", "n": "ask-user-push"}, {"k": "unk", "n": "business-flow-analyzer"}, {"k": "unk", "n": "change-handoff-doc"}, {"k": "unk", "n": "code-commit-review"}, {"k": "unk", "n": "component-checker"}, {"k": "unk", "n": "enum-alignment-check"}, {"k": "unk", "n": "fe-ai-monthly-report"}, {"k": "unk", "n": "fe-reuse-guard"}, {"k": "unk", "n": "feishu-bug-fixer"}, {"k": "unk", "n": "feishu-node-duration"}, {"k": "unk", "n": "feishu-remote-command"}, {"k": "unk", "n": "feishu-story-tasks"}, {"k": "unk", "n": "feishu-wiki-strikethrough-patch"}, {"k": "unk", "n": "figma-implement-design"}, {"k": "unk", "n": "image-extraction-router"}, {"k": "unk", "n": "lark-chat-analysis"}, {"k": "unk", "n": "lark-chat-bug-fixer"}, {"k": "unk", "n": "lark-doc-deep-analysis"}, {"k": "unk", "n": "new-requirement-workflow"}, {"k": "unk", "n": "no-assumption-coding"}, {"k": "unk", "n": "page-verify"}, {"k": "unk", "n": "parsing-xmind"}, {"k": "unk", "n": "pr-desc"}, {"k": "unk", "n": "prd-annotate"}, {"k": "unk", "n": "prd-scope-audit"}, {"k": "unk", "n": "prd-task-breakdown"}, {"k": "unk", "n": "prd-to-fe-page-tasks"}, {"k": "unk", "n": "pre-commit-auto-review"}, {"k": "unk", "n": "project-insight"}, {"k": "unk", "n": "qoder-selfcheck"}, {"k": "unk", "n": "req-spec-flow"}, {"k": "unk", "n": "route-topology-mapping"}, {"k": "unk", "n": "scope-lock-checkpoint"}, {"k": "unk", "n": "sdd-to-fe-tech-plan"}, {"k": "unk", "n": "sdd-writer"}, {"k": "unk", "n": "shared-component-impact-assessment"}, {"k": "unk", "n": "smoke-test-bug-fix-loop"}, {"k": "unk", "n": "stability-analysis"}, {"k": "unk", "n": "stability-checklist"}, {"k": "unk", "n": "stability-solutions"}, {"k": "unk", "n": "tech-doc-layout"}, {"k": "unk", "n": "weekly-task-progress"}, {"k": "unk", "n": "workflow-auto-recovery"}, {"k": "unk", "n": "workflow-timing-report"}, {"k": "unk", "n": "xmind-smoke-test"}, {"k": "unk", "n": "yapi-doc-reader"}]}, {"src": "~/.agents/skills", "n": 44, "tiles": [{"k": "sec", "n": "treg"}, {"k": "brk", "n": "frontend-design"}, {"k": "brk", "n": "magpie-quota"}, {"k": "weak", "n": "design-taste-frontend"}, {"k": "weak", "n": "lark-attendance"}, {"k": "weak", "n": "lark-meeting"}, {"k": "unk", "n": "alma-send-file"}, {"k": "unk", "n": "ego-browser"}, {"k": "unk", "n": "lead"}, {"k": "unk", "n": "orca-cli"}, {"k": "unk", "n": "orchestration"}, {"k": "unk", "n": "skill-creator"}, {"k": "unk", "n": "swarm"}, {"k": "ok", "n": "find-skills"}, {"k": "ok", "n": "grill-me"}, {"k": "ok", "n": "html-ppt"}, {"k": "ok", "n": "lark-approval"}, {"k": "ok", "n": "lark-apps"}, {"k": "ok", "n": "lark-base"}, {"k": "ok", "n": "lark-calendar"}, {"k": "ok", "n": "lark-contact"}, {"k": "ok", "n": "lark-doc"}, {"k": "ok", "n": "lark-drive"}, {"k": "ok", "n": "lark-event"}, {"k": "ok", "n": "lark-im"}, {"k": "ok", "n": "lark-mail"}, {"k": "ok", "n": "lark-markdown"}, {"k": "ok", "n": "lark-minutes"}, {"k": "ok", "n": "lark-note"}, {"k": "ok", "n": "lark-okr"}, {"k": "ok", "n": "lark-openapi-explorer"}, {"k": "ok", "n": "lark-shared"}, {"k": "ok", "n": "lark-sheets"}, {"k": "ok", "n": "lark-skill-maker"}, {"k": "ok", "n": "lark-slides"}, {"k": "ok", "n": "lark-task"}, {"k": "ok", "n": "lark-vc"}, {"k": "ok", "n": "lark-vc-agent"}, {"k": "ok", "n": "lark-whiteboard"}, {"k": "ok", "n": "lark-wiki"}, {"k": "ok", "n": "lark-workflow-meeting-summary"}, {"k": "ok", "n": "lark-workflow-standup-report"}, {"k": "ok", "n": "magpie-api"}, {"k": "ok", "n": "meegle"}]}, {"src": "~/.hermes/profiles/mimi/skills", "n": 44, "tiles": [{"k": "sec", "n": "github"}, {"k": "sec", "n": "hermes-agent"}, {"k": "sec", "n": "xurl"}, {"k": "weak", "n": "apple-reminders"}, {"k": "weak", "n": "architecture-diagram"}, {"k": "weak", "n": "claude-design"}, {"k": "weak", "n": "codebase-inspection"}, {"k": "weak", "n": "computer-use"}, {"k": "weak", "n": "document-to-action-items"}, {"k": "weak", "n": "findmy"}, {"k": "weak", "n": "himalaya"}, {"k": "weak", "n": "manim-video"}, {"k": "weak", "n": "maps"}, {"k": "weak", "n": "p5js"}, {"k": "weak", "n": "requesting-code-review"}, {"k": "weak", "n": "sdlc-review"}, {"k": "weak", "n": "simplify-code"}, {"k": "weak", "n": "songwriting-and-ai-music"}, {"k": "weak", "n": "teams-meeting-pipeline"}, {"k": "weak", "n": "test-driven-development"}, {"k": "weak", "n": "weekly-review-planning"}, {"k": "weak", "n": "youtube-content"}, {"k": "dup", "n": "claude-code"}, {"k": "dup", "n": "codex"}, {"k": "unk", "n": "apple-notes"}, {"k": "unk", "n": "arxiv"}, {"k": "unk", "n": "ascii-video"}, {"k": "unk", "n": "baoyu-infographic"}, {"k": "unk", "n": "blocked-page-recovery"}, {"k": "unk", "n": "competitor-news-monitor"}, {"k": "unk", "n": "dogfood"}, {"k": "unk", "n": "email-inbox-triage"}, {"k": "unk", "n": "google-workspace"}, {"k": "unk", "n": "grounded-citations"}, {"k": "unk", "n": "humanizer"}, {"k": "unk", "n": "imessage"}, {"k": "unk", "n": "meeting-action-items"}, {"k": "unk", "n": "microsoft-office"}, {"k": "unk", "n": "obsidian"}, {"k": "unk", "n": "pdf"}, {"k": "unk", "n": "popular-web-designs"}, {"k": "unk", "n": "product-price-monitor"}, {"k": "unk", "n": "spike"}, {"k": "unk", "n": "systematic-debugging"}]}, {"src": "~/Desktop/personal/前端AI工作流看板-源码/skills", "n": 16, "tiles": [{"k": "unk", "n": "antd-table-guide"}, {"k": "unk", "n": "app-diagnose"}, {"k": "unk", "n": "brainstorm"}, {"k": "unk", "n": "caveman"}, {"k": "unk", "n": "design-polish"}, {"k": "unk", "n": "frontend-design"}, {"k": "unk", "n": "i18n"}, {"k": "unk", "n": "impeccable"}, {"k": "unk", "n": "improve-codebase-architecture"}, {"k": "unk", "n": "karpathy-guidelines"}, {"k": "unk", "n": "qa"}, {"k": "unk", "n": "react-hook-best-practices"}, {"k": "unk", "n": "request-refactor-plan"}, {"k": "unk", "n": "skill-creator"}, {"k": "unk", "n": "to-prd"}, {"k": "unk", "n": "zoom-out"}]}, {"src": "~/Desktop/project/anneng-boostrap-ui/.cursor/skills", "n": 7, "tiles": [{"k": "unk", "n": "cr-report"}, {"k": "unk", "n": "filter-column-order-check"}, {"k": "unk", "n": "openspec-apply-change"}, {"k": "unk", "n": "openspec-archive-change"}, {"k": "unk", "n": "openspec-explore"}, {"k": "unk", "n": "openspec-propose"}, {"k": "unk", "n": "requirement-visual-ai-workflow"}]}, {"src": "~/Desktop/project/ltc-new/.cursor/skills", "n": 7, "tiles": [{"k": "unk", "n": "arms-rum-integration"}, {"k": "unk", "n": "feishu-wiki-strikethrough-patch"}, {"k": "unk", "n": "new-requirement-workflow"}, {"k": "unk", "n": "prd-scope-audit"}, {"k": "unk", "n": "req-spec-flow"}, {"k": "unk", "n": "scope-lock-checkpoint"}, {"k": "unk", "n": "sdd-writer"}]}, {"src": "~/Desktop/project/anneng-boostrap-ui/.qoder/skills", "n": 7, "tiles": [{"k": "unk", "n": "cr-report"}, {"k": "unk", "n": "filter-column-order-check"}, {"k": "unk", "n": "openspec-apply-change"}, {"k": "unk", "n": "openspec-archive-change"}, {"k": "unk", "n": "openspec-explore"}, {"k": "unk", "n": "openspec-propose"}, {"k": "unk", "n": "requirement-visual-ai-workflow"}]}, {"src": "~/Desktop/project/ltc-new/.qoder/skills", "n": 7, "tiles": [{"k": "unk", "n": "feishu-wiki-strikethrough-patch"}, {"k": "unk", "n": "new-requirement-workflow"}, {"k": "unk", "n": "prd-scope-audit"}, {"k": "unk", "n": "req-spec-flow"}, {"k": "unk", "n": "scope-lock-checkpoint"}, {"k": "unk", "n": "sdd-writer"}, {"k": "unk", "n": "simple-page-restructure-skill"}]}, {"src": "~/Desktop/personal/skills-playground", "n": 6, "tiles": [{"k": "unk", "n": "ai-workflow-dashboard"}, {"k": "unk", "n": "fe-efficiency-metrics"}, {"k": "unk", "n": "frontend-effort-estimator"}, {"k": "unk", "n": "frontend-weekly-briefing"}, {"k": "unk", "n": "stability-analysis"}, {"k": "unk", "n": "stability-solutions"}]}, {"src": "~/.claude/skills", "n": 5, "tiles": [{"k": "sec", "n": "treg"}, {"k": "weak", "n": "grill-me"}, {"k": "ok", "n": "lark-base"}, {"k": "ok", "n": "lark-doc"}, {"k": "ok", "n": "lark-im"}]}, {"src": "~/.codex/skills", "n": 5, "tiles": [{"k": "unk", "n": "imagegen"}, {"k": "unk", "n": "openai-docs"}, {"k": "unk", "n": "review-agent"}, {"k": "unk", "n": "skill-creator"}, {"k": "unk", "n": "skill-installer"}]}, {"src": "~/.tds/codex-home/skills", "n": 5, "tiles": [{"k": "unk", "n": "imagegen"}, {"k": "unk", "n": "openai-docs"}, {"k": "unk", "n": "review-agent"}, {"k": "unk", "n": "skill-creator"}, {"k": "unk", "n": "skill-installer"}]}, {"src": "~/Desktop/project/anneng-boostrap-ui/tmp/.cursor/skills", "n": 5, "tiles": [{"k": "unk", "n": "sdd-audit"}, {"k": "unk", "n": "sdd-evolve"}, {"k": "unk", "n": "sdd-implementation"}, {"k": "unk", "n": "sdd-planning"}, {"k": "unk", "n": "sdd-research"}]}, {"src": "~/Desktop/project/skills-playground", "n": 4, "tiles": [{"k": "unk", "n": "ai-workflow-dashboard"}, {"k": "unk", "n": "fe-efficiency-metrics"}, {"k": "unk", "n": "frontend-ai-weekly"}, {"k": "unk", "n": "frontend-effort-estimator"}]}, {"src": "其他（散落目录，各 <4 个）", "n": 27, "tiles": [{"k": "sec", "n": "xurl"}, {"k": "weak", "n": "lark-cli"}, {"k": "weak", "n": "lark-cli"}, {"k": "unk", "n": "PPT大王"}, {"k": "unk", "n": "anfe-components"}, {"k": "unk", "n": "antdv"}, {"k": "unk", "n": "code-quality-scan-analysis"}, {"k": "unk", "n": "cr-report"}, {"k": "unk", "n": "cr-report"}, {"k": "unk", "n": "design-taste-frontend"}, {"k": "unk", "n": "feishu-bitable-butler"}, {"k": "unk", "n": "feishu-doc-ai-writer"}, {"k": "unk", "n": "frontend-weekly-briefing"}, {"k": "unk", "n": "pdfkit-py"}, {"k": "unk", "n": "project-init"}, {"k": "unk", "n": "project-init"}, {"k": "unk", "n": "screenshot"}, {"k": "unk", "n": "stability-analysis"}, {"k": "unk", "n": "stability-solutions"}, {"k": "unk", "n": "utils-method-sync"}, {"k": "unk", "n": "vue"}, {"k": "unk", "n": "vue-best-practices"}, {"k": "unk", "n": "对话提炼工作流"}, {"k": "unk", "n": "本机Agent状态盘点"}, {"k": "unk", "n": "桌面应用状态读取"}, {"k": "ok", "n": "frontend-ai-weekly"}, {"k": "ok", "n": "lark-apps"}]}];
+const MATRIX = {"sources": [{"src": "~/Desktop/project/anfe-infra/skills", "counts": [0, 0, 1, 103, 0, 0], "total": 104}, {"src": "~/.qwenworkcn/skills", "counts": [1, 0, 2, 33, 0, 25], "total": 61}, {"src": "~/.qoder/skills", "counts": [0, 0, 0, 55, 0, 0], "total": 55}, {"src": "~/.agents/skills", "counts": [1, 2, 3, 7, 0, 31], "total": 44}, {"src": "~/.hermes/profiles/mimi/skills", "counts": [3, 0, 19, 20, 2, 0], "total": 44}, {"src": "~/Desktop/personal/前端AI工作流看板-源码/skills", "counts": [0, 0, 0, 16, 0, 0], "total": 16}, {"src": "~/Desktop/project/anneng-boostrap-ui/.cursor/skills", "counts": [0, 0, 0, 7, 0, 0], "total": 7}, {"src": "~/Desktop/project/ltc-new/.cursor/skills", "counts": [0, 0, 0, 7, 0, 0], "total": 7}, {"src": "~/Desktop/project/anneng-boostrap-ui/.qoder/skills", "counts": [0, 0, 0, 7, 0, 0], "total": 7}, {"src": "~/Desktop/project/ltc-new/.qoder/skills", "counts": [0, 0, 0, 7, 0, 0], "total": 7}, {"src": "~/Desktop/personal/skills-playground", "counts": [0, 0, 0, 6, 0, 0], "total": 6}, {"src": "~/.claude/skills", "counts": [1, 0, 1, 0, 0, 3], "total": 5}], "kinds": ["sec", "brk", "weak", "unk", "dup", "ok"]};
+const KIND = {
+  sec:  {label:'安全风险', c:'#FF5A4E', s:'#FFE2DE', rank:0},
+  brk:  {label:'断链',     c:'#FF8A3D', s:'#FFE8D6', rank:1},
+  weak: {label:'描述过弱', c:'#2F6BFF', s:'#DEE8FF', rank:2},
+  dup:  {label:'重复',     c:'#8B6BFF', s:'#E9E2FF', rank:3},
+  unk:  {label:'来源未知', c:'#7C8AB0', s:'#E6EAF4', rank:4},
+  ok:   {label:'健康',     c:'#14C99A', s:'#D4F6EB', rank:5},
+};
+const KIND_ORDER = ['sec','brk','weak','dup','unk','ok'];
+const totalSkills = LANES.reduce((a,l)=>a+l.n,0);
+let focus = null;
+
+// ---- theme ----
+const root = document.documentElement;
+document.getElementById('theme').onclick = () => {
+  root.dataset.theme = root.dataset.theme==='light' ? 'dark' : 'light';
+};
+
+// ---- seg ----
+const seg = document.getElementById('seg'), segInd = document.getElementById('segInd');
+const pages = ['p0','p1','p2'];
+function moveSeg(){
+  const btns = [...seg.querySelectorAll('button')];
+  const on = btns.find(b=>b.classList.contains('on'));
+  segInd.style.width = on.offsetWidth+'px';
+  segInd.style.transform = 'translateX('+on.offsetLeft+'px)';
+  btns.forEach((b,i)=>pages[i] && (document.getElementById(pages[i]).classList.toggle('on', b===on)));
+}
+seg.querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));
+  moveSeg();
+});
+window.addEventListener('resize', moveSeg);
+
+// ---- legend (page 0) ----
+const legend0 = document.getElementById('legend0');
+KIND_ORDER.forEach(k=>{
+  const cnt = LANES.reduce((a,l)=>a+l.tiles.filter(t=>t.k===k).length,0);
+  const el = document.createElement('span');
+  el.className='lg'; el.dataset.k=k;
+  el.innerHTML = '<span class="dot" style="background:'+KIND[k].c+'"></span>'+KIND[k].label+' <b>'+cnt+'</b>';
+  el.onclick = ()=>{
+    focus = focus===k ? null : k;
+    renderLegend(); renderMosaic();
+  };
+  legend0.appendChild(el);
+});
+legend0.insertAdjacentHTML('beforeend','<span class="spacer"></span><span class="lg" style="pointer-events:none"><b>合计 '+totalSkills+'</b></span>');
+function renderLegend(){
+  [...legend0.querySelectorAll('.lg[data-k]')].forEach(el=>{
+    const k=el.dataset.k;
+    el.classList.toggle('off', focus && focus!==k);
+  });
+}
+
+// ---- mosaic ----
+const mosaic = document.getElementById('mosaic');
+function renderMosaic(){
+  mosaic.innerHTML='';
+  LANES.forEach(lane=>{
+    const wrap = document.createElement('div'); wrap.className='lane';
+    const counts = {};
+    KIND_ORDER.forEach(k=>counts[k]=lane.tiles.filter(t=>t.k===k).length);
+    let barHtml=''; let acc=0;
+    KIND_ORDER.forEach(k=>{
+      const p = lane.n ? counts[k]/lane.n*100 : 0;
+      if(counts[k]) barHtml += '<i style="width:'+p+'%;background:'+KIND[k].c+'"></i>';
+    });
+    wrap.innerHTML = '<div class="lane-h"><span class="name">'+lane.src+'</span><span class="cnt">'+lane.n+'</span><div class="bar">'+barHtml+'</div></div><div class="tiles"></div>';
+    const tilesEl = wrap.querySelector('.tiles');
+    lane.tiles.forEach(t=>{
+      const d=document.createElement('div'); d.className='tile';
+      d.style.background = KIND[t.k].c;
+      if(focus && t.k!==focus) d.classList.add('off');
+      d.onmouseenter=(e)=>{
+        const ti=document.getElementById('tip');
+        ti.innerHTML='<div class="tn">'+t.n+'</div><span class="tk" style="background:'+KIND[t.k].c+';color:#fff">'+KIND[t.k].label+'</span><div class="ts">'+lane.src+'</div>';
+        ti.classList.add('on');
+        moveTip(e);
+      };
+      d.onmousemove=moveTip;
+      d.onmouseleave=()=>document.getElementById('tip').classList.remove('on');
+      tilesEl.appendChild(d);
+    });
+    mosaic.appendChild(wrap);
+  });
+}
+function moveTip(e){
+  const ti=document.getElementById('tip');
+  const r=ti.getBoundingClientRect();
+  let x=e.clientX+14, y=e.clientY+16;
+  if(x+r.width>innerWidth-8) x=e.clientX-r.width-14;
+  if(y+r.height>innerHeight-8) y=e.clientY-r.height-14;
+  ti.style.left=x+'px'; ti.style.top=y+'px';
+}
+
+// ---- donut (page 1) ----
+(function(){
+  const svg=document.getElementById('donutSvg');
+  const R=100, C=2*Math.PI*R, cx=115, cy=115;
+  const counts={}; KIND_ORDER.forEach(k=>counts[k]=LANES.reduce((a,l)=>a+l.tiles.filter(t=>t.k===k).length,0));
+  const bad = totalSkills - counts.ok;
+  document.getElementById('donutTotal').textContent = bad;
+  let off=0;
+  const segs=KIND_ORDER.filter(k=>k!=='ok'&&counts[k]>0);
+  segs.forEach(k=>{
+    const frac=counts[k]/totalSkills;
+    const el=document.createElementNS('http://www.w3.org/2000/svg','circle');
+    el.setAttribute('cx',cx); el.setAttribute('cy',cy); el.setAttribute('r',R);
+    el.setAttribute('fill','none'); el.setAttribute('stroke',KIND[k].c);
+    el.setAttribute('stroke-width','34');
+    el.setAttribute('stroke-dasharray',(frac*C-2)+' '+(C-frac*C+2));
+    el.setAttribute('stroke-dashoffset',String(-off*C));
+    el.style.transition='stroke-dasharray .8s cubic-bezier(.3,1.2,.5,1),stroke-dashoffset .8s';
+    svg.appendChild(el); off+=frac;
+  });
+  const lg=document.getElementById('donutLegend');
+  const order=['unk','weak','sec','brk','dup'];
+  order.forEach(k=>{
+    const el=document.createElement('div'); el.className='dl';
+    el.innerHTML='<span class="dot" style="background:'+KIND[k].c+'"></span><span class="nm">'+KIND[k].label+'</span><b>'+counts[k]+'</b><span class="pct">'+Math.round(counts[k]/totalSkills*100)+'%</span>';
+    lg.appendChild(el);
+  });
+  const okEl=document.createElement('div'); okEl.className='dl';
+  okEl.innerHTML='<span class="dot" style="background:'+KIND.ok.c+'"></span><span class="nm">健康（无问题）</span><b>'+counts.ok+'</b><span class="pct">'+Math.round(counts.ok/totalSkills*100)+'%</span>';
+  lg.appendChild(okEl);
+})();
+
+// ---- source bars (page 1) ----
+(function(){
+  const sb=document.getElementById('sbars');
+  const lanes=[...LANES].sort((a,b)=>b.n-a.n).slice(0,9);
+  lanes.forEach(lane=>{
+    const el=document.createElement('div'); el.className='sbar';
+    let bar=''; KIND_ORDER.forEach(k=>{
+      const c=lane.tiles.filter(t=>t.k===k).length;
+      if(c) bar+='<i style="width:'+(c/lane.n*100)+'%;background:'+KIND[k].c+'" title="'+KIND[k].label+' '+c+'"></i>';
+    });
+    el.innerHTML='<span class="nm">'+lane.src+'</span><div class="track">'+bar+'</div><span class="n">'+lane.n+'</span>';
+    sb.appendChild(el);
+  });
+})();
+
+// ---- matrix (page 2) ----
+(function(){
+  const mx=document.getElementById('matrix');
+  const cols=['sec','brk','weak','unk','dup','ok'];
+  let h='<table><thead><tr><th class="row">来源目录</th>';
+  cols.forEach(k=>h+='<th style="color:'+KIND[k].c+'">'+KIND[k].label+'</th>');
+  h+='<th>合计</th></tr></thead><tbody>';
+  MATRIX.sources.forEach(row=>{
+    h+='<tr><th class="row" title="'+row.src+'">'+row.src+'</th>';
+    const mxv=Math.max(...row.counts);
+    cols.forEach((k,i)=>{
+      const v=row.counts[i];
+      const bg = v===0 ? 'var(--slate-s)' : KIND[k].s;
+      const alpha = v===0 ? 0 : 0.25+0.75*(v/mxv);
+      h+='<td class="'+(v===0?'zero':'')+'" style="background:'+bg+';opacity:'+(v===0?1:alpha)+'">'+(v||'—')+'</td>';
+    });
+    h+='<td class="tot">'+row.total+'</td></tr>';
+  });
+  h+='</tbody></table>';
+  mx.innerHTML=h;
+})();
+
+moveSeg();
+renderMosaic();
+</script>
+</body>
+</html>

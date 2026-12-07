@@ -169,8 +169,8 @@ button{font-family:inherit}
 .sk .sk2{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .num{font-size:12.5px;color:var(--ink2)}.num b{font:800 24px var(--fd);color:var(--ink);letter-spacing:-.03em;margin-right:2px}
 .num.z{color:var(--ink3)}
-.srcs{display:flex;gap:5px}
-.sp{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:99px}
+.srcs{display:flex;gap:5px;min-width:0}
+.sp{font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:99px;display:inline-block;max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}
 .sp.pi{background:var(--blue-s);color:var(--blue)}.sp.mg{background:var(--slate-s);color:var(--slate)}
 .empty{text-align:center;color:var(--ink3);padding:70px 0;font-size:15px}
 /* governance */
@@ -264,7 +264,7 @@ button{font-family:inherit}
 .cah{width:100%;display:flex;align-items:center;gap:12px;padding:10px 14px 10px 12px;border:1px solid var(--line);background:var(--paper);border-radius:22px;color:inherit;cursor:pointer;box-shadow:var(--sh);text-align:left;transition:border-color .2s}
 .cah:hover{border-color:var(--c)}
 .cah .cb{flex:none}
-.cah h3{font:800 20px var(--fd);letter-spacing:-.025em}
+.cah h3{font:800 20px var(--fd);letter-spacing:-.025em;min-width:0;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cah em{font:700 12px var(--fd);font-style:normal;background:var(--cs);color:var(--ink);padding:3px 11px;border-radius:99px}
 .cah .cw{font-size:12px;font-weight:600;color:var(--ink2);white-space:nowrap}
 .cv{flex:none;width:30px;height:30px;border-radius:50%;background:var(--slate-s);display:grid;place-items:center;color:var(--ink2);transition:transform .35s,background .25s,color .25s}

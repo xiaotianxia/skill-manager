@@ -5,12 +5,19 @@
 - apply_merge 先 create_backup 打包所有可写副本，校验通过才动手；每个副本改名 .bak → 建软链 → 复验，任何一步失败即回退
 - 目标 hub 必须是中立目录：拒绝 .app 内路径与引擎数据目录（~/.skill-manager）
 - 只动 user / project 层；内容不同的同名 skill 不会进候选（交给 same-name 规则处理）
+
+性能说明：候选发现要用 ALL_SCOPES 全量扫描（含只读来源，用于「展示不动它」），实测在几千个
+skill 的机器上单次扫描要 10+ 秒——绝大部分耗时在 scan_sources() 逐个解析 SKILL.md，真正算
+候选组（_groups）本身只要几十毫秒。短 TTL 缓存：同一引擎进程内，_DERIVE_TTL 秒内重复调用
+plan_merge 不重新扫描，直接复用上次结果——打开向导/切换候选/再打开一次都不用再等一轮扫描。
+执行收拢（apply_merge 成功写盘）之后立即失效缓存，保证下次拿到的是写盘后的最新状态。
 '''
 from __future__ import annotations
 
 import hashlib
 import os
 import shutil
+import time
 from typing import Any, Optional
 
 from . import backup as bk, config
@@ -24,6 +31,10 @@ ALL_SCOPES = ('user', 'project', 'plugin', 'builtin', 'runtime')
 WRITABLE_SCOPES = ('user', 'project')
 DEFAULT_HUB = os.path.join(config.home(), '.agents', 'skills')
 OP = 'merge-hub'
+
+# 短 TTL 缓存：避免每次打开向导都重新做一次全量扫描（实测单次 10+ 秒）。
+_DERIVE_TTL = 30.0
+_derive_cache: dict[str, Any] = {'at': 0.0, 'skills': None}
 
 
 class HubError(Exception):
@@ -44,11 +55,23 @@ def _writable(inst: dict[str, Any]) -> bool:
     return inst.get('scope') in WRITABLE_SCOPES and config.protect_reason_for_path(inst['path']) is None
 
 
-def _derive() -> list:
-    '''全范围发现 + 同内容归并，返回带 installs 的 skill 列表。'''
+def invalidate_derive_cache() -> None:
+    '''收拢写盘后、或任何需要强制重新扫描时调用，让下次 plan_merge 拿到最新磁盘状态。'''
+    _derive_cache['skills'] = None
+    _derive_cache['at'] = 0.0
+
+
+def _derive(force: bool = False) -> list:
+    '''全范围发现 + 同内容归并，返回带 installs 的 skill 列表。_DERIVE_TTL 秒内命中缓存直接返回。'''
+    now = time.time()
+    if not force and _derive_cache['skills'] is not None and now - _derive_cache['at'] < _DERIVE_TTL:
+        return _derive_cache['skills']
     sources, meta = build_sources_from_discovery(ALL_SCOPES)
     skills = scan_sources(sources, meta)
-    return merge_installs(skills)
+    skills = merge_installs(skills)
+    _derive_cache['skills'] = skills
+    _derive_cache['at'] = now
+    return skills
 
 
 def _groups(skills, hub: str) -> list[dict[str, Any]]:
@@ -144,6 +167,8 @@ def apply_merge(names: list[str], hub: Optional[str] = None, dry_run: bool = Tru
         results.append(_apply_group(g, hub, dry_run))
         if dry_run is False and results[-1].get('backup'):
             backup_stems.append(results[-1]['backup'])
+    if dry_run is False:
+        invalidate_derive_cache()                   # 写盘后强制下次重新扫描，拿到最新磁盘状态
     return {'dry_run': dry_run, 'hub': hub, 'results': results, 'backups': backup_stems}
 
 

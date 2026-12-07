@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang='zh' data-theme='light'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>Lynx — 来源徽章压缩 + 关系图谱 · 设计稿</title>
+<link rel='preconnect' href='https://fonts.googleapis.com'>
+<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>
+<link href='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap' rel='stylesheet'>
+<style>
+:root{--bg:#F3F6FF;--paper:#fff;--ink:#0B1F4D;--ink2:#4B5B86;--ink3:#8B97B8;--line:rgba(11,31,77,.09);--tick:#DDE5F7;--code:rgba(255,255,255,.75);--dock:rgba(255,255,255,.82);
+--blue:#2F6BFF;--cyan:#00C2FF;--sun:#FFC83D;--coral:#FF5A4E;--orange:#FF8A3D;--mint:#14C99A;--lilac:#8B6BFF;--slate:#7C8AB0;
+--blue-s:#DEE8FF;--sun-s:#FFF1C2;--coral-s:#FFE2DE;--orange-s:#FFE8D6;--mint-s:#D4F6EB;--lilac-s:#E9E2FF;--slate-s:#E6EAF4;
+--b1:#CFE3FF;--b2:#FFE7C7;--b3:#E3DBFF;
+--sh:0 1px 0 rgba(255,255,255,.9) inset,0 14px 34px -18px rgba(30,79,216,.28);
+--fd:'Bricolage Grotesque','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fb:'DM Sans','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fm:'DM Mono',ui-monospace,Menlo,monospace}
+[data-theme=dark]{--bg:#080F28;--paper:#101A3D;--ink:#EAF0FF;--ink2:#A3B1D6;--ink3:#6D7BA3;--line:rgba(180,200,255,.12);--tick:#22305E;--code:rgba(255,255,255,.09);--dock:rgba(16,26,61,.85);
+--blue-s:#1B2C63;--sun-s:#3A3010;--coral-s:#42201F;--orange-s:#42281A;--mint-s:#0F3A33;--lilac-s:#2B2354;--slate-s:#1F2A4C;--b1:#10236B;--b2:#2A1E3F;--b3:#1B1650;
+--sh:0 14px 34px -18px rgba(0,0,0,.6)}
+.t-coral{--c:var(--coral);--cs:var(--coral-s)}.t-orange{--c:var(--orange);--cs:var(--orange-s)}.t-blue{--c:var(--blue);--cs:var(--blue-s)}.t-slate{--c:var(--slate);--cs:var(--slate-s)}.t-sun{--c:var(--sun);--cs:var(--sun-s)}.t-lilac{--c:var(--lilac);--cs:var(--lilac-s)}.t-mint{--c:var(--mint);--cs:var(--mint-s)}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font-family:inherit}
+body{font-family:var(--fb);color:var(--ink);-webkit-font-smoothing:antialiased;min-height:100vh;background:radial-gradient(900px 520px at 6% -8%,var(--b1),transparent 62%),radial-gradient(760px 520px at 100% 0%,var(--b2),transparent 58%),radial-gradient(900px 640px at 62% 112%,var(--b3),transparent 62%),var(--bg);background-attachment:fixed;transition:background .4s}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;background-image:radial-gradient(var(--line) 1px,transparent 1px);background-size:22px 22px;mask-image:linear-gradient(180deg,#000,transparent 70%);-webkit-mask-image:linear-gradient(180deg,#000,transparent 70%)}
+.shell{position:relative;max-width:1180px;margin:0 auto;padding:22px 24px 90px}
+.top{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;gap:16px;margin:-22px -24px 0;padding:22px 24px 18px;flex-wrap:wrap;background:color-mix(in srgb,var(--bg) 78%,transparent);backdrop-filter:blur(14px) saturate(1.2);-webkit-backdrop-filter:blur(14px) saturate(1.2)}
+.brand{display:flex;align-items:center;gap:12px}
+.brand b{font:800 26px var(--fd);letter-spacing:-.04em}
+.brand small{font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:3px 10px;border-radius:99px}
+.rb{width:42px;height:42px;border-radius:50%;border:1px solid var(--line);background:var(--paper);color:var(--ink);display:grid;place-items:center;cursor:pointer;font:700 13px var(--fd);box-shadow:var(--sh);transition:transform .25s cubic-bezier(.3,1.6,.5,1)}
+.rb:hover{transform:translateY(-2px) rotate(8deg)}
+.rb svg{width:18px;height:18px}
+[data-theme=dark] .rb .sun,[data-theme=light] .rb .moon{display:none}
+.seg{position:relative;display:flex;background:var(--paper);border:1px solid var(--line);padding:5px;border-radius:99px;box-shadow:var(--sh)}
+.seg .ind{position:absolute;top:5px;bottom:5px;border-radius:99px;background:linear-gradient(135deg,#1E4FD8,#2F6BFF 60%,#00B4F5);box-shadow:0 8px 18px -8px rgba(47,107,255,.75);transition:transform .45s cubic-bezier(.3,1.25,.5,1),width .45s cubic-bezier(.3,1.25,.5,1)}
+.seg button{position:relative;z-index:1;display:flex;gap:8px;align-items:center;padding:10px 18px;border:0;background:none;border-radius:99px;font:600 14px var(--fb);color:var(--ink2);cursor:pointer;transition:color .25s}
+.seg button.on{color:#fff}
+.page{display:none}
+.page.on{display:block}
+.page-h{margin:26px 0 18px}
+.page-h h2{font:800 23px var(--fd);letter-spacing:-.025em}
+.page-h p{color:var(--ink2);font-size:13.5px;margin-top:6px;max-width:680px;line-height:1.6}
+.verdict{display:flex;gap:12px;align-items:flex-start;background:var(--paper);border:1px solid var(--line);border-radius:20px;padding:14px 18px;box-shadow:var(--sh);margin-bottom:28px;font-size:13px;color:var(--ink2);line-height:1.7}
+.verdict .vi{flex:none;width:30px;height:30px;border-radius:10px;background:var(--blue-s);color:var(--blue);display:grid;place-items:center;font:800 14px var(--fd)}
+.verdict b{color:var(--ink)}
+.verdict.done{background:var(--mint-s)}
+.verdict.done .vi{background:var(--mint);color:#fff}
+.verdict.done b{color:#0A8F6C}
+.optrow{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:10px}
+@media(max-width:960px){.optrow{grid-template-columns:1fr}}
+.optc{background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:16px 18px;box-shadow:var(--sh);display:flex;flex-direction:column;animation:pop .5s both;position:relative}
+.optc.reco{border-color:var(--mint);box-shadow:0 0 0 3px var(--mint-s),var(--sh)}
+.oh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
+.oh b{font:700 15px var(--fd);letter-spacing:-.01em}
+.otag{font-size:10.5px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--slate-s);color:var(--ink2);white-space:nowrap}
+.otag.reco{background:var(--mint-s);color:#0A8F6C}
+.demo-card{background:var(--bg);border:1px solid var(--line);border-radius:18px;padding:12px 14px;margin-bottom:8px}
+.demo-card .nm{font:500 13px var(--fm);margin-bottom:8px}
+.demo-row{display:flex;align-items:center;gap:6px;font-size:10.5px}
+.demo-row label{flex:none;font-size:10.5px;font-weight:600;color:var(--ink3)}
+.pill-a{display:inline-block;font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--slate-s);color:var(--slate);max-width:168px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill-b{display:inline-block;font-size:10.5px;font-weight:700;padding:3px 9px;border-radius:99px;background:var(--blue-s);color:var(--blue);max-width:168px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill-c{display:flex;flex-direction:column;gap:2px}
+.pill-c b{font:700 11.5px var(--fb);color:var(--ink)}
+.pill-c span{font-size:10px;color:var(--ink3);max-width:195px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onote{font-size:12px;color:var(--ink2);line-height:1.65;margin-top:auto;padding-top:10px;border-top:1px dashed var(--line)}
+.onote b{color:var(--ink)}
+.rec-line{font-size:12.5px;color:var(--ink2);line-height:1.7;background:var(--mint-s);border-radius:16px;padding:12px 16px;margin-bottom:30px}
+.rec-line b{color:#0A8F6C}
+.ribbon{position:absolute;top:-9px;right:14px;font-size:10px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--mint);color:#fff;box-shadow:0 6px 14px -6px rgba(20,201,154,.6)}
+
+/* ---- graph stage v2 ---- */
+.stage{background:var(--paper);border:1px solid var(--line);border-radius:26px;box-shadow:var(--sh);padding:22px 24px 18px;margin-bottom:16px;overflow:hidden}
+.stage-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;flex-wrap:wrap;gap:10px}
+.stage-h b{font:700 15px var(--fd)}
+.wseg{display:flex;gap:3px;background:var(--slate-s);padding:3px;border-radius:99px}
+.wseg button{border:0;background:none;padding:6px 14px;border-radius:99px;font:600 12.5px var(--fb);color:var(--ink2);cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
+.wseg button.on{background:var(--blue);color:#fff}
+.stage-cap{font-size:11.5px;color:var(--ink3);text-align:center;margin-bottom:4px;min-height:16px}
+.graph-wrap{position:relative;border-radius:18px;background:
+  radial-gradient(420px 220px at 14% 20%, color-mix(in srgb, var(--coral) 7%, transparent), transparent 65%),
+  radial-gradient(420px 220px at 48% 10%, color-mix(in srgb, var(--blue) 7%, transparent), transparent 65%),
+  radial-gradient(360px 220px at 82% 28%, color-mix(in srgb, var(--mint) 8%, transparent), transparent 65%),
+  radial-gradient(420px 240px at 32% 86%, color-mix(in srgb, var(--lilac) 7%, transparent), transparent 65%);
+  padding:4px;}
+svg{width:100%;height:380px;display:block}
+.halo{opacity:.55;transition:opacity .3s}
+.linkg{transition:opacity .3s}
+.cluster.dim .halo{opacity:.16}
+.cluster.dim .linkg{opacity:.18}
+.cluster.dim .node-src,.cluster.dim .node-main{opacity:.3}
+.cluster.dim .chip{opacity:.3}
+.node-src{stroke-width:1.4;filter:drop-shadow(0 2px 5px rgba(11,31,77,.18))}
+.node-src.coral{fill:var(--coral-s);stroke:var(--coral)}
+.node-src.blue{fill:var(--blue-s);stroke:var(--blue)}
+.node-src.mint{fill:var(--mint-s);stroke:var(--mint)}
+.node-src.lilac{fill:var(--lilac-s);stroke:var(--lilac)}
+.node-main{stroke-width:2;filter:drop-shadow(0 8px 16px -4px rgba(11,31,77,.35))}
+.node-main.coral{fill:var(--coral);stroke:var(--coral)}
+.node-main.blue{fill:var(--blue);stroke:var(--blue)}
+.node-main.mint{fill:var(--mint);stroke:var(--mint)}
+.node-main.lilac{fill:var(--lilac);stroke:var(--lilac)}
+.node-main-txt{font:800 13px var(--fd);fill:#fff;text-anchor:middle;dominant-baseline:middle}
+.link-dup{fill:none;stroke-width:1.6;stroke-linecap:round;opacity:.55}
+.link-dup.coral{stroke:var(--coral)}.link-dup.blue{stroke:var(--blue)}.link-dup.mint{stroke:var(--mint)}.link-dup.lilac{stroke:var(--lilac)}
+.link-soft{fill:none;stroke-width:1.8;stroke-linecap:round;opacity:.5}
+.link-soft.coral{stroke:var(--coral)}.link-soft.blue{stroke:var(--blue)}.link-soft.mint{stroke:var(--mint)}.link-soft.lilac{stroke:var(--lilac)}
+.chip{cursor:default}
+.chip rect{rx:10}
+.chip-bg{fill:var(--paper);stroke:var(--line);filter:drop-shadow(0 6px 14px -8px rgba(11,31,77,.35))}
+.chip-tx{font:700 11px var(--fb);fill:var(--ink)}
+.chip-n{font:600 10px var(--fm);fill:var(--ink3)}
+#layer-after{opacity:0;pointer-events:none;transition:opacity .45s ease}
+#layer-before{opacity:1;transition:opacity .45s ease}
+.graph-wrap.show-after #layer-before{opacity:0;pointer-events:none}
+.graph-wrap.show-after #layer-after{opacity:1;pointer-events:auto}
+.legend{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;padding:10px 4px 2px;font-size:11.5px;color:var(--ink2)}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%}
+.legend i.lg-dot{background:var(--slate-s);border:1.4px solid var(--slate)}
+.legend i.lg-main{background:var(--blue)}
+.legend i.lg-line{width:16px;height:2px;border-radius:2px;background:var(--blue);opacity:.6}
+.interaction{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:4px}
+@media(max-width:760px){.interaction{grid-template-columns:1fr}}
+.ia{background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:12px 14px;font-size:12.5px;color:var(--ink2);line-height:1.6}
+.ia b{color:var(--ink);display:block;font-size:13px;margin-bottom:3px;font-family:var(--fd);font-weight:700}
+/* ---- graph hover tooltip ---- */
+.graph-tip{position:absolute;z-index:20;pointer-events:none;min-width:210px;max-width:300px;background:var(--paper);border:1px solid var(--line);border-radius:14px;box-shadow:0 14px 34px -12px rgba(11,31,77,.32);padding:11px 13px;opacity:0;transform:translateY(6px) scale(.98);transition:opacity .16s ease,transform .16s ease}
+.graph-tip.show{opacity:1;transform:none}
+.graph-tip h4{margin:0 0 4px;font:700 13.5px var(--fd);color:var(--ink);display:flex;align-items:center;gap:7px}
+.graph-tip h4 .dot{width:9px;height:9px;border-radius:50%;flex:none}
+.graph-tip .tc{font:600 10.5px var(--fm);color:var(--ink3)}
+.graph-tip .tt{font:600 11px var(--fm);color:var(--ink2);margin:7px 0 4px}
+.graph-tip ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:3px}
+.graph-tip li{font:500 10.5px/1.45 var(--fm);color:var(--ink2);display:flex;gap:6px;align-items:baseline}
+.graph-tip li i{flex:none;font-style:normal;font-weight:700}
+.graph-tip li .p{overflow-wrap:break-word;word-break:break-word;opacity:.9}
+.graph-explain{font-size:12px;color:var(--ink2);line-height:1.6;text-align:center;padding:2px 8px 8px;min-height:18px}
+.graph-explain b{color:var(--ink)}
+@keyframes pop{from{opacity:0;transform:translateY(14px) scale(.98)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div class="brand"><b>Lynx</b><small>设计稿 · 未改代码</small></div>
+    <button class="rb" id="themeBtn" title="切换主题">
+      <svg class="sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12.8A9 9 0 1111.2 3 7 7 0 0021 12.8z"/></svg>
+    </button>
+  </div>
+
+  <div class="seg" style="margin-top:22px;width:fit-content">
+    <div class="ind" id="ind"></div>
+    <button class="tab-btn on" data-p="src">① 来源徽章压缩</button>
+    <button class="tab-btn" data-p="graph">② 关系图谱交互稿 v2</button>
+  </div>
+
+  <div class="page on" id="page-src">
+    <div class="page-h">
+      <h2>来源徽章怎么压紧</h2>
+      <p>卡片 <code style="font-family:var(--fm);background:var(--code);padding:1px 6px;border-radius:6px">.sp</code> 和治理页分组标题 <code style="font-family:var(--fm);background:var(--code);padding:1px 6px;border-radius:6px">.cah h3</code> 之前都没限宽，长真实路径直接把卡片撑开，这是松散感的根因。</p>
+    </div>
+
+    <div class="verdict done">
+      <div class="vi">✓</div>
+      <div><b>已实现（方案 B）</b> —— <code style="font-family:var(--fm)">src/i18n/guides.ts</code> 新增 <code style="font-family:var(--fm)">sourceTailLabel()</code>，取路径末尾 1~2 个有辨别力的目录段（跳过结尾的 <code style="font-family:var(--fm)">skills</code> 等通用后缀）；<code style="font-family:var(--fm)">SkillCard.tsx</code> / <code style="font-family:var(--fm)">CategorySection.tsx</code> 改用它展示，完整路径保留在 title；<code style="font-family:var(--fm)">app.css</code> 的 <code style="font-family:var(--fm)">.sp</code> / <code style="font-family:var(--fm)">.cah h3</code> 都加了限宽 + 省略号兜底。TS 类型检查通过。</div>
+    </div>
+
+    <div class="optrow">
+      <div class="optc">
+        <div class="oh"><b>方案 A · 纯省略号</b><span class="otag">最省事</span></div>
+        <div class="demo-card">
+          <div class="nm">lark-cli</div>
+          <div class="demo-row"><label>来源</label><span class="pill-a">~/Desktop/project/anneng-boost…</span></div>
+        </div>
+        <div class="demo-card">
+          <div class="nm">lark-cli</div>
+          <div class="demo-row"><label>来源</label><span class="pill-a">~/Desktop/project/ros/.cursor/…</span></div>
+        </div>
+        <div class="onote">只加 <b>max-width + ellipsis</b>，纯 CSS 零风险。但两条路径区别在中间段，从头截断容易看起来「一样」，要悬浮才能分辨。</div>
+      </div>
+
+      <div class="optc reco">
+        <span class="ribbon">已采用</span>
+        <div class="oh"><b>方案 B · 取尾部关键段</b><span class="otag reco">推荐</span></div>
+        <div class="demo-card">
+          <div class="nm">lark-cli</div>
+          <div class="demo-row"><label>来源</label><span class="pill-b">anneng-boostrap-ui/.cursor</span></div>
+        </div>
+        <div class="demo-card">
+          <div class="nm">lark-cli</div>
+          <div class="demo-row"><label>来源</label><span class="pill-b">ros/.cursor</span></div>
+        </div>
+        <div class="onote">取路径里<b>最后一个有意义的目录段</b>，不同项目天然区分，不用悬浮就能看懂；完整路径仍放 title。</div>
+      </div>
+
+      <div class="optc">
+        <div class="oh"><b>方案 C · 两行面包屑</b><span class="otag">更直观但占地方</span></div>
+        <div class="demo-card">
+          <div class="nm">lark-cli</div>
+          <div class="demo-row" style="align-items:flex-start"><label style="margin-top:1px">来源</label>
+            <div class="pill-c"><b>anneng-boostrap-ui</b><span>~/Desktop/project/anneng-boostrap-ui/.cursor/skills</span></div>
+          </div>
+        </div>
+        <div class="onote">项目名加粗单独一行，完整路径小字在下面省略显示。信息量最大，但卡片变高，116 组密集排列时更占视觉空间。</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="page" id="page-graph">
+    <div class="page-h">
+      <h2>Skills 关系图谱交互稿 v2</h2>
+      <p>只有「同内容多处安装」这组关系够密（475 → 116），能撑出「治理前混乱 → 治理后清晰」的叙事。这版加了柔光分组背景、弯曲连线、阴影和图例，交互改成淡入淡出而不是硬切换。</p>
+    </div>
+
+    <div class="stage">
+      <div class="stage-h">
+        <b>节点聚类图（示意，非真实数据比例）</b>
+        <div class="wseg">
+          <button class="on" id="btn-before">治理前</button>
+          <button id="btn-after">治理后</button>
+        </div>
+      </div>
+      <div class="stage-cap" id="cap">116 组 · 475 个散落节点，按来源应用分组 — 悬浮分组查看详情</div>
+
+      <div class="graph-wrap" id="graphWrap">
+        <div class="graph-tip" id="graphTip"></div>
+        <svg viewBox="0 0 920 380">
+          <defs>
+            <radialGradient id="haloCoral" cx="50%" cy="50%" r="55%">
+              <stop offset="0%" class="stop-coral" stop-opacity=".30"/>
+              <stop offset="100%" class="stop-coral" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="haloBlue" cx="50%" cy="50%" r="55%">
+              <stop offset="0%" class="stop-blue" stop-opacity=".28"/>
+              <stop offset="100%" class="stop-blue" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="haloMint" cx="50%" cy="50%" r="55%">
+              <stop offset="0%" class="stop-mint" stop-opacity=".30"/>
+              <stop offset="100%" class="stop-mint" stop-opacity="0"/>
+            </radialGradient>
+            <radialGradient id="haloLilac" cx="50%" cy="50%" r="55%">
+              <stop offset="0%" class="stop-lilac" stop-opacity=".28"/>
+              <stop offset="100%" class="stop-lilac" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <style>
+            .stop-coral{stop-color:var(--coral)}.stop-blue{stop-color:var(--blue)}.stop-mint{stop-color:var(--mint)}.stop-lilac{stop-color:var(--lilac)}
+          </style>
+
+          <!-- ============ LAYER: BEFORE ============ -->
+          <g id="layer-before">
+            <!-- lark-cli cluster (coral) -->
+            <g class="cluster" data-c="lark">
+              <ellipse class="halo" cx="165" cy="105" rx="130" ry="95" fill="url(#haloCoral)"/>
+              <g class="linkg">
+                <path class="link-dup coral" d="M100,70 Q145,40 195,55"/>
+                <path class="link-dup coral" d="M195,55 Q215,100 205,140"/>
+                <path class="link-dup coral" d="M205,140 Q150,165 110,145"/>
+                <path class="link-dup coral" d="M110,145 Q80,105 100,70"/>
+                <path class="link-dup coral" d="M100,70 Q150,100 205,140" opacity=".35"/>
+              </g>
+              <circle class="node-src coral" cx="100" cy="70" r="13"/>
+              <circle class="node-src coral" cx="195" cy="55" r="13"/>
+              <circle class="node-src coral" cx="205" cy="140" r="13"/>
+              <circle class="node-src coral" cx="110" cy="145" r="13"/>
+              <g class="chip" transform="translate(152,192)">
+                <rect class="chip-bg" x="-58" y="-15" width="116" height="30" rx="14"/>
+                <text class="chip-tx" x="-8" y="4" text-anchor="middle">lark-cli</text>
+                <text class="chip-n" x="38" y="4" text-anchor="middle">×4</text>
+              </g>
+            </g>
+
+            <!-- apple-notes cluster (blue) -->
+            <g class="cluster" data-c="notes">
+              <ellipse class="halo" cx="470" cy="80" rx="120" ry="85" fill="url(#haloBlue)"/>
+              <g class="linkg">
+                <path class="link-dup blue" d="M415,50 Q465,25 515,42"/>
+                <path class="link-dup blue" d="M515,42 Q535,80 505,115"/>
+                <path class="link-dup blue" d="M505,115 Q455,120 415,50" opacity=".4"/>
+              </g>
+              <circle class="node-src blue" cx="415" cy="50" r="13"/>
+              <circle class="node-src blue" cx="515" cy="42" r="13"/>
+              <circle class="node-src blue" cx="505" cy="115" r="13"/>
+              <g class="chip" transform="translate(462,150)">
+                <rect class="chip-bg" x="-62" y="-15" width="124" height="30" rx="14"/>
+                <text class="chip-tx" x="-10" y="4" text-anchor="middle">apple-notes</text>
+                <text class="chip-n" x="46" y="4" text-anchor="middle">×3</text>
+              </g>
+            </g>
+
+            <!-- git-helper cluster (mint) -->
+            <g class="cluster" data-c="git">
+              <ellipse class="halo" cx="760" cy="150" rx="95" ry="70" fill="url(#haloMint)"/>
+              <path class="link-dup mint linkg" d="M725,120 Q770,105 795,145"/>
+              <circle class="node-src mint" cx="725" cy="120" r="13"/>
+              <circle class="node-src mint" cx="795" cy="145" r="13"/>
+              <g class="chip" transform="translate(760,195)">
+                <rect class="chip-bg" x="-55" y="-15" width="110" height="30" rx="14"/>
+                <text class="chip-tx" x="-10" y="4" text-anchor="middle">git-helper</text>
+                <text class="chip-n" x="38" y="4" text-anchor="middle">×2</text>
+              </g>
+            </g>
+
+            <!-- vscode-snippets cluster (lilac) -->
+            <g class="cluster" data-c="vscode">
+              <ellipse class="halo" cx="300" cy="290" rx="120" ry="78" fill="url(#haloLilac)"/>
+              <g class="linkg">
+                <path class="link-dup lilac" d="M255,255 Q305,235 345,262"/>
+                <path class="link-dup lilac" d="M345,262 Q335,300 290,312"/>
+                <path class="link-dup lilac" d="M290,312 Q245,295 255,255" opacity=".4"/>
+              </g>
+              <circle class="node-src lilac" cx="255" cy="255" r="13"/>
+              <circle class="node-src lilac" cx="345" cy="262" r="13"/>
+              <circle class="node-src lilac" cx="290" cy="312" r="13"/>
+              <g class="chip" transform="translate(297,345)">
+                <rect class="chip-bg" x="-70" y="-15" width="140" height="30" rx="14"/>
+                <text class="chip-tx" x="-14" y="4" text-anchor="middle">vscode-snippets</text>
+                <text class="chip-n" x="56" y="4" text-anchor="middle">×3</text>
+              </g>
+            </g>
+          </g>
+
+          <!-- ============ LAYER: AFTER ============ -->
+          <g id="layer-after">
+            <g class="cluster" data-c="lark">
+              <ellipse class="halo" cx="165" cy="105" rx="130" ry="95" fill="url(#haloCoral)" opacity=".4"/>
+              <g class="linkg">
+                <path class="link-soft coral" d="M100,70 Q130,88 155,105"/>
+                <path class="link-soft coral" d="M195,55 Q180,80 155,105"/>
+                <path class="link-soft coral" d="M205,140 Q182,122 155,105"/>
+                <path class="link-soft coral" d="M110,145 Q132,124 155,105"/>
+              </g>
+              <circle class="node-src coral" cx="100" cy="70" r="8"/>
+              <circle class="node-src coral" cx="195" cy="55" r="8"/>
+              <circle class="node-src coral" cx="205" cy="140" r="8"/>
+              <circle class="node-src coral" cx="110" cy="145" r="8"/>
+              <circle class="node-main coral" cx="155" cy="105" r="24"/>
+              <text class="node-main-txt" x="155" y="106">真身</text>
+              <g class="chip" transform="translate(152,192)">
+                <rect class="chip-bg" x="-58" y="-15" width="116" height="30" rx="14"/>
+                <text class="chip-tx" x="-8" y="4" text-anchor="middle">lark-cli</text>
+                <text class="chip-n" x="38" y="4" text-anchor="middle">4→1</text>
+              </g>
+            </g>
+
+            <g class="cluster" data-c="notes">
+              <ellipse class="halo" cx="470" cy="80" rx="120" ry="85" fill="url(#haloBlue)" opacity=".4"/>
+              <g class="linkg">
+                <path class="link-soft blue" d="M415,50 Q440,68 462,82"/>
+                <path class="link-soft blue" d="M515,42 Q492,62 462,82"/>
+                <path class="link-soft blue" d="M505,115 Q485,98 462,82"/>
+              </g>
+              <circle class="node-src blue" cx="415" cy="50" r="8"/>
+              <circle class="node-src blue" cx="515" cy="42" r="8"/>
+              <circle class="node-src blue" cx="505" cy="115" r="8"/>
+              <circle class="node-main blue" cx="462" cy="82" r="22"/>
+              <text class="node-main-txt" x="462" y="83">真身</text>
+              <g class="chip" transform="translate(462,150)">
+                <rect class="chip-bg" x="-62" y="-15" width="124" height="30" rx="14"/>
+                <text class="chip-tx" x="-10" y="4" text-anchor="middle">apple-notes</text>
+                <text class="chip-n" x="46" y="4" text-anchor="middle">3→1</text>
+              </g>
+            </g>
+
+            <g class="cluster" data-c="git">
+              <ellipse class="halo" cx="760" cy="150" rx="95" ry="70" fill="url(#haloMint)" opacity=".4"/>
+              <path class="link-soft mint linkg" d="M725,120 Q745,133 762,145"/>
+              <path class="link-soft mint linkg" d="M795,145 Q780,145 762,145"/>
+              <circle class="node-src mint" cx="725" cy="120" r="7"/>
+              <circle class="node-src mint" cx="795" cy="145" r="7"/>
+              <circle class="node-main mint" cx="762" cy="145" r="19"/>
+              <text class="node-main-txt" x="762" y="146" style="font-size:10.5px">真身</text>
+              <g class="chip" transform="translate(760,195)">
+                <rect class="chip-bg" x="-55" y="-15" width="110" height="30" rx="14"/>
+                <text class="chip-tx" x="-10" y="4" text-anchor="middle">git-helper</text>
+                <text class="chip-n" x="38" y="4" text-anchor="middle">2→1</text>
+              </g>
+            </g>
+
+            <g class="cluster" data-c="vscode">
+              <ellipse class="halo" cx="300" cy="290" rx="120" ry="78" fill="url(#haloLilac)" opacity=".4"/>
+              <g class="linkg">
+                <path class="link-soft lilac" d="M255,255 Q278,272 298,288"/>
+                <path class="link-soft lilac" d="M345,262 Q322,275 298,288"/>
+                <path class="link-soft lilac" d="M290,312 Q294,300 298,288"/>
+              </g>
+              <circle class="node-src lilac" cx="255" cy="255" r="8"/>
+              <circle class="node-src lilac" cx="345" cy="262" r="8"/>
+              <circle class="node-src lilac" cx="290" cy="312" r="8"/>
+              <circle class="node-main lilac" cx="298" cy="288" r="22"/>
+              <text class="node-main-txt" x="298" y="289">真身</text>
+              <g class="chip" transform="translate(297,345)">
+                <rect class="chip-bg" x="-70" y="-15" width="140" height="30" rx="14"/>
+                <text class="chip-tx" x="-14" y="4" text-anchor="middle">vscode-snippets</text>
+                <text class="chip-n" x="56" y="4" text-anchor="middle">3→1</text>
+              </g>
+            </g>
+          </g>
+        </svg>
+      </div>
+
+      <div class="legend">
+        <span><i class="lg-dot"></i>散落的安装副本</span>
+        <span><i class="lg-line"></i>同内容关系</span>
+        <span><i class="lg-main"></i>收拢后的真身节点</span>
+        <span>柔光色块 = 一个待收拢分组</span>
+      </div>
+      <div class="graph-explain" id="graphExplain"><b>治理前：</b>同一 skill 被装到 4 个不同位置，各成一个散落节点，连线表示它们是同一份内容 — 悬浮任意节点/色块看具体位置。</div>
+    </div>
+
+    <div class="interaction">
+      <div class="ia"><b>淡入淡出切换</b>「治理前/治理后」两层叠在同一画布，点按只切透明度，节点位置不跳动，比硬切换更顺滑，也更容易对比同一分组前后的变化。</div>
+      <div class="ia"><b>Hover 分组淡出其他分组 + 悬浮详情</b>鼠标移到任意色块/节点上，其余分组整体变暗 30%，并弹出浮层展示该 skill 的<b>名称、安装份数、每个具体位置</b>（治理后展示真身保留位置与软链指向）。</div>
+      <div class="ia"><b>点击真身节点</b>跳到该 skill 的详情卡片（复用现有 SkillCard 组件），不单独做详情面板。</div>
+      <div class="ia"><b>默认只画节点数 ≥2 的组</b>，按节点数降序取前 30～50 组，分组按来源应用着色；顶部留「展开全部」入口。</div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const tabs = document.querySelectorAll('.tab-btn');
+  const ind = document.getElementById('ind');
+  function placeInd(btn){ ind.style.width = btn.offsetWidth + 'px'; ind.style.transform = 'translateX(' + btn.offsetLeft + 'px)'; }
+  tabs.forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      tabs.forEach(b=>b.classList.remove('on'));
+      btn.classList.add('on');
+      placeInd(btn);
+      document.querySelectorAll('.page').forEach(p=>p.classList.remove('on'));
+      document.getElementById('page-' + btn.dataset.p).classList.add('on');
+    });
+  });
+  window.addEventListener('load', ()=>placeInd(document.querySelector('.tab-btn.on')));
+  window.addEventListener('resize', ()=>placeInd(document.querySelector('.tab-btn.on')));
+
+  const bB = document.getElementById('btn-before'), bA = document.getElementById('btn-after');
+  const wrap = document.getElementById('graphWrap');
+  const cap = document.getElementById('cap');
+  const explain = document.getElementById('graphExplain');
+  const tip = document.getElementById('graphTip');
+  bB.addEventListener('click', ()=>{
+    bB.classList.add('on'); bA.classList.remove('on');
+    wrap.classList.remove('show-after');
+    cap.textContent = '116 组 · 475 个散落节点，按来源应用分组 — 悬浮节点查看具体位置';
+    explain.innerHTML = '<b>治理前：</b>同一 skill 被装到多个不同位置，各成一个散落节点，连线表示它们是同一份内容 — 悬浮任意节点/色块看具体位置（真身收拢后会集中到公共目录 ~/.agents/skills）。';
+  });
+  bA.addEventListener('click', ()=>{
+    bA.classList.add('on'); bB.classList.remove('on');
+    wrap.classList.add('show-after');
+    cap.textContent = '同一组收缩成单个「真身」节点，细线是指向它的软链 — 悬浮节点查看具体位置';
+    explain.innerHTML = '<b>治理后：</b>每组只剩一个「真身」节点（实心大圆），其余位置改成指向它的软链（细线）— 悬浮真身节点看保留位置与软链指向。';
+  });
+
+  // 每个分组（cluster）的 skill 信息，hover 时展示
+  const SKILLS = {
+    lark: { name:'lark-cli', kind:'技能', copies:[['~/.claude/skills/lark-cli','Claude Code'],['~/.agents/skills/lark-cli','通用代理目录'],['~/.config/alma/skills/lark-cli','Alma'],['~/.cursor/skills/lark-cli','Cursor']], keep:'~/.agents/skills/lark-cli' },
+    notes: { name:'apple-notes', kind:'技能', copies:[['~/Library/Application Support/Claude/skills/apple-notes','Claude Code'],['~/.agents/skills/apple-notes','通用代理目录'],['~/.cursor/skills/apple-notes','Cursor']], keep:'~/.agents/skills/apple-notes' },
+    git: { name:'git-helper', kind:'技能', copies:[['~/.claude/skills/git-helper','Claude Code'],['~/.cursor/skills/git-helper','Cursor']], keep:'~/.agents/skills/git-helper' },
+    vscode: { name:'vscode-snippets', kind:'技能', copies:[['~/.claude/skills/vscode-snippets','Claude Code'],['~/.codex/skills/vscode-snippets','Codex'],['~/.cursor/skills/vscode-snippets','Cursor']], keep:'~/.agents/skills/vscode-snippets' }
+  };
+
+  function renderTip(d, after, x, y){
+    const s = SKILLS[d]; if(!s){ hideTip(); return; }
+    const dot = d==='lark'?'var(--coral)':d==='notes'?'var(--blue)':d==='git'?'var(--mint)':'var(--lilac)';
+    let html = '<h4><span class="dot" style="background:'+dot+'"></span>'+s.name+'<span class="tc">'+(s.copies.length)+' 处安装</span></h4>';
+    if(!after){
+      html += '<div class="tt">散落副本（收拢后全部集中到公共目录）</div><ul>';
+      s.copies.forEach(c=>{ const hub = c[0]===s.keep; html += '<li><i style="color:'+(hub?'var(--mint)':'var(--ink3)')+'">'+(hub?'身':'副')+'</i><span class="p"'+(hub?' style="font-weight:700;color:var(--ink)"':'')+'>'+tailPath(c[0])+'</span></li>'; });
+      html += '</ul>';
+      if(!s.copies.some(c=>c[0]===s.keep)){
+        html += '<div class="tt" style="margin-top:6px">真身将集中到公共目录</div><ul><li><i style="color:var(--mint)">身</i><span class="p" style="font-weight:700;color:var(--ink)">'+tailPath(s.keep)+'</span></li></ul>';
+      }
+    } else {
+      html += '<div class="tt">真身节点在公共目录</div><ul><li><i style="color:var(--mint)">身</i><span class="p" style="font-weight:700;color:var(--ink)">'+tailPath(s.keep)+'</span></li></ul>';
+      html += '<div class="tt">原位置已改为软链（指向上方真身）</div><ul>';
+      s.copies.filter(c=>c[0]!==s.keep).forEach(c=>{ html += '<li><i style="color:var(--ink3)">链</i><span class="p">'+tailPath(c[0])+'</span></li>'; });
+      html += '</ul>';
+    }
+    tip.innerHTML = html;
+    tip.classList.add('show');
+    const wr = wrap.getBoundingClientRect();
+    const tw = tip.offsetWidth, th = tip.offsetHeight;
+    let left = x - wr.left + 16, top = y - wr.top + 14;
+    if(left + tw > wr.width - 8) left = x - wr.left - tw - 14;
+    if(top + th > wr.height - 8) top = y - wr.top - th - 12;
+    tip.style.left = left + 'px'; tip.style.top = top + 'px';
+  }
+  function hideTip(){ tip.classList.remove('show'); }
+  // 长路径折行友好化：在每个 / 后插入零宽断行点，避免单词中间断开
+  function tailPath(p){ return p.replace(/\//g, '/\u200b'); }
+
+  document.querySelectorAll('.cluster').forEach(c=>{
+    c.addEventListener('mouseenter', ()=>{
+      document.querySelectorAll('svg .cluster').forEach(o=>{
+        if(o.dataset.c !== c.dataset.c) o.classList.add('dim');
+      });
+    });
+    c.addEventListener('mousemove', (e)=>{ renderTip(c.dataset.c, wrap.classList.contains('show-after'), e.clientX, e.clientY); });
+    c.addEventListener('mouseleave', ()=>{
+      document.querySelectorAll('svg .cluster').forEach(o=>o.classList.remove('dim'));
+      hideTip();
+    });
+  });
+
+  const themeBtn = document.getElementById('themeBtn');
+  themeBtn.addEventListener('click', ()=>{
+    const html = document.documentElement;
+    html.setAttribute('data-theme', html.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+  });
+</script>
+</body>
+</html>
