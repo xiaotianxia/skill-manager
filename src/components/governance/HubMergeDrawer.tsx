@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lynxApi } from '../../api/client';
+import { invalidateHubPlan, loadHubPlan, peekHubPlan } from '../../api/hubPlanCache';
 import type { HubApplyResult, HubPlan } from '../../api/types';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -43,7 +44,8 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
   const entered = useEntered();
   const panel = useRef<HTMLElement>(null);
 
-  const [plan, setPlan] = useState<HubPlan | null>(null);
+  // 缓存命中就直接有数据，不再显示「正在扫描」；治理后缓存会被作废，下次打开拿到的是新数据
+  const [plan, setPlan] = useState<HubPlan | null>(() => peekHubPlan());
   const [failed, setFailed] = useState(false);
   const [step, setStep] = useState(0);
   const [phase, setPhase] = useState<'edit' | 'run' | 'done'>('edit');
@@ -57,8 +59,10 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
 
   const load = useCallback(async () => {
     setFailed(false);
+    // 缓存命中：初始状态里已经有数据，不必再请求一轮全量扫描
+    if (peekHubPlan()) return;
     try {
-      setPlan(await lynxApi.hubPlan());
+      setPlan(await loadHubPlan());
     } catch {
       setFailed(true);
     }
@@ -109,10 +113,13 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
         selectedGroups.map((g) => g.name),
         { dryRun: false, hub },
       );
+      invalidateHubPlan();
       setResult(r);
       setPhase('done');
       onApplied();
     } catch (err) {
+      // 失败也可能已经写了一部分，缓存不能再信
+      invalidateHubPlan();
       setPhase('edit');
       setStep(1);
       toast(message(err));
