@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { MouseEvent } from 'react';
 import type { PriorityItem, SkillView } from '../../domain/model';
 import { hashSeed, layoutPile, type Pile, type PileInput } from '../../domain/rockpile';
@@ -39,8 +40,8 @@ interface Hover {
   id: string;
   x: number;
   y: number;
-  flipX: boolean;
-  flipY: boolean;
+  cx: number;
+  cy: number;
 }
 
 /** 使用情况：石堆。一块石头一个 skill，大小 = 近 30 天触发次数；悬浮看详情，与「优先处理」联动。 */
@@ -49,6 +50,23 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<Hover | null>(null);
   const [graphOpen, setGraphOpen] = useState(false);
+  const tipRef = useRef<HTMLDivElement>(null);
+
+  // tip 挂在 body 下（和应用里其他 tip 一致），按实际尺寸定位：默认在鼠标右下，放不下就翻到左边/上移，不出屏
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!hover || !el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const m = 8;
+    const g = 16;
+    let left = hover.cx + g;
+    if (left + w > window.innerWidth - m) left = hover.cx - g - w;
+    let top = hover.cy + g;
+    if (top + h > window.innerHeight - m) top = window.innerHeight - h - m;
+    el.style.left = `${Math.max(m, left)}px`;
+    el.style.top = `${Math.max(m, top)}px`;
+  }, [hover]);
 
   const view = useMemo(() => {
     const up = buildUsagePile(
@@ -99,7 +117,7 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
     }
     const x = e.clientX - box.left;
     const y = e.clientY - box.top;
-    setHover({ id, x, y, flipX: x > box.width * 0.6, flipY: y > box.height * 0.7 });
+    setHover({ id, x, y, cx: e.clientX, cy: e.clientY });
   };
 
   const locale = lang === 'zh' ? 'zh-CN' : 'en-US';
@@ -169,21 +187,32 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
               })}
             </svg>
           )}
-          {hover && tipStone && (
-            <div
-              className="ub-tip"
-              style={{
-                left: hover.x + 14,
-                top: hover.y + 14,
-                transform: `translate(${hover.flipX ? 'calc(-100% - 28px)' : '0'}, ${hover.flipY ? 'calc(-100% - 28px)' : '0'})`,
-              }}
-            >
-              <b>{tipStone.name}</b>
-              <span>{t('use.tip.src', { src: sourceLabel(tipStone.source, lang) })}</span>
-              <span>{tipStone.n > 0 ? t('use.tip.hit', { n: tipStone.n }) : t('use.tip.idle')}</span>
-              {tipStone.last > 0 && <span>{t('use.tip.last', { d: fmt(tipStone.last) })}</span>}
-              {tipStone.risk && <span className="rk">{t('use.tip.risk')}</span>}
-            </div>
+          {hover && tipStone && createPortal(
+            <div ref={tipRef} role='tooltip' className={`tip on sk-tip is-hint kv-tip ${tipStone.risk ? 't-coral' : 't-blue'}`}>
+              <div className='tn'>
+                <i className='dc' />
+                {tipStone.name}
+              </div>
+              <div className='tf'>
+                <label>{t('use.tip.srcL')}</label>
+                <em>{sourceLabel(tipStone.source, lang)}</em>
+                <label>{t('use.tip.hitL')}</label>
+                <em>{tipStone.n > 0 ? t('use.tip.times', { n: tipStone.n }) : t('use.tip.idle')}</em>
+                {tipStone.last > 0 && (
+                  <>
+                    <label>{t('use.tip.lastL')}</label>
+                    <em>{fmt(tipStone.last)}</em>
+                  </>
+                )}
+                {tipStone.risk && (
+                  <>
+                    <label>{t('use.tip.riskL')}</label>
+                    <em className='rk'>{t('use.tip.risk')}</em>
+                  </>
+                )}
+              </div>
+            </div>,
+            document.body,
           )}
         </div>
       )}

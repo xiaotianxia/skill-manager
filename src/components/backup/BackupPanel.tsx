@@ -6,7 +6,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import type { UiKey } from '../../i18n/ui';
 import { relTime } from '../../utils/reltime';
 import { useToast } from '../common/Toast';
-import { ChevronIcon } from '../common/Icons';
+import { ChevronIcon, CloseIcon } from '../common/Icons';
 import '../../styles/backup.css';
 
 interface Props {
@@ -191,13 +191,13 @@ export function BackupPanel({ onClose, onRestored }: Props) {
         aria-labelledby="bkT"
         tabIndex={-1}
       >
-        <header className="bk-head">
-          <div className="bk-t">
+        <header className="wh">
+          <div>
             <h3 id="bkT">{detail ? t('bk.preview.h') : t('bk.h')}</h3>
             <p>{detail ? `${opLabel(detail.row)} · ${relTime(iso(detail.row.created), lang)}` : t('bk.sub')}</p>
           </div>
-          <button type="button" className="um-x" aria-label={t('usage.close')} title={t('usage.close')} onClick={close}>
-            ×
+          <button type="button" className="wx" aria-label={t('usage.close')} onClick={close}>
+            <CloseIcon />
           </button>
         </header>
 

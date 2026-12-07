@@ -62,7 +62,7 @@ function SkillCardInner({ skill, index, onShowUsage }: Props) {
           <label>{t('lbl.src')}</label>
           <span className="srcs">
             {/* 全局发现模式下来源可能是很长的真实路径；展示最后一段关键目录名，完整路径放 title 里悬浮查看 */}
-            <span className={`sp ${skill.source === 'claude-code' ? 'pi' : 'mg'}`} title={srcFull}>
+            <span className={`src-tag ${skill.source === 'claude-code' ? 'pi' : 'mg'}`} title={srcFull}>
               {srcLabel}
             </span>
           </span>

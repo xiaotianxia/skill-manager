@@ -208,7 +208,7 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
   const tipNode =
     tip && tc
       ? createPortal(
-          <div ref={tipRef} role="tooltip" className={`tip on sk-tip is-hint ugd-tip t-${tc.tone}`}>
+          <div ref={tipRef} role="tooltip" className={`tip on sk-tip is-hint kv-tip t-${tc.tone}`}>
             <div className="tn">
               <i className="dc" />
               {tc.name}

@@ -4,6 +4,7 @@ import { useEntered } from '../../hooks/useEntered';
 import { useProgressive } from '../../hooks/useProgressive';
 import { MoreButton } from '../common/MoreButton';
 import { useI18n } from '../../i18n/I18nProvider';
+import { CloseIcon } from '../common/Icons';
 import { absTime, relTime } from '../../utils/reltime';
 
 interface Props {
@@ -37,17 +38,17 @@ export function UsagePanel({ skill, onClose }: Props) {
   return (
     <>
       <div className={entered ? 'scrim on' : 'scrim'} onClick={onClose} />
-      <div ref={panel} className={`umodal${entered ? ' on' : ''}`} role="dialog" aria-modal="true" tabIndex={-1}>
-        <header className="um-head">
-          <div className="um-t">
-            <b>{skill.name}</b>
-            <span>
+      <div ref={panel} className={`wiz um${entered ? ' on' : ''}`} role="dialog" aria-modal="true" aria-labelledby="umT" tabIndex={-1}>
+        <header className="wh">
+          <div>
+            <h3 id="umT">{skill.name}</h3>
+            <p>
               {usage ? t('usage.calls', { n: usage.count }) : t('usage.none')}
               {last ? ` · ${t('usage.last', { t: last })}` : ''}
-            </span>
+            </p>
           </div>
-          <button type="button" className="um-x" aria-label={t('usage.close')} title={t('usage.close')} onClick={onClose}>
-            ×
+          <button type="button" className="wx" aria-label={t('usage.close')} onClick={onClose}>
+            <CloseIcon />
           </button>
         </header>
         <p className="um-sub">{t('usage.sub')}</p>
