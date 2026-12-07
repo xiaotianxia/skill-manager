@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
-import { lynxApi } from '../../api/client';
+import { createPortal } from 'react-dom';
+import { loadHubPlan, peekHubPlan } from '../../api/hubPlanCache';
 import type { HubGroup } from '../../api/types';
 import type { Kind, Tone } from '../../domain/kinds';
 import { KINDS } from '../../domain/kinds';
@@ -20,9 +21,30 @@ type TabKey = 'graph' | 'matrix';
 
 /** 最多画这么多组，按安装份数降序取 */
 const MAX_CLUSTERS = 12;
-const W = 820;
-const H = 420;
+const W = 1000;
+const H = 640;
 const TONE_CYCLE: Tone[] = ['coral', 'blue', 'mint', 'lilac', 'orange', 'sun', 'slate'];
+
+/** tooltip 里最多列几处副本，其余折叠成「另 N 处」 */
+const TIP_ROWS = 6;
+
+/** /Users/xxx/... 缩成 ~/... */
+function shortHome(p: string): string {
+  const m = p.split('/');
+  return (m[1] === 'Users' || m[1] === 'home') && m.length > 3 ? ['~', ...m.slice(3)].join('/') : p;
+}
+
+/** 去掉各副本路径共有的前缀和后缀（按目录边界），只留下能区分它们的那一段 */
+function distinguish(paths: string[]): string[] {
+  const parts = paths.map((p) => shortHome(p).split('/'));
+  if (parts.length < 2) return parts.map((a) => a.join('/'));
+  const min = Math.min(...parts.map((a) => a.length));
+  let pre = 0;
+  while (pre < min - 1 && parts.every((a) => a[pre] === parts[0][pre])) pre++;
+  let suf = 0;
+  while (suf < min - pre - 1 && parts.every((a) => a[a.length - 1 - suf] === parts[0][parts[0].length - 1 - suf])) suf++;
+  return parts.map((a) => `${pre > 0 ? '…/' : ''}${a.slice(pre, a.length - suf).join('/')}${suf > 0 ? '/…' : ''}`);
+}
 
 interface ClusterNode {
   x: number;
@@ -109,9 +131,11 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
   const entered = useEntered();
   const panel = useRef<HTMLElement>(null);
   const graphWrap = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
 
   const [tab, setTab] = useState<TabKey>('graph');
-  const [groups, setGroups] = useState<HubGroup[] | null>(null);
+  // 有缓存就直接用（秒开），挂载后再静默刷新
+  const [groups, setGroups] = useState<HubGroup[] | null>(() => peekHubPlan()?.groups ?? null);
   const [failed, setFailed] = useState(false);
   const [showAfter, setShowAfter] = useState(false);
   const [hoverKey, setHoverKey] = useState<string | null>(null);
@@ -123,13 +147,12 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
 
   useEffect(() => {
     let alive = true;
-    lynxApi
-      .hubPlan()
+    loadHubPlan()
       .then((plan) => {
         if (alive) setGroups(plan.groups);
       })
       .catch(() => {
-        if (alive) setFailed(true);
+        if (alive && !peekHubPlan()) setFailed(true);
       });
     return () => {
       alive = false;
@@ -144,15 +167,30 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
+  // tooltip 挂在 body 下，按实际尺寸定位：默认在鼠标右下，放不下就翻到左边/上移，不出屏
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!tip || !el) return;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const m = 8;
+    const g = 16;
+    let left = tip.x + g;
+    if (left + w > window.innerWidth - m) left = tip.x - g - w;
+    let top = tip.y + g;
+    if (top + h > window.innerHeight - m) top = window.innerHeight - h - m;
+    el.style.left = `${Math.max(m, left)}px`;
+    el.style.top = `${Math.max(m, top)}px`;
+  }, [tip]);
+
   const clusters = useMemo(() => layoutClusters(groups ?? []), [groups]);
   const matrix = useMemo(() => buildMatrix(skills), [skills]);
 
   const onGraphMove = (e: ReactMouseEvent<SVGSVGElement>) => {
-    const box = graphWrap.current?.getBoundingClientRect();
     const target = (e.target as Element).closest('[data-c]');
     const key = target?.getAttribute('data-c') ?? null;
     setHoverKey(key);
-    if (!box || !key) {
+    if (!key) {
       setTip(null);
       return;
     }
@@ -161,28 +199,65 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
       setTip(null);
       return;
     }
-    setTip({ x: e.clientX - box.left, y: e.clientY - box.top, cluster });
+    setTip({ x: e.clientX, y: e.clientY, cluster });
   };
 
-  return (
+  const tc = tip?.cluster;
+  const rows = tc ? distinguish(tc.nodes.map((n) => n.path)) : [];
+  const extra = tc ? Math.max(0, tc.nodes.length - TIP_ROWS) : 0;
+  const tipNode =
+    tip && tc
+      ? createPortal(
+          <div ref={tipRef} role="tooltip" className={`tip on sk-tip is-hint ugd-tip t-${tc.tone}`}>
+            <div className="tn">
+              <i className="dc" />
+              {tc.name}
+            </div>
+            <div className="ts">{showAfter ? `${tc.nodes.length} \u2192 1` : t('ugd.tip.count', { n: tc.nodes.length })}</div>
+            {!showAfter && (
+              <ul className="tl">
+                {tc.nodes.slice(0, TIP_ROWS).map((n, i) => (
+                  <li key={i}>
+                    <span>{rows[i]}</span>
+                    <em>{n.agent}</em>
+                  </li>
+                ))}
+                {extra > 0 && <li className="more">{t('ugd.tip.more', { n: extra })}</li>}
+              </ul>
+            )}
+            <div className="tf">
+              <label>{showAfter ? t('ugd.tip.canonL') : t('ugd.tip.keepL')}</label>
+              <em>{shortHome(tc.keep)}</em>
+              <label>{showAfter ? t('ugd.tip.linkedL') : t('ugd.tip.linkL')}</label>
+              <em>{t('ugd.tip.linkVal', { n: tc.nodes.length - 1 })}</em>
+            </div>
+          </div>,
+          document.body,
+        )
+      : null;
+
+  // 挂到 body：卡片带 pop 入场动画（transform），会让 position:fixed 的弹层只相对卡片定位
+  return createPortal(
     <>
       <div className={entered ? 'scrim on' : 'scrim'} onClick={onClose} />
       <aside
         ref={panel}
-        className={`ugd${entered ? ' on' : ''}`}
+        className={`ugd${entered ? ' on' : ''} t-blue`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="ugdT"
         tabIndex={-1}
       >
-        <header className="ugd-head">
-          <h3 id="ugdT">{t('ugd.title')}</h3>
-          <button type="button" className="ugd-x" aria-label={t('usage.close')} onClick={onClose}>
+        <header className="wh">
+          <div>
+            <h3 id="ugdT">{t('ugd.title')}</h3>
+          </div>
+          <button type="button" className="wx" aria-label={t('usage.close')} onClick={onClose}>
             <CloseIcon />
           </button>
         </header>
 
-        <div className="ugd-tabs">
+        <div className="wseg ugd-tabs">
           <button type="button" className={tab === 'graph' ? 'on' : ''} onClick={() => setTab('graph')}>
             {t('ugd.tabGraph')}
           </button>
@@ -201,7 +276,7 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
               <>
                 <div className="ugd-gh">
                   <b>{t('ugd.graph.h', { n: clusters.length })}</b>
-                  <div className="ugd-wseg">
+                  <div className="wseg">
                     <button type="button" className={showAfter ? '' : 'on'} onClick={() => setShowAfter(false)}>
                       {t('ugd.before')}
                     </button>
@@ -318,34 +393,6 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
                       );
                     })}
                   </svg>
-                  {tip && (
-                    <div className="ugd-tip show" style={{ left: Math.min(tip.x + 14, W - 250), top: Math.min(tip.y + 14, H - 140) }}>
-                      <h4>
-                        <i style={{ background: `var(--${tip.cluster.tone})` }} />
-                        {tip.cluster.name}
-                      </h4>
-                      <div className="ugd-tip-tc">
-                        {showAfter ? t('ugd.tip.keep', { path: tip.cluster.keep }) : t('ugd.tip.count', { n: tip.cluster.nodes.length })}
-                      </div>
-                      <ul>
-                        {showAfter ? (
-                          <li>{tip.cluster.keep}</li>
-                        ) : (
-                          tip.cluster.nodes.map((n, i) => (
-                            <li key={i}>
-                              {n.path} · {n.agent}
-                            </li>
-                          ))
-                        )}
-                      </ul>
-                      <div className="ugd-tip-suggest">
-                        <b>{showAfter ? t('ugd.tip.doneLabel') : t('ugd.tip.suggestLabel')}</b>
-                        {showAfter
-                          ? t('ugd.tip.doneText', { n: tip.cluster.nodes.length - 1 })
-                          : t('ugd.tip.suggestText', { path: tip.cluster.keep, n: tip.cluster.nodes.length - 1 })}
-                      </div>
-                    </div>
-                  )}
                 </div>
                 <div className="ugd-legend">
                   <span>
@@ -408,6 +455,8 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
           )}
         </div>
       </aside>
-    </>
+      {tipNode}
+    </>,
+    document.body,
   );
 }

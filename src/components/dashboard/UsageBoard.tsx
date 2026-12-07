@@ -6,6 +6,7 @@ import { buildUsagePile } from '../../domain/usagePile';
 import { useI18n } from '../../i18n/I18nProvider';
 import { sourceLabel } from '../../i18n/guides';
 import { cssVars } from '../common/cssVars';
+import { loadHubPlan } from '../../api/hubPlanCache';
 import { UsageGraphDrawer } from './UsageGraphDrawer';
 
 interface Props {
@@ -67,6 +68,11 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
 
   // 布局要几百毫秒：放到下一个宏任务里算，先让页面其余部分画出来
   const [done, setDone] = useState<{ src: typeof view; pile: Pile } | null>(null);
+  // 后台预热收拢候选：点开「图谱」时直接用缓存，不必再等一轮全量扫描
+  useEffect(() => {
+    loadHubPlan().catch(() => undefined);
+  }, []);
+
   useEffect(() => {
     const timer = window.setTimeout(() => setDone({ src: view, pile: layoutPile(view.inputs, WIDTH) }), 0);
     return () => window.clearTimeout(timer);

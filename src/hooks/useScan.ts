@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lynxApi } from '../api/client';
+import { invalidateHubPlan, refreshHubPlan } from '../api/hubPlanCache';
 import { buildModel, type Model } from '../domain/model';
 
 export type ScanStatus = 'loading' | 'ready' | 'offline';
@@ -14,8 +15,12 @@ export function useScan() {
 
   const refresh = useCallback(async (): Promise<Model> => {
     setScanning(true);
+    // 修复 / 收拢 / 恢复备份 / 手动重扫都会走到这里：磁盘状态可能变了，先作废收拢候选的缓存
+    invalidateHubPlan();
     try {
       const next = buildModel(await lynxApi.scan());
+      // 扫描完成后在后台重新加载并缓存，下次打开图谱拿到的就是治理后的数据
+      refreshHubPlan();
       if (alive.current) {
         setModel(next);
         setStatus('ready');

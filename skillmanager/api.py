@@ -119,6 +119,7 @@ def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
     slim = payload.get("slim", False)
     if not isinstance(slim, bool):
         raise ApiError(400, "slim 必须是布尔值")
+    hub.invalidate_derive_cache()  # 手动重扫 = 要最新磁盘状态，收拢候选的缓存也作废
     progress.begin("global" if payload.get("global") is True else "local")
     ok = False
     try:
@@ -169,6 +170,8 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
     skills, issues = _analyze(payload)
     fixer = Fixer(skills, issues)
     results = fixer.apply(version=version, dry_run=dry_run, skill_ids=skill_ids, rules=rules)
+    if not dry_run:
+        hub.invalidate_derive_cache()  # 修复写盘后，收拢候选必须重新扫描，否则 30 秒内还是修复前的样子
     counts = count_statuses(results)
     return {
         "dry_run": dry_run,
@@ -293,7 +296,10 @@ def run_backup_restore(payload: dict[str, Any], roots: Optional[list[str]] = Non
         isinstance(indexes, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in indexes)
     ):
         raise ApiError(400, "indexes 必须是整数数组")
-    return _backup_call(bk.restore, bid, indexes=indexes, dry_run=dry_run, on_conflict=on_conflict, roots=roots)
+    result = _backup_call(bk.restore, bid, indexes=indexes, dry_run=dry_run, on_conflict=on_conflict, roots=roots)
+    if not dry_run:
+        hub.invalidate_derive_cache()  # 恢复也改了磁盘
+    return result
 
 
 def run_backup_delete(payload: dict[str, Any]) -> dict[str, Any]:
