@@ -6,6 +6,7 @@ import { buildUsagePile } from '../../domain/usagePile';
 import { useI18n } from '../../i18n/I18nProvider';
 import { sourceLabel } from '../../i18n/guides';
 import { cssVars } from '../common/cssVars';
+import { UsageGraphDrawer } from './UsageGraphDrawer';
 
 interface Props {
   skills: SkillView[];
@@ -46,6 +47,7 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
   const { lang, t } = useI18n();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<Hover | null>(null);
+  const [graphOpen, setGraphOpen] = useState(false);
 
   const view = useMemo(() => {
     const up = buildUsagePile(
@@ -99,7 +101,12 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
   const tipStone = hover ? view.byId.get(hover.id) : undefined;
 
   return (
-    <div className="c span4 fillc" style={cssVars({ '--d': 6 })}>
+    <div className="c span4 fillc ub-root" style={cssVars({ '--d': 6 })}>
+      <button className="ub-expand" type="button" title={t('use.expand')} aria-label={t('use.expand')} onClick={() => setGraphOpen(true)}>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M9 3H5a2 2 0 00-2 2v4M15 3h4a2 2 0 012 2v4M9 21H5a2 2 0 01-2-2v-4M15 21h4a2 2 0 002-2v-4" />
+        </svg>
+      </button>
       <div className="dh">
         <div>
           <h3>{t('use.h', { total: up.total })}</h3>
@@ -174,6 +181,7 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
           )}
         </div>
       )}
+      {graphOpen && <UsageGraphDrawer skills={skills} onClose={() => setGraphOpen(false)} />}
     </div>
   );
 }
