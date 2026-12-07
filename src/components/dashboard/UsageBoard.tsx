@@ -17,8 +17,15 @@ interface Props {
   activePriority: string | null;
 }
 
-/** 画布越窄、石头越大，堆就越高；渲染时按卡片宽度等比放大 */
+/** 画布宽度固定；填满卡片靠放大/缩小石头，而不是改画布宽度 */
 const WIDTH = 400;
+/** 石头缩放系数的范围：太小看不清，太大几块就占满 */
+const MIN_K = 0.6;
+const MAX_K = 2.4;
+/** 堆的高度略低于目标，免得比容器还高被整体缩小、两侧留白 */
+const FILL = 0.97;
+/** 窗口缩放停下多久后再重排（排一遍要几百毫秒） */
+const RELAYOUT_MS = 180;
 
 /** 石头按来源配色：取主题里已有的色相，红色留给「安全风险」红环 */
 const TONES = ['blue', 'lilac', 'mint', 'sun', 'orange'] as const;
@@ -51,6 +58,8 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
   const [hover, setHover] = useState<Hover | null>(null);
   const [graphOpen, setGraphOpen] = useState(false);
   const tipRef = useRef<HTMLDivElement>(null);
+  // 石堆容器的高宽比（取到 0.1）：undefined = 还没量到；用它决定石堆排多宽，让堆正好铺满卡片
+  const [aspect, setAspect] = useState<number | undefined>(undefined);
 
   // tip 挂在 body 下（和应用里其他 tip 一致），按实际尺寸定位：默认在鼠标右下，放不下就翻到左边/上移，不出屏
   useLayoutEffect(() => {
@@ -84,17 +93,53 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
     return { up, inputs, tone, byId: new Map(up.stones.map((s) => [s.id, s] as const)) };
   }, [skills, priority]);
 
+  const empty = view.up.total === 0;
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => {
+      if (!e) return;
+      const { width, height } = e.contentRect;
+      if (width < 80 || height < 80) return;
+      const a = Math.round(Math.min(2.2, Math.max(0.4, height / width)) * 20) / 20;
+      setAspect((p) => (p === a ? p : a));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [empty]);
+
   // 布局要几百毫秒：放到下一个宏任务里算，先让页面其余部分画出来
   const [done, setDone] = useState<{ src: typeof view; pile: Pile } | null>(null);
+  const hasPile = useRef(false);
   // 后台预热收拢候选：点开「图谱」时直接用缓存，不必再等一轮全量扫描
   useEffect(() => {
     loadHubPlan().catch(() => undefined);
   }, []);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDone({ src: view, pile: layoutPile(view.inputs, WIDTH) }), 0);
+    // 还在等容器尺寸：先不排，免得首屏排两遍
+    if (aspect === undefined && !empty && typeof ResizeObserver !== 'undefined') return;
+    // 首次立刻排；之后多半是窗口在缩放，等停下来再排（期间沿用旧石堆）
+    const delay = hasPile.current ? RELAYOUT_MS : 0;
+    const timer = window.setTimeout(() => {
+      const scaled = (k: number) => layoutPile(view.inputs.map((i) => ({ ...i, r: i.r * k })), WIDTH);
+      let pile = scaled(1);
+      if (aspect !== undefined && pile.height > 0) {
+        // 堆高 ∝ 石头尺寸的平方：按目标高度反推缩放系数，最多再排两遍逼近
+        const target = WIDTH * aspect * FILL;
+        let k = 1;
+        for (let i = 0; i < 2; i++) {
+          const next = Math.min(MAX_K, Math.max(MIN_K, k * Math.sqrt(target / pile.height)));
+          if (Math.abs(next - k) < 0.03) break;
+          k = next;
+          pile = scaled(k);
+        }
+      }
+      hasPile.current = true;
+      setDone({ src: view, pile });
+    }, delay);
     return () => window.clearTimeout(timer);
-  }, [view]);
+  }, [view, aspect, empty]);
   const pile = done && done.src === view ? done.pile : null;
 
   const { up } = view;
@@ -133,8 +178,7 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
       </button>
       <div className="dh">
         <div>
-          <h3>{t('use.h', { total: up.total })}</h3>
-          <p className="sub">{sub}</p>
+          <h3>{t('use.h')}</h3>
         </div>
         <div className="legend ub-legend">
           <span>
@@ -160,6 +204,7 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
             <svg
               className={`ub-pile${lit && !hoverId ? ' lit-on' : ''}`}
               viewBox={`0 ${pile.top} ${pile.width} ${pile.height}`}
+              preserveAspectRatio="xMidYMax meet"
               role="img"
               aria-label={sub}
               onMouseMove={onMove}

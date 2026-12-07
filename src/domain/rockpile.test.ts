@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hashSeed, layoutPile, type PileInput } from './rockpile';
+import { brickPath, hashSeed, layoutPile, type PileInput } from './rockpile';
 
 const make = (n: number): PileInput[] =>
   Array.from({ length: n }, (_, i) => ({
@@ -50,12 +50,11 @@ describe('layoutPile', () => {
     expect(a.top).toBe(b.top);
   });
 
-  it('每块石头都是四边形或五边形，两种都有', () => {
-    const pile = layoutPile(make(40), 480);
+  it('每块石头都是四到八边形，各种边数都有', () => {
+    const pile = layoutPile(make(60), 480);
     const counts = pile.shapes.map((s) => points(s.d).length);
-    expect(counts.every((n) => n === 4 || n === 5)).toBe(true);
-    expect(counts.includes(4)).toBe(true);
-    expect(counts.includes(5)).toBe(true);
+    expect(counts.every((n) => n >= 4 && n <= 8)).toBe(true);
+    for (const n of [4, 5, 6, 7, 8]) expect(counts.includes(n), `${n} 边形`).toBe(true);
   });
 
   it('石头之间不重叠（60 块）', () => {
@@ -83,6 +82,19 @@ describe('layoutPile', () => {
     const pile = layoutPile(make(60), 480);
     expect(pile.height).toBeGreaterThan(0);
     expect(pile.height).toBeLessThan(480 * 2);
+  });
+
+  it('brickPath：4～8 边，相同输入形状不变，不同 seed 形状不同', () => {
+    const counts = new Set<number>();
+    for (let i = 0; i < 60; i++) {
+      const n = points(brickPath(0, 0, 14, hashSeed(`b${i}`))).length;
+      expect(n).toBeGreaterThanOrEqual(4);
+      expect(n).toBeLessThanOrEqual(8);
+      counts.add(n);
+    }
+    expect(counts.size).toBeGreaterThanOrEqual(4);
+    expect(brickPath(5, 5, 14, 7)).toBe(brickPath(5, 5, 14, 7));
+    expect(brickPath(5, 5, 14, 7)).not.toBe(brickPath(5, 5, 14, 8));
   });
 
   it('空输入不报错', () => {

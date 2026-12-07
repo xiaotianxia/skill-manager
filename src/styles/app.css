@@ -631,7 +631,7 @@ html,body{height:100%;overflow:hidden}
 
 /* 使用情况石堆 */
 .ub-wrap{position:relative;margin-top:14px;display:flex;justify-content:center;flex:1 1 0;min-height:0}
-.ub-pile{display:block;width:100%;height:100%;max-height:560px}
+.ub-pile{display:block;width:100%;height:100%}
 .ub-pile .pb{animation:ub-drop .6s cubic-bezier(.3,1.4,.5,1) both;transition:opacity .18s,filter .18s}
 .ub-pile .pb.u path:first-of-type{filter:drop-shadow(0 3px 4px rgba(11,31,77,.22))}
 .ub-pile.lit-on .pb:not(.lit){opacity:.3}
@@ -639,18 +639,19 @@ html,body{height:100%;overflow:hidden}
 .ub-pile .pb.lit path:first-of-type{stroke:var(--ink);stroke-width:2.5px;stroke-linejoin:round}
 
 .ub-root{position:relative}
-.ub-expand{position:absolute;top:20px;right:20px;width:34px;height:34px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--blue);display:grid;place-items:center;cursor:pointer;transition:transform .2s,background .2s;z-index:1}
+.ub-expand{position:absolute;top:10px;right:10px;width:26px;height:26px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--blue);display:grid;place-items:center;cursor:pointer;transition:transform .2s,background .2s;z-index:1}
 .ub-expand:hover{background:var(--blue-s);transform:scale(1.07)}
-.ub-expand svg{width:16px;height:16px}
+.ub-expand svg{width:13px;height:13px}
 
 .ugd{position:fixed;top:12px;right:12px;bottom:12px;width:min(1120px,calc(100vw - 24px));display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:28px;box-shadow:0 40px 80px -30px rgba(11,31,77,.55);transform:translateX(calc(100% + 24px));transition:transform .5s cubic-bezier(.2,.8,.2,1);z-index:31;outline:0;overflow:hidden}
 .ugd.on{transform:none}
 /* 头部/分段按钮/关闭钮复用治理向导的 .wh / .wseg / .wx；这里只补布局 */
 .ugd-tabs{margin:2px 20px 12px;width:fit-content}
-.ugd-body{flex:1;overflow:auto;padding:16px 20px 20px;border-top:1px solid var(--line)}
+.ugd-body{flex:1;overflow:auto;padding:16px 20px 32px;border-top:1px solid var(--line)}
 .ugd-gh{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}
 .ugd-graph-wrap{position:relative;border-radius:16px;overflow:hidden;background:var(--bg)}
 .ugd-graph-wrap svg{width:100%;height:auto;max-height:calc(100vh - 250px);display:block}
+.ugd-legend{padding-bottom:8px}
 .ugd-cluster{transition:opacity .25s}
 .ugd-cluster.dim{opacity:.25}
 .ugd-node-src{stroke-width:1.4;cursor:pointer}
@@ -739,14 +740,16 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .hm-all:hover{text-decoration:underline}
 
 /* 图谱悬浮提示：沿用应用统一的深色 tip，挂在 body 下，不会被抽屉裁切 */
-.tip.sk-tip.is-hint.kv-tip{max-width:min(340px,calc(100vw - 16px))}
+.tip.sk-tip.is-hint.kv-tip{max-width:min(440px,calc(100vw - 16px))}
 .kv-tip .ts{display:block;margin-top:3px;font:600 11.5px var(--fm);opacity:.8}
 .kv-tip .tl{list-style:none;margin:9px 0 0;display:flex;flex-direction:column;gap:4px}
 .kv-tip .tl li{display:flex;justify-content:space-between;gap:12px;font:500 11px/1.4 var(--fm)}
-.kv-tip .tl li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 覆盖统一 .tip span 的 800 15px 大号字，路径行用小号等宽字 */
+.kv-tip .tl li span{font:500 11px/1.4 var(--fm);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kv-tip .tl li em{flex:none;font-style:normal;opacity:.6}
 .kv-tip .tl li.more{opacity:.6}
 .kv-tip .tf{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.16)}
+.kv-tip .tf .th{grid-column:1/-1;font:700 11px var(--fb);letter-spacing:.02em;opacity:.9;margin-bottom:2px}
 .kv-tip .tf label{font:500 10px var(--fm);opacity:.6}
 .kv-tip .tf em{font:600 11px var(--fm);font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kv-tip .tf em.rk{color:#FF8F86}

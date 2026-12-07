@@ -5,7 +5,7 @@ import { loadHubPlan, peekHubPlan } from '../../api/hubPlanCache';
 import type { HubGroup } from '../../api/types';
 import type { Kind, Tone } from '../../domain/kinds';
 import { KINDS } from '../../domain/kinds';
-import { hashSeed } from '../../domain/rockpile';
+import { brickPath, hashSeed } from '../../domain/rockpile';
 import type { SkillView } from '../../domain/model';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -23,6 +23,8 @@ type TabKey = 'graph' | 'matrix';
 const MAX_CLUSTERS = 12;
 const W = 1000;
 const H = 640;
+/** 画布底部多留的空白：最后一行分组的名字胶囊画在格子底边，不留白会被裁掉 */
+const PAD_B = 36;
 const TONE_CYCLE: Tone[] = ['coral', 'blue', 'mint', 'lilac', 'orange', 'sun', 'slate'];
 
 /** tooltip 里最多列几处副本，其余折叠成「另 N 处」 */
@@ -34,16 +36,12 @@ function shortHome(p: string): string {
   return (m[1] === 'Users' || m[1] === 'home') && m.length > 3 ? ['~', ...m.slice(3)].join('/') : p;
 }
 
-/** 去掉各副本路径共有的前缀和后缀（按目录边界），只留下能区分它们的那一段 */
-function distinguish(paths: string[]): string[] {
-  const parts = paths.map((p) => shortHome(p).split('/'));
-  if (parts.length < 2) return parts.map((a) => a.join('/'));
-  const min = Math.min(...parts.map((a) => a.length));
-  let pre = 0;
-  while (pre < min - 1 && parts.every((a) => a[pre] === parts[0][pre])) pre++;
-  let suf = 0;
-  while (suf < min - pre - 1 && parts.every((a) => a[a.length - 1 - suf] === parts[0][parts[0].length - 1 - suf])) suf++;
-  return parts.map((a) => `${pre > 0 ? '…/' : ''}${a.slice(pre, a.length - suf).join('/')}${suf > 0 ? '/…' : ''}`);
+/** 路径太长时在中间用省略号，头（哪个目录）和尾（哪个 skill）都保留，让整条链接看得出来 */
+function midEllipsis(p: string, max = 46): string {
+  if (p.length <= max) return p;
+  const keep = max - 1;
+  const head = Math.ceil(keep * 0.45);
+  return `${p.slice(0, head)}…${p.slice(p.length - (keep - head))}`;
 }
 
 interface ClusterNode {
@@ -112,6 +110,38 @@ function buildMatrix(skills: SkillView[]) {
   });
   rows.sort((a, b) => b.total - a.total);
   return rows.slice(0, 12);
+}
+
+/** 估算一段文字的宽度（SVG 里没法自动撑开背景）：拉丁字符和 CJK 各取经验宽度 */
+function textW(s: string, latin: number, cjk: number): number {
+  let w = 0;
+  for (const ch of s) w += ch.charCodeAt(0) > 255 ? cjk : latin;
+  return w;
+}
+
+/** 名字超过这个长度就截断；完整名字在悬浮提示里 */
+const CHIP_NAME_MAX = 26;
+
+/** 图谱里每组下面的名字胶囊：宽度按文字估算，名字靠左、计数靠右，避免文字溢出胶囊 */
+function Chip({ name, count }: { name: string; count: string }) {
+  const label = name.length > CHIP_NAME_MAX ? `${name.slice(0, CHIP_NAME_MAX - 1)}\u2026` : name;
+  const nameW = textW(label, 6.8, 11.5);
+  const countW = textW(count, 6.4, 6.4);
+  const pad = 14;
+  const gap = 8;
+  const w = pad * 2 + nameW + gap + countW;
+  const x0 = -w / 2;
+  return (
+    <>
+      <rect className="ugd-chip-bg" x={x0} y={-15} width={w} height={30} rx={14} />
+      <text className="ugd-chip-tx" x={x0 + pad} y={4} textAnchor="start">
+        {label}
+      </text>
+      <text className="ugd-chip-n" x={x0 + w - pad} y={4} textAnchor="end">
+        {count}
+      </text>
+    </>
+  );
 }
 
 const HEALTH_TONE_C = 'var(--mint)';
@@ -203,7 +233,7 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
   };
 
   const tc = tip?.cluster;
-  const rows = tc ? distinguish(tc.nodes.map((n) => n.path)) : [];
+  const rows = tc ? tc.nodes.map((n) => midEllipsis(shortHome(n.path))) : [];
   const extra = tc ? Math.max(0, tc.nodes.length - TIP_ROWS) : 0;
   const tipNode =
     tip && tc
@@ -226,8 +256,9 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
               </ul>
             )}
             <div className="tf">
+              <div className="th">{showAfter ? t('ugd.tip.doneH') : t('ugd.tip.adviceH')}</div>
               <label>{showAfter ? t('ugd.tip.canonL') : t('ugd.tip.keepL')}</label>
-              <em>{shortHome(tc.keep)}</em>
+              <em>{midEllipsis(shortHome(tc.keep), 40)}</em>
               <label>{showAfter ? t('ugd.tip.linkedL') : t('ugd.tip.linkL')}</label>
               <em>{t('ugd.tip.linkVal', { n: tc.nodes.length - 1 })}</em>
             </div>
@@ -287,7 +318,7 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
                 </div>
                 <div className="ugd-graph-wrap" ref={graphWrap}>
                   <svg
-                    viewBox={`0 0 ${W} ${H}`}
+                    viewBox={`0 0 ${W} ${H + PAD_B}`}
                     onMouseMove={onGraphMove}
                     onMouseLeave={() => {
                       setHoverKey(null);
@@ -332,14 +363,13 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
                                 })}
                               </g>
                               {c.nodes.map((p, i) => (
-                                <circle
+                                <path
                                   key={i}
                                   className="ugd-node-src"
-                                  cx={p.x}
-                                  cy={p.y}
-                                  r={13}
+                                  d={brickPath(p.x, p.y, 15, hashSeed(`${c.key}:${i}`))}
                                   fill={`var(--${c.tone}-s)`}
                                   stroke={`var(--${c.tone})`}
+                                  strokeLinejoin="round"
                                 />
                               ))}
                             </>
@@ -357,23 +387,21 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
                                 ))}
                               </g>
                               {c.nodes.map((p, i) => (
-                                <circle
+                                <path
                                   key={i}
                                   className="ugd-node-src"
-                                  cx={p.x}
-                                  cy={p.y}
-                                  r={7}
+                                  d={brickPath(p.x, p.y, 8.5, hashSeed(`${c.key}:${i}`))}
                                   fill={`var(--${c.tone}-s)`}
                                   stroke={`var(--${c.tone})`}
+                                  strokeLinejoin="round"
                                 />
                               ))}
-                              <circle
+                              <path
                                 className="ugd-node-main"
-                                cx={c.cx}
-                                cy={c.cy}
-                                r={Math.max(18, c.nodeR * 0.5)}
+                                d={brickPath(c.cx, c.cy, Math.max(18, c.nodeR * 0.5) * 1.1, hashSeed(`${c.key}:main`))}
                                 fill={`var(--${c.tone})`}
                                 stroke={`var(--${c.tone})`}
+                                strokeLinejoin="round"
                               />
                               <text className="ugd-node-main-txt" x={c.cx} y={c.cy + 1}>
                                 {t('ugd.canonical')}
@@ -381,13 +409,7 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
                             </>
                           )}
                           <g transform={`translate(${c.cx},${c.cy + c.haloR * 0.72 + 22})`}>
-                            <rect className="ugd-chip-bg" x={-56} y={-15} width={112} height={30} rx={14} />
-                            <text className="ugd-chip-tx" x={-10} y={4} textAnchor="middle">
-                              {c.name}
-                            </text>
-                            <text className="ugd-chip-n" x={38} y={4} textAnchor="middle">
-                              {showAfter ? `${c.nodes.length}\u21921` : `\u00d7${c.nodes.length}`}
-                            </text>
+                            <Chip name={c.name} count={showAfter ? `${c.nodes.length}\u21921` : `\u00d7${c.nodes.length}`} />
                           </g>
                         </g>
                       );

@@ -1,5 +1,5 @@
 /**
- * 石堆布局：给一组大小不一的不规则多边形石块（以四边形、五边形为主），按重力往下堆，彼此咬合、缝隙约 1～2px。
+ * 石堆布局：给一组大小不一的不规则多边形石块（四到八边形都有），按重力往下堆，彼此咬合、缝隙约 1～2px。
  * 纯函数，不碰 DOM、不依赖 canvas，相同输入永远得到相同结果。
  *
  * 做法：每块石头先随机转几个角度，各自栅格化成占位格；在二维占位栅格上找一个
@@ -80,20 +80,24 @@ function rng(seed: number): () => number {
 }
 
 /**
- * 不规则石头：随机取 4 或 5 个顶点，角度间隔和半径都带随机，再整体随机旋转。
+ * 不规则石头：随机取 4～8 个顶点，角度间隔和半径都带随机，再整体随机旋转。
  * 顶点按角度递增排列、且每个角度间隔都小于 180°，所以一定是包含原点的简单多边形。
  */
 function shape(r: number, seed: number, rot: number, jag: number): Pt[] {
   const R = rng(seed);
-  const n = R() < 0.55 ? 4 : 5;
+  // 4～8 个顶点，边数少的多一些
+  const u = R();
+  const n = u < 0.24 ? 4 : u < 0.5 ? 5 : u < 0.72 ? 6 : u < 0.88 ? 7 : 8;
   const asp = 0.78 + R() * 0.44;
   const off = R() * TAU;
+  // 顶点越多，半径起伏要收一点，免得边一多就变成尖刺星形
+  const jg = n <= 5 ? jag : jag * (n === 6 ? 0.7 : 0.5);
   const c = Math.cos(rot);
   const s = Math.sin(rot);
   const p: Pt[] = [];
   for (let i = 0; i < n; i++) {
     const a = off + ((i + (R() - 0.5) * 0.6) / n) * TAU;
-    const k = r * (1 - jag * R());
+    const k = r * (1 - jg * R());
     const x = Math.cos(a) * k * asp;
     const y = (Math.sin(a) * k) / asp;
     p.push([x * c - y * s, x * s + y * c]);
@@ -175,6 +179,12 @@ interface Cand {
   px: number;
   py: number;
   s: number;
+}
+
+/** 单块石头的轮廓（SVG path）：4～8 边随机，由 seed 决定，相同输入形状不变；用于图谱里代替圆点。r 是大致半径 */
+export function brickPath(cx: number, cy: number, r: number, seed: number): string {
+  const R = rng(Math.imul(seed, 31) + 11);
+  return toPath(verts(shape(r * 1.15, seed, R() * TAU, 0.3), cx, cy, 1));
 }
 
 export function layoutPile(inputs: PileInput[], width: number): Pile {
