@@ -53,7 +53,7 @@ export const lynxApi = {
   progress: () => request<ScanProgressInfo>("/api/progress", {}),
   /** 真正写盘：dry_run 必须显式关闭；skillIds 限定只处理这些 skill；rules 不传时引擎只补 version */
   fix: (skillIds: string[], rules?: string[]) =>
-    request<FixResult>("/api/fix", { dry_run: false, skill_ids: skillIds, global: true, ...(rules ? { rules } : {}) }),
+    request<FixResult>("/api/fix", { dry_run: false, skill_ids: skillIds, global: true, slim: true, ...(rules ? { rules } : {}) }),
   /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
   openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }),
   /** 备份包列表（新的在前） */
@@ -64,6 +64,8 @@ export const lynxApi = {
       backup_id: id,
       dry_run: opts.dryRun,
       on_conflict: opts.overwrite ? "overwrite" : "skip",
+      // 真正恢复时让引擎顺带全局扫描并带回结果，界面不再单独发起扫描
+      ...(opts.dryRun ? {} : { rescan: true }),
     }),
   pinBackup: (id: string, pinned: boolean) =>
     request<{ id: string; pinned: boolean }>("/api/backups/pin", { backup_id: id, pinned }),
@@ -80,5 +82,6 @@ export const lynxApi = {
       names,
       dry_run: opts.dryRun,
       ...(opts.hub ? { hub: opts.hub } : {}),
+      ...(opts.dryRun ? {} : { rescan: true }),
     }),
 };

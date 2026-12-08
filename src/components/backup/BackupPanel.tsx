@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lynxApi } from '../../api/client';
-import type { BackupList, BackupRow, RestoreItem } from '../../api/types';
+import type { BackupList, BackupRow, RestoreItem, ScanResult } from '../../api/types';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { UiKey } from '../../i18n/ui';
@@ -11,8 +11,8 @@ import '../../styles/backup.css';
 
 interface Props {
   onClose: () => void;
-  /** 真正恢复了文件之后通知外层重新扫描 */
-  onRestored: () => void;
+  /** 真正恢复了文件之后通知外层刷新：带了 scan 就直接用，没带才重扫 */
+  onRestored: (scan?: ScanResult) => void;
 }
 
 interface Detail {
@@ -138,7 +138,7 @@ export function BackupPanel({ onClose, onRestored }: Props) {
       toast(t('bk.rolledToast', { n }));
       setDetail(null);
       setExpanded({});
-      if (n > 0) onRestored();
+      if (n > 0) onRestored(r.scan);
       await load();
     });
   };

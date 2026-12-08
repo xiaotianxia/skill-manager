@@ -64,6 +64,8 @@ export interface FixResult {
   dry_run: boolean;
   backup_dir: string | null;
   results: FixItem[];
+  /** 真正写盘时带回：按修复结果就地更新后的扫描结果，界面直接用它刷新，不再全盘扫描 */
+  scan?: ScanResult;
 }
 
 /** /api/progress：扫描进度快照。pct 是 0~1；eta_s 是预计剩余秒数（出错时为 null） */
@@ -119,6 +121,8 @@ export interface RestoreResult {
   dry_run: boolean;
   pre_restore_backup: string | null;
   results: RestoreItem[];
+  /** 真正写盘且请求时带了 rescan：引擎在同一个请求里顺带做的全局扫描，界面直接用它刷新 */
+  scan?: ScanResult;
 }
 
 /** /api/hub/plan 与 /api/hub/apply：重复安装收拢（见 skillmanager/hub.py） */
@@ -160,4 +164,6 @@ export interface HubApplyResult {
   hub: string;
   results: HubResultItem[];
   backups: string[];
+  /** 真正写盘且请求时带了 rescan：引擎在同一个请求里顺带做的全局扫描，界面直接用它刷新 */
+  scan?: ScanResult;
 }

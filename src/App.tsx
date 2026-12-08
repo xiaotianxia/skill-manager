@@ -10,6 +10,7 @@ import { ScanOverlay } from './components/common/ScanOverlay';
 import { Wizard } from './components/wizard/Wizard';
 import { BackupPanel } from './components/backup/BackupPanel';
 import { HubMergeDrawer } from './components/governance/HubMergeDrawer';
+import type { ScanResult } from './api/types';
 import type { Kind } from './domain/kinds';
 import type { SkillView } from './domain/model';
 import type { WizardPlan } from './domain/plans';
@@ -27,7 +28,7 @@ export default function App() {
   const { t } = useI18n();
   const toast = useToast();
   const { toggle: toggleTheme } = useTheme();
-  const { model, status, scanning, refresh } = useScan();
+  const { model, status, scanning, refresh, applyScan } = useScan();
 
   const [view, setView] = useState<View>('dash');
   const [openKinds, setOpenKinds] = useState<ReadonlySet<Kind>>(() => new Set<Kind>(['sec']));
@@ -80,9 +81,14 @@ export default function App() {
     }
   }, [refresh, toast, t]);
 
-  const afterApply = useCallback(() => {
-    refresh().catch(() => undefined);
-  }, [refresh]);
+  /** 写盘之后：治理向导会带回引擎就地更新的结果，直接用；收拢、恢复备份等没带结果的才全盘重扫 */
+  const afterApply = useCallback(
+    (scan?: ScanResult) => {
+      if (scan) applyScan(scan);
+      else refresh().catch(() => undefined);
+    },
+    [applyScan, refresh],
+  );
 
   return (
     <>

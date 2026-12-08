@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { lynxApi } from '../../api/client';
+import type { ScanResult } from '../../api/types';
 import { KIND_TONE } from '../../domain/kinds';
 import type { WizardPlan } from '../../domain/plans';
 import { actionLabels, fixIds, fixRules, hasConflict, initialChoices, isSkip } from '../../domain/wizard';
@@ -23,8 +24,8 @@ interface Props {
   /** 这类问题的总数，显示在抽屉标题左侧 */
   count: number;
   onClose: () => void;
-  /** 写盘成功后通知外层重新扫描 */
-  onApplied: () => void;
+  /** 写盘成功后通知外层刷新：带了 scan 就直接用它（不再全盘扫描），没带才重扫 */
+  onApplied: (scan?: ScanResult) => void;
 }
 
 /** 治理向导抽屉：复核 → 选动作 → 确认写入 → 完成。方案在打开时定格，写盘后重新扫描也不会改变它。 */
@@ -78,7 +79,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       const id = r.backup_dir ? r.backup_dir.split('/').pop()! : '';
       setResult({ applied, snapshot: id || '-', backupId: id });
       setPhase('done');
-      onApplied();
+      onApplied(r.scan);
     } catch (err) {
       setPhase('edit');
       setStep(2);
@@ -93,7 +94,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       const r = await lynxApi.restoreBackup(result.backupId, { dryRun: false, overwrite: true });
       const n = r.results.filter((x) => x.applied).length;
       setRolled(true);
-      onApplied();
+      onApplied(r.scan);
       toast(t('bk.rolledToast', { n }));
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err));

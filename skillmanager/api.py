@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import dataclasses
 import hmac
 import json
 import os
@@ -111,6 +112,85 @@ def _slim_issue(i) -> dict[str, Any]:
     }
 
 
+def _scan_result(skills, issues, slim: bool, payload: dict[str, Any]) -> dict[str, Any]:
+    """扫描结果的统一形状（/api/scan 和 /api/fix 带回的 scan 共用）。
+
+    全局扫描（界面启动、重扫、治理后）记一条健康度快照，并带回近 30 天的历史画环比和趋势。
+    自定义目录的扫描口径不同，不记。历史只是附加信息，读写失败不影响扫描本身。
+    """
+    result = {
+        "total": len(skills),
+        "issue_count": len(issues),
+        "summary": build_summary(skills, issues),
+        "issues": [_slim_issue(i) if slim else i.to_dict() for i in issues],
+        "skills": [_slim_skill(s) if slim else s.to_dict() for s in skills],
+    }
+    if payload.get("global") is True and not payload.get("sources"):
+        try:
+            result["history"] = history.record(skills, issues)
+        except (OSError, ValueError, TypeError):
+            pass
+    return result
+
+
+# 写盘后 skill 从原位置消失的动作；其余动作只消掉对应的那条问题
+_REMOVES = frozenset({"disable-skill", "remove-link"})
+_ACTION_RULE = {a: r for r, a in RULE_ACTIONS.items()}
+
+
+def _after_fix(skills, issues, results, version: str):
+    """按修复结果就地更新修复前那次扫描的结果，代替修复后的全盘重扫。
+
+    - 停用 / 移除软链：这个 skill 从列表里去掉，所有问题里也去掉它
+    - 补 version / 重连软链：只消掉这个 skill 的对应问题（补 version 的同时更新它的 version）
+    - 原本涉及多个 skill 的问题（重复、相似）剩下不到 2 个时整条去掉
+    """
+    applied = [r for r in results if r.applied]
+    gone = {r.skill_id for r in applied if r.action in _REMOVES}
+    resolved = {(_ACTION_RULE[r.action], r.skill_id) for r in applied if r.action not in _REMOVES and r.action in _ACTION_RULE}
+    versioned = {r.skill_id for r in applied if r.action == "add-version"}
+    out_skills = []
+    for s in skills:
+        if s.id in gone:
+            continue
+        if s.id in versioned and dataclasses.is_dataclass(s):
+            s = dataclasses.replace(s, version=version)
+        out_skills.append(s)
+    names = {s.id: s.name for s in out_skills}
+    out_issues = []
+    for i in issues:
+        ids = [sid for sid in i.skill_ids if sid not in gone and (i.rule, sid) not in resolved]
+        if len(ids) == len(i.skill_ids):
+            out_issues.append(i)
+            continue
+        if not ids or (len(i.skill_ids) >= 2 and len(ids) < 2):
+            continue
+        out_issues.append(dataclasses.replace(i, skill_ids=ids, skills=[names[x] for x in ids if x in names]))
+    return out_skills, out_issues
+
+
+def _rescan_after_write(payload: dict[str, Any]) -> Optional[dict[str, Any]]:
+    """恢复备份 / 回滚 / 收拢写盘后，在同一个请求里顺带做一次全局扫描，结果随接口带回，界面不用再单独发起扫描。
+
+    只有界面显式传 rescan=true 才做（命令行、测试不受影响）。扫描失败不影响写盘结果本身，界面拿不到 scan 时会自己重扫。
+    """
+    if payload.get("rescan") is not True:
+        return None
+    scan_payload = {"global": True}
+    progress.begin("global")
+    ok = False
+    try:
+        skills, issues = _analyze(scan_payload)
+        result = _scan_result(skills, issues, True, scan_payload)
+        ok = True
+        return result
+    except Exception:  # noqa: BLE001 - 顺带的扫描失败只是少了 scan，写盘已经完成
+        traceback.print_exc()
+        return None
+    finally:
+        progress.end(ok)
+
+
 def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
     """执行一次扫描。payload: sources / use_defaults / include_bundled / dup_threshold。
 
@@ -124,20 +204,7 @@ def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
     ok = False
     try:
         skills, issues = _analyze(payload)
-        result = {
-            "total": len(skills),
-            "issue_count": len(issues),
-            "summary": build_summary(skills, issues),
-            "issues": [_slim_issue(i) if slim else i.to_dict() for i in issues],
-            "skills": [_slim_skill(s) if slim else s.to_dict() for s in skills],
-        }
-        # 全局扫描（界面启动、重扫、治理后）记一条健康度快照，并带回近 30 天的历史画环比和趋势。
-        # 自定义目录的扫描口径不同，不记。历史只是附加信息，读写失败不影响扫描本身。
-        if payload.get("global") is True and not payload.get("sources"):
-            try:
-                result["history"] = history.record(skills, issues)
-            except (OSError, ValueError, TypeError):
-                pass
+        result = _scan_result(skills, issues, slim, payload)
         ok = True
         return result
     finally:
@@ -182,7 +249,7 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
         if any(r.applied for r in results):
             history.mark("fix")  # 下一次全局扫描记成「修复」
     counts = count_statuses(results)
-    return {
+    out = {
         "dry_run": dry_run,
         "backup_dir": str(fixer.backup_dir) if any(r.applied for r in results) else None,
         "counts": counts,
@@ -199,6 +266,11 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
             for r in results
         ],
     }
+    if not dry_run:
+        # 治理后不再全盘重扫：按这次的修复结果就地更新刚才那次扫描，界面直接拿去刷新大盘，同时记一条健康度快照
+        slim = payload.get("slim", False) is True
+        out["scan"] = _scan_result(*_after_fix(skills, issues, results, version), slim, payload)
+    return out
 
 
 def open_folder(path: str) -> None:
@@ -265,6 +337,9 @@ def run_hub_apply(payload: dict[str, Any], roots: Optional[list[str]] = None) ->
     result = _hub_call(hub.apply_merge, names, hub=hub_path, dry_run=dry_run)
     if not dry_run:
         history.mark("hub")  # 下一次全局扫描记成「收拢」
+        scan = _rescan_after_write(payload)
+        if scan is not None:
+            result["scan"] = scan
     return result
 
 
@@ -312,6 +387,10 @@ def run_backup_restore(payload: dict[str, Any], roots: Optional[list[str]] = Non
     if not dry_run:
         hub.invalidate_derive_cache()  # 恢复也改了磁盘
         history.mark("restore")
+        if any(r.get("applied") for r in result.get("results", [])):
+            scan = _rescan_after_write(payload)
+            if scan is not None:
+                result["scan"] = scan
     return result
 
 

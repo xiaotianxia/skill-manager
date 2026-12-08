@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { lynxApi } from '../../api/client';
 import { invalidateHubPlan, loadHubPlan, peekHubPlan } from '../../api/hubPlanCache';
-import type { HubApplyResult, HubPlan } from '../../api/types';
+import type { HubApplyResult, HubPlan, ScanResult } from '../../api/types';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { UiKey } from '../../i18n/ui';
@@ -11,8 +11,8 @@ import { WizardHeader } from '../wizard/WizardHeader';
 
 interface Props {
   onClose: () => void;
-  /** 收拢写盘后通知外层重新扫描 */
-  onApplied: () => void;
+  /** 收拢写盘后通知外层刷新：带了 scan 就直接用，没带才重扫 */
+  onApplied: (scan?: ScanResult) => void;
   /** 完成页「查看操作记录」：关掉本抽屉，打开备份与回滚抽屉 */
   onOpenBackups: () => void;
 }
@@ -116,7 +116,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
       invalidateHubPlan();
       setResult(r);
       setPhase('done');
-      onApplied();
+      onApplied(r.scan);
     } catch (err) {
       // 失败也可能已经写了一部分，缓存不能再信
       invalidateHubPlan();

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { lynxApi } from '../api/client';
 import { invalidateHubPlan, refreshHubPlan } from '../api/hubPlanCache';
+import type { ScanResult } from '../api/types';
 import { buildModel, type Model } from '../domain/model';
 
 export type ScanStatus = 'loading' | 'ready' | 'offline';
@@ -34,6 +35,16 @@ export function useScan() {
     }
   }, []);
 
+  /** 治理后引擎直接带回更新好的扫描结果：就地刷新大盘，不再全盘扫描、也不弹扫描遮罩。收拢候选的缓存作废，打开时再读 */
+  const applyScan = useCallback((scan: ScanResult) => {
+    invalidateHubPlan();
+    const next = buildModel(scan);
+    if (alive.current) {
+      setModel(next);
+      setStatus('ready');
+    }
+  }, []);
+
   useEffect(() => {
     alive.current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -46,5 +57,5 @@ export function useScan() {
     };
   }, [refresh]);
 
-  return { model, status, scanning, refresh };
+  return { model, status, scanning, refresh, applyScan };
 }
