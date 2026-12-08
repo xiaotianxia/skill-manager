@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang='zh' data-theme='light'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>Lynx — 主面板去重 · 设计稿</title>
+<link href='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap' rel='stylesheet'>
+<style>
+:root{--bg:#F3F6FF;--paper:#fff;--ink:#0B1F4D;--ink2:#4B5B86;--ink3:#8B97B8;--line:rgba(11,31,77,.09);--tick:#DDE5F7;--b1:#CFE3FF;--b2:#FFE7C7;
+--blue:#2F6BFF;--cyan:#00C2FF;--sun:#FFC83D;--coral:#FF5A4E;--orange:#FF8A3D;--mint:#14C99A;--lilac:#8B6BFF;--slate:#7C8AB0;
+--blue-s:#DEE8FF;--sun-s:#FFF1C2;--coral-s:#FFE2DE;--orange-s:#FFE8D6;--mint-s:#D4F6EB;--lilac-s:#E9E2FF;--slate-s:#E6EAF4;--ok-t:#0A8F6C;
+--sh:0 1px 0 rgba(255,255,255,.9) inset,0 14px 34px -18px rgba(30,79,216,.28);
+--fd:'Bricolage Grotesque','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fb:'DM Sans','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fm:'DM Mono',ui-monospace,Menlo,monospace}
+[data-theme=dark]{--bg:#080F28;--paper:#101A3D;--ink:#EAF0FF;--ink2:#A3B1D6;--ink3:#6D7BA3;--line:rgba(180,200,255,.12);--tick:#22305E;--b1:#10236B;--b2:#2A1E3F;
+--blue-s:#1B2C63;--sun-s:#3A3010;--coral-s:#42201F;--orange-s:#42281A;--mint-s:#0F3A33;--lilac-s:#2B2354;--slate-s:#1F2A4C;--ok-t:#4EE3BC;--sh:0 14px 34px -18px rgba(0,0,0,.6)}
+.t-coral{--c:var(--coral);--cs:var(--coral-s)}.t-orange{--c:var(--orange);--cs:var(--orange-s)}.t-blue{--c:var(--blue);--cs:var(--blue-s)}.t-slate{--c:var(--slate);--cs:var(--slate-s)}.t-sun{--c:var(--sun);--cs:var(--sun-s)}.t-lilac{--c:var(--lilac);--cs:var(--lilac-s)}.t-mint{--c:var(--mint);--cs:var(--mint-s)}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font-family:inherit}
+body{font-family:var(--fb);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;transition:background .4s}
+.shell{max-width:1180px;margin:0 auto;padding:28px 24px 90px}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.brand b{font:800 22px var(--fd);letter-spacing:-.03em}
+.brand small{margin-left:10px;font-size:11px;font-weight:600;color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:3px 10px}
+.rb{border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:7px 12px;font:600 12px var(--fb);cursor:pointer}
+.sh{font:800 18px var(--fd);margin:30px 0 6px}
+.note{font-size:12.5px;color:var(--ink2);line-height:1.75;max-width:860px;margin-bottom:14px}
+.note b{color:var(--ink)}
+.rowh{font-size:12px;font-weight:700;color:var(--ink2);margin:16px 0 8px}
+.bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+.bar small{font-size:12px;color:var(--ink3);font-weight:600}
+.seg{display:inline-flex;gap:2px;border:1px solid var(--line);background:var(--paper);padding:3px}
+.seg button{border:0;background:none;padding:6px 12px;font:600 12.5px var(--fb);color:var(--ink2);cursor:pointer}
+.seg button.on{background:var(--blue);color:#fff}
+.cap{font-size:12px;color:var(--ink2);line-height:1.8;margin:4px 0 12px;max-width:860px}
+.cap b{color:var(--ink)}.cap code{font:500 11.5px var(--fm)}
+.legend{display:flex;gap:18px;font-size:12px;color:var(--ink2);margin:0 0 10px}
+.legend i{display:inline-block;width:18px;height:10px;margin-right:6px;vertical-align:-1px}
+.legend .l1{outline:2px dashed var(--coral);background:var(--coral-s)}
+.legend .l2{border-bottom:2px solid var(--mint)}
+/* 重复项 */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:var(--paper);padding:9px 12px;text-align:left;cursor:pointer;color:var(--ink);max-width:260px}
+.chip b{display:block;font:700 13px var(--fd)}
+.chip span{display:block;font:500 11px var(--fm);color:var(--ink3);margin-top:2px}
+.chip span i{font-style:normal;font-weight:600;color:var(--ink2)}
+.chip span i.dn{color:var(--ok-t)}
+.chip em{display:block;font-style:normal;font-size:11px;color:var(--ink2);line-height:1.5;margin-top:3px}
+.chip.on{border-color:var(--coral);box-shadow:0 0 0 2px var(--coral-s)}
+/* 面板缩样：样式照应用 */
+.mock{padding:18px 20px 22px;border:1px solid var(--line);background:radial-gradient(700px 420px at 6% -8%,var(--b1),transparent 62%),radial-gradient(640px 420px at 100% 0%,var(--b2),transparent 58%),var(--bg)}
+.m-top{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}
+.m-brand{display:flex;align-items:center;gap:10px}
+.m-brand img{width:36px;height:36px}
+.m-brand b{font:800 22px var(--fd);letter-spacing:-.04em}
+.m-brand small{font-size:10.5px;font-weight:600;letter-spacing:.08em;color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:3px 9px;border-radius:99px}
+.m-seg{display:flex;background:var(--paper);border:1px solid var(--line);padding:4px;border-radius:99px;box-shadow:var(--sh)}
+.m-seg>span{display:flex;gap:7px;align-items:center;padding:8px 16px;border-radius:99px;font:600 13px var(--fb);color:var(--ink2)}
+.m-seg>span.on{background:linear-gradient(135deg,#1E4FD8,#2F6BFF 60%,#00B4F5);color:#fff}
+.nb{font-style:normal;font-size:11px;font-weight:700;padding:1px 8px;border-radius:99px;background:var(--slate-s);color:var(--ink2)}
+.nb.gov{background:var(--sun-s);color:#9A6B00}
+.m-ctl{display:flex;gap:8px}.m-ctl i{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:var(--paper)}
+.bento{display:grid;grid-template-columns:repeat(12,1fr);gap:14px}
+.s3{grid-column:span 3}.s4{grid-column:span 4}.s5{grid-column:span 5}.s7{grid-column:span 7;grid-row:span 2}.s8{grid-column:span 8}
+.m-c{background:var(--paper);border:1px solid var(--line);border-radius:24px;padding:20px 22px;box-shadow:var(--sh)}
+.m-c h3{font:800 18px var(--fd);letter-spacing:-.02em}
+.m-c .sub{font-size:12.5px;color:var(--ink3);margin-top:3px;line-height:1.5}
+.hero{position:relative;overflow:hidden;border:0;color:#fff;background:linear-gradient(135deg,#1E4FD8,#2F6BFF 48%,#00B4F5);min-height:270px;display:flex;align-items:flex-end}
+.hero .face{position:absolute;right:30px;top:28px;width:160px;filter:drop-shadow(0 12px 18px rgba(11,31,77,.3))}
+.hero-in{position:relative;max-width:440px}
+.hero h1{font:800 44px/1.05 var(--fd);letter-spacing:-.035em;margin-bottom:10px}
+.hero h1 em{font-style:normal;color:#FFE066}
+.hero p{font-size:13.5px;line-height:1.65;color:rgba(255,255,255,.86)}
+.hero .row{display:flex;gap:8px;margin-top:16px}
+.bw,.bgh{border-radius:99px;padding:10px 18px;font:600 13px var(--fb)}
+.bw{background:#fff;color:#0B1F4D}.bgh{border:1px solid rgba(255,255,255,.55)}
+.health{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.ring{position:relative;width:132px;aspect-ratio:1}.ring svg{width:100%;height:100%;display:block}
+.rc{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.rc b{font:800 42px/1 var(--fd);letter-spacing:-.05em;color:var(--blue)}
+.rc span{font-size:10px;color:var(--ink3);letter-spacing:.1em;margin-top:2px}
+.brow{display:flex;gap:6px}
+.badge,.dl{font:700 12px var(--fd);color:var(--ok-t);background:var(--mint-s);padding:4px 12px;border-radius:99px}
+.dl small{font:500 11px var(--fb)}
+.tr{align-self:stretch;height:28px;display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:6px}
+.tr svg{flex:1;min-width:0;height:22px}
+.tr svg line{vector-effect:non-scaling-stroke}
+.tr em{font:500 10.5px var(--fm);color:var(--ink3);font-style:normal}
+.tr b{font:700 11px var(--fd);padding:2px 6px;background:var(--mint-s);color:var(--ok-t)}
+.m-k{border-radius:22px;padding:12px 16px;display:flex;align-items:center;gap:14px;background:var(--cs)}
+.m-k .ki{width:34px;height:34px;border-radius:11px;background:var(--c);display:grid;place-items:center;color:#fff;flex:none}
+.m-k .ki svg{width:18px;height:18px}
+.m-k b{display:block;font:800 32px/1 var(--fd);letter-spacing:-.045em;font-variant-numeric:tabular-nums}
+.m-k span{font-size:12.5px;font-weight:500;color:var(--ink2)}
+.lg{display:flex;gap:16px;margin-top:12px;font-size:12px;color:var(--ink2)}
+.lg>span{padding:1px 3px}
+.lg i{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;background:var(--tick)}
+.lg i.on{background:linear-gradient(135deg,#2F6BFF,#00C2FF)}
+.stones{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:16px}
+.stones i{border-radius:50%}
+.isb{display:flex;gap:3px;height:18px;margin:14px 0 10px;padding:2px}
+.isb i{border-radius:99px;background:var(--c);min-width:6px}
+.isl{list-style:none;display:grid;grid-template-columns:1fr 1fr;gap:2px 16px}
+.isl li{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:3px 4px}
+.isl li i,.pl li i{width:8px;height:8px;border-radius:50%;background:var(--c);flex:none}
+.isl b{flex:1;font-weight:600}
+.isl em,.pl em{font:500 11.5px var(--fm);color:var(--ink3);font-style:normal}
+.pl{list-style:none;margin-top:8px}
+.pl li{display:flex;gap:10px;align-items:center;padding:8px 2px;border-top:1px solid var(--line);font-size:12.5px}
+.pl li:first-child{border:0}
+.pl b{font-weight:600}.pl em{margin-left:auto}
+/* 标记 */
+.d{border-radius:6px}
+.mark{outline:2px dashed var(--coral)!important;outline-offset:3px;background-color:color-mix(in srgb,var(--coral) 14%,transparent)}
+.hero .mark{outline-color:#FFE066!important;background-color:rgba(255,224,102,.2)}
+.chg{border-bottom:2px solid var(--mint)}
+.m-k.chg{border-bottom:0;box-shadow:inset 0 -3px 0 var(--mint)}
+.hero .chg{border-bottom-color:#6CF0C2}
+/* 改动清单 */
+table{border-collapse:collapse;width:100%;max-width:1100px;background:var(--paper);border:1px solid var(--line);font-size:12.5px}
+th,td{text-align:left;padding:9px 12px;border-top:1px solid var(--line);vertical-align:top;line-height:1.6}
+th{font-weight:700;color:var(--ink2);background:var(--slate-s)}
+td code{font:500 11.5px var(--fm);color:var(--ink2)}
+</style>
+</head>
+<body>
+<div class='shell'>
+<div class='top'><div class='brand'><b>Lynx</b><small>主面板去重 · 设计稿</small></div><button class='rb' id='theme'>深 / 浅</button></div>
+
+<h2 class='sh'>1 · 重复在哪</h2>
+<p class='note'>点一项，下面的面板里会用<b>红色虚线</b>圈出它出现的每个地方，再点一次取消。原则：<b>每个数字只在一处当主角</b>。英雄区给结论，指标卡给数字，图表给分布，导航角标只放要处理的数量。数据是示例，不是你电脑上的真实结果。</p>
+<div class='chips' id='chips'></div>
+
+<h2 class='sh'>2 · 主面板</h2>
+<div class='bar'>
+<div class='seg' id='ver'><button data-v='cur' class='on'>现在</button><button data-v='new'>改后</button><button data-v='both'>上下对照</button></div>
+<small>改后第 2 张卡</small>
+<div class='seg' id='k2'><button data-k='clean' class='on'>没有问题的技能（推荐）</button><button data-k='idle'>30 天未触发</button><button data-k='fix'>可一键修复</button></div>
+</div>
+<p class='cap' id='k2cap'></p>
+<div class='legend'><span><i class='l1'></i>选中的重复项</span><span><i class='l2'></i>改后换掉的内容</span></div>
+<div id='w-cur'><div class='rowh'>现在</div><div class='mock' id='m-cur'></div></div>
+<div id='w-new' hidden><div class='rowh'>改后</div><div class='mock' id='m-new'></div></div>
+<p class='cap'>下半部分（使用看板、问题分布、优先处理）是示意，只画了和重复有关的部分。</p>
+
+<h2 class='sh'>3 · 改动清单</h2>
+<table>
+<tr><th>位置</th><th>现在</th><th>改后</th><th>涉及文件</th></tr>
+<tr><td>顶栏「全部技能」</td><td>角标 398</td><td>不显示角标；「待处理」的角标保留</td><td><code>Header.tsx</code></td></tr>
+<tr><td>英雄区副标题</td><td>6 处根目录 · 93 个问题已分诊 · 以下全部只读，尚未触碰任何文件。</td><td>6 处根目录 · 上次扫描 今天 22:41</td><td><code>Hero.tsx</code>、<code>ui.ts</code>。扫描时间可以由前端在扫描完成时记下；引擎有没有现成的时间字段还没确认</td></tr>
+<tr><td>第 1 张指标卡</td><td>398 已索引技能</td><td>93 个问题待处理</td><td><code>Dashboard.tsx</code>、<code>ui.ts</code></td></tr>
+<tr><td>第 2 张指标卡</td><td>6 类问题待处理</td><td>三选一，见上方切换</td><td><code>Dashboard.tsx</code>、<code>ui.ts</code>；选「可一键修复」还要改引擎</td></tr>
+<tr><td>使用看板副标题</td><td>展示 120 / 398 个：…</td><td>展示 120 个：…（全部展示时文案不变）</td><td><code>ui.ts</code></td></tr>
+<tr><td>不变</td><td colspan='3'>健康度卡片、第 3 张卡（来源未知）、第 4 张卡（安全风险）、问题分布、优先处理。安全风险和来源未知在问题分布里也有，但它们是最该留意的两类，单独强调是有意的。</td></tr>
+</table>
+</div>
+
+<script>
+const D = { total: 398, findings: 93, roots: 6, unknown: 41, risky: 3, clean: 317, used: 47, idle: 351, fix: 22, shown: 120, health: 85,
+  kinds: [['安全风险', 3, 'coral', 'risky'], ['断链', 9, 'orange'], ['描述过弱', 21, 'sun'], ['来源未知', 41, 'slate', 'unknown'], ['版本落后', 7, 'lilac'], ['重复安装', 12, 'blue']] };
+const ic = (p) => `<svg viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'>${p}</svg>`;
+const I = {
+  box: `<path d='M3 7l9-4 9 4-9 4-9-4zM3 7v10l9 4 9-4V7M12 11v10'/>`,
+  alert: `<path d='M12 3l10 18H2L12 3zM12 10v5M12 18v.5'/>`,
+  moon: `<path d='M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z'/>`,
+  shield: `<path d='M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z'/>`,
+  check: `<path d='M4 12l5 5L20 6'/>`,
+  clock: `<circle cx='12' cy='12' r='9'/><path d='M12 7v5l3 2'/>`,
+  wrench: `<path d='M14 6a4 4 0 0 0 5 5l-8 8a2 2 0 0 1-3-3l8-8a4 4 0 0 1-2-2z'/>`,
+};
+const K2 = {
+  clean: { tone: 'mint', icon: 'check', v: D.clean, l: '个技能没有问题', cap: `<b>推荐。</b>引擎已经有这个数（<code>stats.clean</code>），不用改引擎。英雄区给总数，第 1 张卡给问题数，这张给没问题的数，三个角度不重复。` },
+  idle: { tone: 'blue', icon: 'clock', v: D.idle, l: '个技能 30 天未触发', cap: `和使用看板图例「30 天内未触发 ${D.idle}」是同一个数，选它就得把图例里的数字去掉。另外「30 天内触发 0」的问题还没查，这个数现在可能不准。` },
+  fix: { tone: 'sun', icon: 'wrench', v: D.fix, l: '处可一键修复', cap: `最能引导去治理，但引擎现在没有这个数，要补一个统计，改动最大。` },
+};
+const G = [
+  ['total', `技能总数 ${D.total}`, '改后只留英雄区大标题'],
+  ['findings', `问题总数 ${D.findings}`, '改后：导航角标 + 第 1 张卡，一个导航、一个展示'],
+  ['kinds', `问题类数 ${D.kinds.length}`, '问题分布图本身就按类型分块，第 2 张卡不再重复'],
+  ['risky', `安全风险 ${D.risky}`, '有意保留：第 4 张卡单独强调'],
+  ['unknown', `来源未知 ${D.unknown}`, '有意保留：第 3 张卡单独强调'],
+  ['readonly', '「只读，没改动文件」', '面板外还有图标悬浮提示第 3 行、重扫后的提示，这两处保留'],
+  ['idle', `30 天未触发 ${D.idle}`, '第 2 张卡选它时，会和使用看板图例重复'],
+  ['clean', `没有问题的技能 ${D.clean}`, '新增，引擎已经有这个数'],
+  ['fix', `可一键修复 ${D.fix}`, '新增，引擎要补统计'],
+];
+const OPT = ['clean', 'idle', 'fix'];
+const d = (k, html) => `<span class='d' data-dup='${k}'>${html}</span>`;
+const chg = (html) => `<span class='chg'>${html}</span>`;
+const kpi = (tone, icon, v, l, dup, changed) => `<div class='m-k t-${tone} s3${changed ? ' chg' : ''}' data-dup='${dup}'><span class='ki'>${ic(I[icon])}</span><div><b>${v}</b><span>${l}</span></div></div>`;
+const tone = (f) => `rgb(${Math.round(47 - 47 * f)},${Math.round(107 + 87 * f)},255)`;
+
+function ring(score) {
+  let s = '';
+  const lit = Math.round((score / 100) * 60);
+  for (let i = 0; i < 60; i++) {
+    const a = ((i * 6 - 90) * Math.PI) / 180;
+    const c = i < lit ? tone(i / 59) : 'var(--tick)';
+    s += `<line x1='${(60 + 47 * Math.cos(a)).toFixed(1)}' y1='${(60 + 47 * Math.sin(a)).toFixed(1)}' x2='${(60 + 57 * Math.cos(a)).toFixed(1)}' y2='${(60 + 57 * Math.sin(a)).toFixed(1)}' style='stroke:${c};stroke-width:3;stroke-linecap:round'/>`;
+  }
+  return `<svg viewBox='0 0 120 120'>${s}</svg>`;
+}
+
+function trend() {
+  const v = [80, 81, 83, 84, 84, 85], N = 20, W = 200, H = 22, st = (W - 4) / N;
+  let s = `<line x1='0' x2='${W}' y1='${H - 0.5}' y2='${H - 0.5}' style='stroke:var(--line)'/>`;
+  for (let k = 0; k < N - v.length; k++) {
+    const x = (2 + st / 2 + k * st).toFixed(1);
+    s += `<line x1='${x}' x2='${x}' y1='${H - 3}' y2='${H}' style='stroke:var(--tick);stroke-width:4'/>`;
+  }
+  v.forEach((p, i) => {
+    const x = (W - 2 - st / 2 - (v.length - 1 - i) * st).toFixed(1);
+    const y = (H - 5 - ((p - 79.5) / 6) * (H - 9)).toFixed(1);
+    s += `<line x1='${x}' x2='${x}' y1='${H}' y2='${y}' style='stroke:${tone(i / (v.length - 1))};stroke-width:${i === v.length - 1 ? 5 : 4}'/>`;
+  });
+  return `<div class='tr'><em>近 ${v.length} 次</em><svg viewBox='0 0 ${W} ${H}' preserveAspectRatio='none'>${s}</svg><b>+${v[v.length - 1] - v[0]}</b></div>`;
+}
+
+function stones() {
+  let seed = 7;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const cols = ['#2F6BFF', '#8B6BFF', '#14C99A', '#FFC83D', '#FF8A3D'];
+  let s = '';
+  for (let i = 0; i < D.shown; i++) {
+    const used = i < D.used;
+    const z = used ? 9 + Math.round(rnd() * 14) : 6 + Math.round(rnd() * 4);
+    s += `<i style='width:${z}px;height:${z}px;background:${cols[Math.floor(rnd() * 5)]};opacity:${used ? 1 : 0.3}'></i>`;
+  }
+  return `<div class='stones'>${s}</div>`;
+}
+
+function spread() {
+  const bar = D.kinds.map((k) => `<i class='t-${k[2]}' style='flex:${k[1]}'></i>`).join('');
+  const rows = D.kinds.map((k) => `<li class='t-${k[2]}${k[3] ? ' d' : ''}'${k[3] ? ` data-dup='${k[3]}'` : ''}><i></i><b>${k[0]}</b><em>${k[1]} 处</em></li>`).join('');
+  return `<div class='m-c s5'><h3>问题分布</h3><p class='sub'>按类型，点击去处理</p><div class='isb d' data-dup='kinds'>${bar}</div><ul class='isl'>${rows}</ul></div>`;
+}
+
+function prio() {
+  const PR = [['coral', 'web-fetch-pro', '安全风险'], ['coral', 'shell-helper', '安全风险'], ['coral', 'auto-commit', '安全风险'], ['orange', 'pdf-tools', '断链']];
+  return `<div class='m-c s5'><h3>优先处理</h3><p class='sub'>风险最高、影响最大的先做</p><ul class='pl'>${PR.map((p) => `<li class='t-${p[0]}'><i></i><b>${p[1]}</b><em>${p[2]}</em></li>`).join('')}</ul></div>`;
+}
+
+function mock(v, k) {
+  const now = v === 'cur';
+  const o = K2[k] || K2.clean;
+  const top = `<div class='m-top'><div class='m-brand'><img src='logo.svg' alt=''><b>Lynx</b><small>技能治理</small></div>` +
+    `<div class='m-seg'><span class='on'>概览</span><span>全部技能${now ? d('total', `<i class='nb'>${D.total}</i>`) : ''}</span><span>待处理${d('findings', `<i class='nb gov'>${D.findings}</i>`)}</span></div><div class='m-ctl'><i></i><i></i></div></div>`;
+  const lead = now
+    ? `${D.roots} 处根目录 · ${d('findings', `${D.findings} 个问题已分诊`)} · ${d('readonly', '以下全部只读，尚未触碰任何文件。')}`
+    : chg(`${D.roots} 处根目录 · 上次扫描 今天 22:41`);
+  const hero = `<div class='m-c hero s8'><img class='face' src='logo.svg' alt=''><div class='hero-in'><h1>${d('total', `<em>${D.total}</em>`)} 个技能在管，<br>状态良好。</h1><p>${lead}</p><div class='row'><span class='bw'>↻ 重新扫描</span><span class='bgh'>去治理 →</span></div></div></div>`;
+  const health = `<div class='m-c s4 health'><div class='ring'>${ring(D.health)}<div class='rc'><b>${D.health}</b><span>健康度</span></div></div><div class='brow'><span class='badge'>良好</span><span class='dl'>+1 <small>较上次</small></span></div>${trend()}</div>`;
+  const kpis = now
+    ? kpi('blue', 'box', D.total, '已索引技能', 'total') + kpi('sun', 'alert', D.kinds.length, '类问题待处理', 'kinds')
+    : kpi('sun', 'alert', D.findings, '个问题待处理', 'findings', 1) + kpi(o.tone, o.icon, o.v, o.l, k, 1);
+  const rest = kpi('slate', 'moon', D.unknown, '来源未知的技能', 'unknown') + kpi('coral', 'shield', D.risky, '安全风险待复核', 'risky');
+  const sub = now ? `展示 ${D.shown} ${d('total', `/ ${D.total}`)} 个` : chg(`展示 ${D.shown} 个`);
+  const usage = `<div class='m-c s7'><h3>使用情况</h3><p class='sub'>${sub}：优先处理涉及的、有风险的、触发最多的；颜色 = 来源，悬浮查看详情</p><div class='lg'><span><i class='on'></i>30 天内触发 ${D.used}</span>${d('idle', `<i></i>30 天内未触发 ${D.idle}`)}</div>${stones()}</div>`;
+  return top + `<div class='bento'>${hero}${health}${kpis}${rest}${usage}${spread()}${prio()}</div>`;
+}
+
+if (typeof document !== 'undefined') {
+  const $ = (id) => document.getElementById(id);
+  let K = 'clean', V = 'cur', sel = 'total';
+  const mark = () => {
+    document.querySelectorAll('.mark').forEach((e) => e.classList.remove('mark'));
+    if (sel) document.querySelectorAll(`.mock [data-dup='${sel}']`).forEach((e) => e.classList.add('mark'));
+  };
+  const chips = () => {
+    $('chips').innerHTML = G.map(([k, n, note]) => {
+      if (OPT.includes(k) && k !== K) return '';
+      const a = $('m-cur').querySelectorAll(`[data-dup='${k}']`).length;
+      const b = $('m-new').querySelectorAll(`[data-dup='${k}']`).length;
+      if (!a && !b) return '';
+      return `<button class='chip${sel === k ? ' on' : ''}' data-k='${k}'><b>${n}</b><span>现在 ${a} 处 → 改后 <i class='${b < a ? 'dn' : ''}'>${b} 处</i></span><em>${note}</em></button>`;
+    }).join('');
+    mark();
+  };
+  const render = () => {
+    $('m-cur').innerHTML = mock('cur');
+    $('m-new').innerHTML = mock('new', K);
+    $('k2cap').innerHTML = K2[K].cap;
+    chips();
+  };
+  const seg = (id, fn) => $(id).addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('button');
+    if (!b) return;
+    $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    fn(b);
+  });
+  seg('ver', (b) => { V = b.dataset.v; $('w-cur').hidden = V === 'new'; $('w-new').hidden = V === 'cur'; });
+  seg('k2', (b) => {
+    K = b.dataset.k;
+    if (OPT.includes(sel)) sel = K;
+    render();
+    if (V === 'cur') $('ver').querySelectorAll('button')[1].click();
+  });
+  $('chips').addEventListener('click', (e) => {
+    const b = e.target.closest && e.target.closest('.chip');
+    if (!b) return;
+    sel = sel === b.dataset.k ? null : b.dataset.k;
+    chips();
+  });
+  $('theme').addEventListener('click', () => {
+    const r = document.documentElement;
+    r.dataset.theme = r.dataset.theme === 'dark' ? 'light' : 'dark';
+  });
+  render();
+}
+</script>
+</body>
+</html>
