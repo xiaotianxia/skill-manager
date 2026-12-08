@@ -70,6 +70,8 @@ export const lynxApi = {
   deleteBackup: (id: string) => request<{ deleted: string }>("/api/backups/delete", { backup_id: id }),
   /** 用系统文件管理器打开备份目录；路径由引擎决定 */
   openBackupFolder: () => request<{ opened: string }>("/api/backups/open", {}),
+  /** 清空历史数据：删除全部备份包（含置顶的） */
+  clearBackups: () => request<{ deleted: number }>("/api/backups/clear", {}),
   /** 重复安装收拢候选（只读）；hub 可选覆盖默认共享目录 */
   hubPlan: (hub?: string) => request<HubPlan>("/api/hub/plan", hub ? { hub } : {}),
   /** 执行收拢；dryRun 默认 true 只预览 */

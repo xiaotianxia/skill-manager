@@ -1,5 +1,6 @@
 import type { ScanResult } from "../api/types";
 import { KINDS, KIND_TONE, RULE_KIND, SEVERITY_RANK, type Kind, type Tone } from "./kinds";
+import { buildTrend, scoreSigs, sigsOfScan, type Breakdown, type HealthTrend } from "./health";
 import { buildPlans, type WizardPlan } from "./plans";
 
 /** 把引擎的扫描结果整理成界面直接可用的视图模型。纯函数，不碰 DOM。 */
@@ -88,11 +89,13 @@ export interface Model {
   stats: Stats;
   health: number;
   level: HealthLevel;
+  /** 分数构成：每类问题扣了多少分 */
+  breakdown: Breakdown;
+  /** 环比与近 30 天趋势；没有历史时为 null */
+  trend: HealthTrend | null;
   plans: Partial<Record<Kind, WizardPlan>>;
 }
 
-/** 某个 skill 最严重的问题决定它的扣分：critical 全扣，info 只扣一点 */
-const CLEAN_WEIGHT = [0, 0.3, 0.6, 0.85];
 const CATEGORY_TONES: Tone[] = ["blue", "lilac", "sun", "mint"];
 const STATUS_ORDER: Record<SkillStatus, number> = { bad: 0, warn: 1, ok: 2 };
 /** 优先处理至少列这么多条（安全风险不够时用其他类型补齐） */
@@ -192,11 +195,9 @@ export function buildModel(scan: ScanResult): Model {
   }
 
   const total = skills.length;
-  const score = scan.skills.reduce((sum, s) => {
-    const rank = worst.get(s.id);
-    return sum + (rank === undefined ? 1 : CLEAN_WEIGHT[Math.min(rank, 3)]);
-  }, 0);
-  const health = total ? Math.round((100 * score) / total) : 100;
+  // 分数和历史快照走同一套算法（domain/health.ts），环比、趋势、扣分构成才对得上
+  const breakdown = scoreSigs(sigsOfScan(scan), total);
+  const health = breakdown.health;
 
   const unknown = new Set<string>();
   for (const issue of issues) {
@@ -219,6 +220,8 @@ export function buildModel(scan: ScanResult): Model {
     },
     health,
     level: levelOf(health),
+    breakdown,
+    trend: buildTrend(scan.history),
     plans: buildPlans(issues, scan.skills),
   };
 }

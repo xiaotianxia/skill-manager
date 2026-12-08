@@ -93,8 +93,8 @@ button{font-family:inherit}
 
 
 /* health */
-.health{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
-.ringbox{position:relative;width:min(190px,100%);aspect-ratio:1}
+.health{--rw:min(190px,100%);--hg:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--hg)}
+.ringbox{position:relative;width:var(--rw,min(190px,100%));aspect-ratio:1;container-type:inline-size}
 .ringbox svg{width:100%;height:100%;display:block}
 .ringbox line{stroke:var(--tick)}
 .rc{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
@@ -232,8 +232,8 @@ button{font-family:inherit}
 .hero p{font-size:13px;line-height:1.6}
 .hero .row{margin-top:14px}
 .btn-w,.btn-g{padding:9px 16px;font-size:13px}
-.health{gap:8px}
-.ringbox{width:150px}
+.health{--hg:8px}
+.health{--rw:150px}
 .rc b{font-size:48px}.rc span{font-size:11px;letter-spacing:.1em}
 .badge{font-size:12px;padding:4px 12px}
 .k{min-height:0;flex-direction:row;align-items:center;justify-content:flex-start;gap:14px;padding:12px 16px;border-radius:22px}
@@ -415,7 +415,7 @@ button{font-family:inherit}
   .k{border-radius:16px;padding:14px 16px;min-height:100px}
   .k .ki{width:30px;height:30px;border-radius:8px}.k .ki svg{width:16px;height:16px}
   .k b{font-size:36px}
-  .ringbox{width:min(170px,100%)}
+  .health{--rw:min(170px,100%)}
   .rc b{font-size:52px}
   .dotgrid{grid-template-columns:repeat(auto-fill,22px);gap:8px;margin-top:14px}
   .legend{font-size:11px;gap:12px}.legend i{width:9px;height:9px;margin-right:5px}
@@ -753,3 +753,47 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .kv-tip .tf label{font:500 10px var(--fm);opacity:.6}
 .kv-tip .tf em{font:600 11px var(--fm);font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kv-tip .tf em.rk{color:#FF8F86}
+
+/* ===== 健康度卡片：环比、环外差值弧、近 30 天趋势。卡片高度不变：趋势行出现时环让出这一行（28px + 间距） ===== */
+.health.trend .ringbox{width:calc(var(--rw) - 28px - var(--hg))}
+.health .ringbox{cursor:default}
+.health .ringbox svg{overflow:visible}
+.health .rc{pointer-events:none}
+/* 字号跟着环宽缩放：150px 环对应 48px */
+.health .rc b{font-size:32cqw}
+.health .rc span{font-size:max(9px,7.2cqw)}
+.hr-row{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.hr-dl{display:inline-flex;align-items:baseline;gap:4px;font:700 13px var(--fd);padding:6px 12px;border-radius:99px;font-variant-numeric:tabular-nums;cursor:default;background:var(--slate-s);color:var(--ink2)}
+.hr-dl small{font:500 11px var(--fb);opacity:.85}
+.hr-dl.up{background:var(--mint-s);color:var(--ok-t)}
+.hr-dl.dn{background:var(--coral-s);color:var(--del-t)}
+.hr-arc{opacity:0;transition:opacity .4s var(--hd,0ms)}
+.hr-arc.on{opacity:1}
+.hr-arc path{fill:none;stroke:var(--c);stroke-width:3}
+.hr-arc.dash path{stroke-dasharray:4 3}
+.hr-pm{fill:var(--paper);stroke:var(--ink2);stroke-width:2;cursor:default}
+.hr-trend{align-self:stretch;flex:none;height:28px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+.hr-trend em{font-style:normal;font-size:11px;color:var(--ink3);white-space:nowrap}
+.hr-trend svg{flex:1;min-width:0;height:20px;display:block;overflow:visible}
+.hr-trend b{font:700 11.5px var(--fd);font-variant-numeric:tabular-nums;color:var(--ink2)}
+.hr-trend b.up{color:var(--ok-t)}
+.hr-trend b.dn{color:var(--del-t)}
+.hr-area{fill:var(--blue);opacity:.08}
+.hr-line{fill:none;stroke:var(--blue);stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.hr-rule{stroke:var(--ink3);stroke-width:1;stroke-dasharray:2 3;vector-effect:non-scaling-stroke}
+.hr-dot{fill:none;stroke:var(--c,var(--blue));stroke-width:6;stroke-linecap:round;vector-effect:non-scaling-stroke}
+/* 提示内容只用 div / em / i / small，避开 .tip b、.tip span 的全局样式 */
+.hr-tip{line-height:1.55}
+.hr-tip .hr-th{font:700 12.5px var(--fd);margin-bottom:3px}
+.hr-tip .hr-tr{display:flex;justify-content:space-between;gap:16px}
+.hr-tip .hr-tr small{opacity:.65;margin-left:6px;font-size:11px}
+.hr-tip em{font:700 12px var(--fd);font-style:normal;font-variant-numeric:tabular-nums}
+.hr-tip .hr-tf{opacity:.65;font-size:11px;margin-top:4px}
+.hr-tip .hr-note{margin-top:4px;opacity:.85}
+.hr-sw{display:inline-block;width:7px;height:7px;margin-right:6px}
+.hr-sw.rl{width:0;height:9px;border-left:1.5px dashed currentColor;vertical-align:-1px}
+@media(min-width:901px){.hr-dl{font-size:12px;padding:4px 10px}}
+@media(prefers-reduced-motion:reduce){.hr-arc{transition:none}}
+.hr-arc{cursor:default}
+.hr-hit{fill:transparent}
+.hr-arc .hr-arc-hit{fill:none;stroke:transparent;stroke-width:14;pointer-events:stroke}

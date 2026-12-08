@@ -64,6 +64,7 @@ export function BackupPanel({ onClose, onRestored }: Props) {
   const [overwrite, setOverwrite] = useState(false);
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   /** 行内展开的「详情」：id → 该行的预览项（来自一次 dry-run） */
   const [expanded, setExpanded] = useState<Record<string, RestoreItem[]>>({});
 
@@ -162,6 +163,22 @@ export function BackupPanel({ onClose, onRestored }: Props) {
     });
   };
 
+  /** 清空历史数据（全部备份包，含置顶的）：和删除备份一样要点两次；第一次点后底栏显示要删多少、其中几个是收拢的 */
+  const clearAll = () => {
+    if (!confirmClear) {
+      setConfirmClear(true);
+      return;
+    }
+    setConfirmClear(false);
+    return guard(async () => {
+      const r = await lynxApi.clearBackups();
+      toast(t('bk.clear.done', { n: r.deleted }));
+      setExpanded({});
+      setConfirmDel(null);
+      await load();
+    });
+  };
+
   const openFolder = () =>
     guard(async () => {
       await lynxApi.openBackupFolder();
@@ -169,6 +186,9 @@ export function BackupPanel({ onClose, onRestored }: Props) {
 
   const opLabel = (row: BackupRow) => t(OP_KEY[row.op ?? ''] ?? 'bk.op.other');
   const rows = list?.backups ?? [];
+  // 收拢的备份是撤销收拢的唯一途径，清空前单独提醒
+  const hubCount = rows.filter((row) => row.op === 'merge-hub').length;
+  const clearWarn = t('bk.clear.warn', { n: rows.length }) + (hubCount ? t('bk.clear.hub', { m: hubCount }) : '');
   const count = (s: RestoreItem['status']) => detail?.items.filter((i) => i.status === s).length ?? 0;
   const todo = count('ready') + (overwrite ? count('conflict') : 0);
 
@@ -314,12 +334,24 @@ export function BackupPanel({ onClose, onRestored }: Props) {
               )}
             </div>
             <footer className="wf">
-              <span className="ro">
-                {list
+              <span className={`ro${confirmClear ? ' bk-warn' : ''}`}>
+                {confirmClear
+                  ? clearWarn
+                  : list
                   ? t('bk.total', { n: rows.length, size: fmtSize(list.total_bytes) }) +
                     (list.size_warning ? ` · ${t('bk.warn')}` : '')
                   : ''}
               </span>
+              <button
+                type="button"
+                className={`b-g${confirmClear ? ' danger' : ''}`}
+                disabled={busy || rows.length === 0}
+                title={t('bk.clear.tip')}
+                onClick={clearAll}
+                onBlur={() => setConfirmClear(false)}
+              >
+                {confirmClear ? t('bk.clear.confirm') : t('bk.clear')}
+              </button>
               <button type="button" className="b-g" disabled={busy} onClick={openFolder}>
                 {t('bk.openFolder')}
               </button>

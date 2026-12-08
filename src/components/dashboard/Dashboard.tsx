@@ -29,7 +29,13 @@ export function Dashboard({ model, active, scanning, onRescan, onGo }: Props) {
     <section className={active ? 'view on' : 'view'} id="v-dash">
       <div className="bento">
         <Hero model={model} scanning={scanning} onRescan={onRescan} onGovern={() => onGo(model.kinds[0]?.kind)} />
-        <HealthRing health={model.health} level={model.level} active={active} />
+        <HealthRing
+          health={model.health}
+          level={model.level}
+          active={active}
+          breakdown={model.breakdown}
+          trend={model.trend}
+        />
         <KpiCard tone="blue" icon={<BoxSolidIcon />} value={stats.total} label={t('k1')} delay={2} active={active} />
         <KpiCard tone="sun" icon={<AlertIcon />} value={model.kinds.length} label={t('k2')} delay={3} active={active} />
         <KpiCard tone="slate" icon={<MoonIcon />} value={stats.unknownSource} label={t('k3')} delay={4} active={active} />

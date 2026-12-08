@@ -30,11 +30,25 @@ export interface ScanIssue {
   data?: Record<string, unknown>;
 }
 
+export type HealthReason = 'scan' | 'fix' | 'hub' | 'restore';
+
+/** 一条健康度快照：sigs 是 [这种问题组合的 (rule, severity) 列表, skill 数]，分数由前端按同一套权重现算 */
+export interface HealthSnapshot {
+  at: string;
+  reason: HealthReason;
+  /** 检查规则签名：变了说明规则更新过 */
+  rules: string;
+  total: number;
+  sigs: [Array<[string, string]>, number][];
+}
+
 export interface ScanResult {
   total: number;
   issue_count: number;
   issues: ScanIssue[];
   skills: ScanSkill[];
+  /** 只有全局扫描才有：近 30 天的健康度快照（含窗口前最后一条，用来算环比） */
+  history?: HealthSnapshot[];
 }
 
 export interface FixItem {

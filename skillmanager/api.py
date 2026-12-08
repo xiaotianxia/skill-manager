@@ -22,7 +22,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
 from . import __version__, config, progress
-from . import backup as bk, hub
+from . import backup as bk, history, hub
 from .engine import analyze, build_sources
 from .catalog import build_meta
 from .fixer import RULE_ACTIONS, Fixer, validate_version
@@ -131,6 +131,13 @@ def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
             "issues": [_slim_issue(i) if slim else i.to_dict() for i in issues],
             "skills": [_slim_skill(s) if slim else s.to_dict() for s in skills],
         }
+        # 全局扫描（界面启动、重扫、治理后）记一条健康度快照，并带回近 30 天的历史画环比和趋势。
+        # 自定义目录的扫描口径不同，不记。历史只是附加信息，读写失败不影响扫描本身。
+        if payload.get("global") is True and not payload.get("sources"):
+            try:
+                result["history"] = history.record(skills, issues)
+            except (OSError, ValueError, TypeError):
+                pass
         ok = True
         return result
     finally:
@@ -172,6 +179,8 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
     results = fixer.apply(version=version, dry_run=dry_run, skill_ids=skill_ids, rules=rules)
     if not dry_run:
         hub.invalidate_derive_cache()  # 修复写盘后，收拢候选必须重新扫描，否则 30 秒内还是修复前的样子
+        if any(r.applied for r in results):
+            history.mark("fix")  # 下一次全局扫描记成「修复」
     counts = count_statuses(results)
     return {
         "dry_run": dry_run,
@@ -253,7 +262,10 @@ def run_hub_apply(payload: dict[str, Any], roots: Optional[list[str]] = None) ->
         allowed = [os.path.realpath(r) for r in (roots if roots is not None else [config.home()])]
         if not any(config.is_under(os.path.realpath(hub_path), r) for r in allowed):
             raise ApiError(403, "目标目录不在允许范围内")
-    return _hub_call(hub.apply_merge, names, hub=hub_path, dry_run=dry_run)
+    result = _hub_call(hub.apply_merge, names, hub=hub_path, dry_run=dry_run)
+    if not dry_run:
+        history.mark("hub")  # 下一次全局扫描记成「收拢」
+    return result
 
 
 # ---------- 备份与恢复 ----------
@@ -299,6 +311,7 @@ def run_backup_restore(payload: dict[str, Any], roots: Optional[list[str]] = Non
     result = _backup_call(bk.restore, bid, indexes=indexes, dry_run=dry_run, on_conflict=on_conflict, roots=roots)
     if not dry_run:
         hub.invalidate_derive_cache()  # 恢复也改了磁盘
+        history.mark("restore")
     return result
 
 
@@ -326,6 +339,11 @@ def run_backup_export(payload: dict[str, Any], roots: Optional[list[str]] = None
     if not any(config.is_under(os.path.realpath(dest), r) for r in allowed):
         raise ApiError(403, "导出目录不在允许范围内")
     return {"exported": _backup_call(bk.export_backup, bid, dest)}
+
+
+def run_backups_clear(payload: dict[str, Any]) -> dict[str, Any]:
+    """清空历史数据：删除全部备份包（含置顶的）。只在用户显式确认（点两次）后由界面调用。"""
+    return _backup_call(bk.clear_backups)
 
 
 def run_backup_open(payload: dict[str, Any]) -> dict[str, Any]:
@@ -460,6 +478,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/backups/pin": run_backup_pin,
             "/api/backups/export": lambda p: run_backup_export(p, roots),
             "/api/backups/open": run_backup_open,
+            "/api/backups/clear": run_backups_clear,
             "/api/hub/plan": run_hub_plan,
             "/api/hub/apply": lambda p: run_hub_apply(p, roots),
         }

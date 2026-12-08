@@ -442,3 +442,18 @@ def export_backup(bid: str, dest_dir: str, root=None) -> str:
         raise BackupError('目标目录已有同名文件')
     shutil.copy2(zp, dest)
     return dest
+
+
+def clear_backups(root=None) -> dict[str, Any]:
+    '''清空历史数据：删除全部备份包（含置顶的）和残留 meta。只在用户显式确认（点两次）后调用。'''
+    r = _root(root)
+    if not r.is_dir():
+        return {'deleted': 0}
+    deleted = 0
+    for zp in sorted(r.glob('*.zip')):
+        _unlink_quiet(zp)
+        _unlink_quiet(_meta_path(zp))
+        deleted += 1
+    for mp in list(r.glob('*.meta.json')):
+        _unlink_quiet(mp)
+    return {'deleted': deleted}
