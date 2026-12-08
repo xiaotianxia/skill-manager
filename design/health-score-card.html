@@ -1,0 +1,320 @@
+<!doctype html>
+<html lang='zh' data-theme='light'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>Lynx — 健康度卡片 · 方案 B · 设计稿</title>
+<link rel='preconnect' href='https://fonts.googleapis.com'>
+<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>
+<link href='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap' rel='stylesheet'>
+<style>
+:root{--bg:#F3F6FF;--paper:#fff;--ink:#0B1F4D;--ink2:#4B5B86;--ink3:#8B97B8;--line:rgba(11,31,77,.09);--tick:#DDE5F7;
+--blue:#2F6BFF;--cyan:#00C2FF;--sun:#FFC83D;--coral:#FF5A4E;--orange:#FF8A3D;--mint:#14C99A;--lilac:#8B6BFF;--slate:#7C8AB0;
+--blue-s:#DEE8FF;--sun-s:#FFF1C2;--coral-s:#FFE2DE;--orange-s:#FFE8D6;--mint-s:#D4F6EB;--lilac-s:#E9E2FF;--slate-s:#E6EAF4;
+--ok-t:#0A8F6C;--warn-t:#9A6700;--del-t:#B3261C;
+--fd:'Bricolage Grotesque','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fb:'DM Sans','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fm:'DM Mono',ui-monospace,Menlo,monospace}
+[data-theme=dark]{--bg:#080F28;--paper:#101A3D;--ink:#EAF0FF;--ink2:#A3B1D6;--ink3:#6D7BA3;--line:rgba(180,200,255,.12);--tick:#22305E;
+--blue-s:#1B2C63;--sun-s:#3A3010;--coral-s:#42201F;--orange-s:#42281A;--mint-s:#0F3A33;--lilac-s:#2B2354;--slate-s:#1F2A4C;
+--ok-t:#4EE3BC;--warn-t:#F2C14E;--del-t:#F1998E}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font-family:inherit}
+body{font-family:var(--fb);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;min-height:100vh;transition:background .4s}
+.shell{max-width:1100px;margin:0 auto;padding:28px 24px 90px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:18px}
+.brand{display:flex;align-items:center;gap:10px}
+.brand b{font:800 22px var(--fd);letter-spacing:-.03em}
+.brand small{font-size:11px;font-weight:600;letter-spacing:.06em;color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:3px 10px}
+.rb{width:38px;height:38px;border:1px solid var(--line);background:var(--paper);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.rb svg{width:16px;height:16px}
+[data-theme=dark] .rb .sun,[data-theme=light] .rb .moon{display:none}
+.sh{font:800 18px var(--fd);letter-spacing:-.01em;margin:34px 0 6px}
+.note{font-size:12.5px;color:var(--ink2);line-height:1.7;max-width:760px;margin-bottom:16px}
+.note b{color:var(--ink)}
+.seg{display:inline-flex;gap:2px;border:1px solid var(--line);background:var(--paper);padding:3px;margin-bottom:12px}
+.seg button{border:0;background:none;padding:6px 12px;font:600 12.5px var(--fb);color:var(--ink2);cursor:pointer}
+.seg button.on{background:var(--blue);color:#fff}
+.bento{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+.span8{grid-column:span 8}.span4{grid-column:span 4}
+.ph{background:#2F6BFF;color:rgba(255,255,255,.7);display:grid;place-items:center;font:600 13px var(--fb)}
+.cmp{display:grid;grid-template-columns:repeat(auto-fill,340px);gap:18px;align-items:start}
+.lbl{font-size:12px;color:var(--ink3);font-weight:600;margin-bottom:8px}
+.lbl b{color:var(--ink);font:800 14px var(--fd);margin-right:8px}
+.hm{font:500 11px var(--fm);color:var(--ink3)}
+.cap{font-size:12px;color:var(--ink2);line-height:1.75;margin-top:10px;padding-left:16px}
+.rules{max-width:760px;font-size:12.5px}
+.rules b{color:var(--ink)}
+/* ===== 健康度卡片：写法同 app.css 的大盘紧凑版 ===== */
+.c{background:var(--paper);border:1px solid var(--line);padding:16px 18px}
+.ringbox{position:relative;container-type:inline-size}
+.ringbox svg{width:100%;height:100%;display:block;overflow:visible}
+.ringbox line{stroke:var(--tick)}
+.rc{position:absolute;inset:0;display:grid;place-content:center;text-align:center;pointer-events:none}
+/* 字号按环宽缩放：150px 环对应 48px / 11px */
+.rc b{font:800 32cqw/1 var(--fd);letter-spacing:-.05em;color:var(--blue);font-variant-numeric:tabular-nums}
+.rc span{font-size:max(9px,7.3cqw);color:var(--ink3);letter-spacing:.1em;margin-top:2px}
+/* 现在：环固定 150px，卡片高度由内容撑开 */
+.health.old{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px}
+.health.old .ringbox{width:150px;aspect-ratio:1}
+/* 方案 B：卡片锁定为现在的高度，环占掉剩下的空间，上限 150px */
+.health.fit{height:var(--h,216px);display:grid;grid-template-rows:minmax(0,1fr);grid-auto-rows:auto;justify-items:center;row-gap:8px}
+.health.fit .ringbox{height:100%;max-height:150px;max-width:100%;aspect-ratio:1;cursor:pointer}
+.pm{fill:var(--paper);stroke:var(--ink2);stroke-width:2}
+.brow{display:flex;align-items:center;gap:6px}
+.badge{font:700 12px var(--fd);color:var(--ok-t);background:var(--mint-s);padding:4px 12px}
+.dl{display:inline-flex;align-items:baseline;gap:5px;font:700 12px var(--fd);padding:4px 10px;font-variant-numeric:tabular-nums;cursor:default}
+.dl small{font:500 11px var(--fb);opacity:.85}
+.dl.up{background:var(--mint-s);color:var(--ok-t)}.dl.dn{background:var(--coral-s);color:var(--del-t)}.dl.eq{background:var(--slate-s);color:var(--ink2)}
+.mini{justify-self:stretch;display:flex;align-items:center;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+.mini svg{flex:1;min-width:0;height:22px;display:block}
+.mini span{font-size:11px;color:var(--ink3);white-space:nowrap}
+.mini b{font:700 11.5px var(--fd);font-variant-numeric:tabular-nums}
+.mini b.up{color:var(--ok-t)}.mini b.dn{color:var(--del-t)}.mini b.eq{color:var(--ink2)}
+/* 悬浮提示：同应用 .tip.sk-tip */
+.tip{position:fixed;left:0;top:0;z-index:50;pointer-events:none;background:var(--ink);color:var(--paper);padding:10px 12px;font-size:12px;line-height:1.55;width:max-content;max-width:260px;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+.tip.on{opacity:1;transform:none}
+.tip .th{font:700 12.5px var(--fd);margin-bottom:3px}
+.tip .tr{display:flex;justify-content:space-between;gap:16px}
+.tip .tr em{font:700 12px var(--fd);font-style:normal}
+.tip .tf{opacity:.65;font-size:11px;margin-top:4px}
+.tip .sw{display:inline-block;width:7px;height:7px;margin-right:6px}
+.toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,10px);background:var(--ink);color:var(--paper);padding:9px 14px;font-size:12.5px;opacity:0;transition:.2s;pointer-events:none}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media(prefers-reduced-motion:reduce){.tip,.toast{transition:none}}
+/* 应用当前的平面风格：直角、无阴影 */
+*,*::before,*::after{border-radius:0!important;box-shadow:none!important;text-shadow:none!important}
+</style>
+</head>
+<body>
+<div class='shell'>
+<div class='top'>
+  <div class='brand'><b>Lynx</b><small>设计稿 · 健康度卡片 · 方案 B</small></div>
+  <button class='rb' id='themeBtn' title='切换深浅色'><svg class='sun' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><circle cx='12' cy='12' r='4'/><path d='M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4'/></svg><svg class='moon' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2'><path d='M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z'/></svg></button>
+</div>
+<p class='note'>按方案 B 调整：<b>卡片高度和现在一样</b>，趋势行从环里让出空间，环和分数一起缩小；<b>没有趋势数据时整行隐藏</b>，环回到 150px。只改大盘右上角的健康度卡片，平面风格、刻度环、配色和悬浮提示都沿用应用现在的写法。数据都是示意值。</p>
+
+<h2 class='sh'>1 · 放进大盘的样子</h2>
+<p class='note'>切换数据情况，看环怎么变。左边蓝块代表英雄区（不改）。悬浮分数看扣分构成，点击分数模拟跳到治理页。</p>
+<div class='seg' id='seg'><button class='on' data-k='full'>有 30 天数据</button><button data-k='few'>只有 2 天</button><button data-k='new'>第一次扫描</button></div>
+<div class='bento'><div class='ph span8'>英雄区（不改）</div><div class='span4' id='ctxCard'></div></div>
+
+<h2 class='sh'>2 · 高度对比</h2>
+<p class='note'>三张卡片宽度相同，约等于大盘里的 span4。标签里的卡片高度和环宽是打开页面时实际量出来的。</p>
+<div class='cmp'>
+  <div><div class='lbl'><b>现在</b><span class='hm' id='h-cur'></span></div><div id='cmpCur'></div></div>
+  <div><div class='lbl'><b>方案 B · 有趋势</b><span class='hm' id='h-b1'></span></div><div id='cmpB1'></div></div>
+  <div><div class='lbl'><b>方案 B · 无趋势</b><span class='hm' id='h-b2'></span></div><div id='cmpB2'></div></div>
+</div>
+
+<h2 class='sh'>3 · 各种状态</h2>
+<div class='cmp' id='states'></div>
+
+<h2 class='sh'>4 · 规则说明</h2>
+<ul class='cap rules'>
+  <li><b>高度</b>：卡片锁定为现在的自然高度（内边距 + 150px 环 + 徽章行）。出现趋势行时，环让出这一行的高度，约从 150px 缩到 113px。</li>
+  <li><b>分数自适应</b>：分数和「健康度」的字号按环宽等比缩放（150px 环对应 48px），环缩小时文字不会挤到刻度上。</li>
+  <li><b>没有趋势数据</b>：记录少于 3 天时不显示趋势行，环回到 150px。没有上一次记录时，也不显示环比标签和环外的弧。</li>
+  <li><b>环比</b>：和上一个不同日期的最后一次全局扫描比，昨天没扫过就写「较 12月3日」。上涨绿、下跌红，规则更新导致的下降用灰色虚线。</li>
+  <li><b>趋势行</b>：只画线，不带坐标和日期，右侧是这段时间的总变化。彩色圆点是修复和收拢，竖虚线是规则更新，悬浮看每天的分数。</li>
+  <li><b>扣分构成</b>：放在分数的悬浮提示里，点击分数跳到治理页。</li>
+  <li><b>窄窗口</b>：窗口 ≤ 800px 时应用里环的上限是 170px，卡片高度按同样的规则锁定在 170px 环对应的高度。</li>
+  <li><b>口径</b>：只记录全局扫描；只扫当前项目时不显示环比和趋势，卡片和现在完全一样。</li>
+</ul>
+</div>
+<div class='tip' id='tip'></div>
+<div class='toast' id='toast'></div>
+<script>
+const root = document.documentElement;
+const $ = (id) => document.getElementById(id);
+$('themeBtn').onclick = () => root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+
+const N = 60, TAU = Math.PI * 2, HALF = TAU / N / 2;
+const ang = (i) => (i / N) * TAU - Math.PI / 2;
+const pt = (a, r) => [(120 + Math.cos(a) * r).toFixed(1), (120 + Math.sin(a) * r).toFixed(1)];
+const TIPS = {};
+let tipSeq = 0;
+const tip = (html) => { const k = 't' + tipSeq++; TIPS[k] = html; return k; };
+const TONE = { sec: 'coral', brk: 'orange', weak: 'blue', unk: 'slate', out: 'sun', dup: 'lilac' };
+const EV = { fix: 'mint', hub: 'lilac', restore: 'slate' };
+const TODAY = new Date(2026, 11, 8);
+const dateOf = (back) => { const d = new Date(TODAY); d.setDate(d.getDate() - back); return d; };
+const day = (back) => { const d = dateOf(back); return (d.getMonth() + 1) + '月' + d.getDate() + '日'; };
+
+/* 刻度环：同 HealthRing 的 60 根刻度和蓝→青渐变；另画出与上次分数之间的差值弧和上次的位置 */
+function ring(score, prev, tone, prevTip) {
+  const lit = Math.round((score / 100) * N);
+  const p = prev == null ? null : Math.round((prev / 100) * N);
+  let h = '';
+  for (let i = 0; i < N; i++) {
+    const a = ang(i), big = i % 5 === 0;
+    const [x1, y1] = pt(a, 92), [x2, y2] = pt(a, big ? 114 : 107);
+    let st = '';
+    if (i < lit) {
+      const f = lit > 1 ? i / (lit - 1) : 0;
+      st = `stroke:rgb(${Math.round(47 - 47 * f)},${Math.round(107 + 87 * f)},255)`;
+    } else if (p !== null && i < p) {
+      st = `stroke:var(--${tone === 'rule' ? 'slate' : 'coral'});opacity:.35`;
+    }
+    h += `<line x1='${x1}' y1='${y1}' x2='${x2}' y2='${y2}' stroke-width='${big ? 5 : 4}' stroke-linecap='round' style='${st}'/>`;
+  }
+  if (p !== null && p !== lit) {
+    const lo = Math.min(p, lit), hi = Math.max(p, lit), R = 123;
+    const a0 = ang(lo) - HALF, a1 = ang(hi) - HALF;
+    const [sx, sy] = pt(a0, R), [ex, ey] = pt(a1, R);
+    const c = tone === 'up' ? 'mint' : tone === 'dn' ? 'coral' : 'slate';
+    const dash = tone === 'rule' ? ` stroke-dasharray='4 3'` : '';
+    h += `<path d='M${sx},${sy} A${R},${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${ex},${ey}' fill='none' stroke='var(--${c})' stroke-width='3'${dash}/>`;
+    const [mx, my] = pt(ang(p) - HALF, R);
+    h += `<circle class='pm' cx='${mx}' cy='${my}' r='4.5' data-tip='${tip(prevTip)}'/>`;
+  }
+  return `<svg viewBox='0 0 240 240'>${h}</svg>`;
+}
+
+/* 趋势线：面积 + 折线，治理动作画彩色圆点，规则更新画竖虚线，每天一个悬浮热区 */
+function spark(vals, ev, w, h) {
+  const n = vals.length;
+  const mn = Math.min(...vals) - 3, mx = Math.max(...vals) + 3;
+  const X = (i) => (4 + (i / (n - 1)) * (w - 8)).toFixed(1);
+  const Y = (v) => (h - 4 - ((v - mn) / (mx - mn)) * (h - 8)).toFixed(1);
+  const line = vals.map((v, i) => `${i ? 'L' : 'M'}${X(i)},${Y(v)}`).join(' ');
+  let s = `<path d='${line} L${X(n - 1)},${h} L${X(0)},${h} Z' fill='var(--blue)' opacity='.08'/>`;
+  for (const [i, e] of Object.entries(ev)) if (e.t === 'rule') s += `<line x1='${X(i)}' x2='${X(i)}' y1='2' y2='${h}' stroke='var(--ink3)' stroke-dasharray='2 3'/>`;
+  s += `<path d='${line}' fill='none' stroke='var(--blue)' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'/>`;
+  for (const [i, e] of Object.entries(ev)) if (e.t !== 'rule') s += `<circle cx='${X(i)}' cy='${Y(vals[i])}' r='3' fill='var(--${EV[e.t]})' stroke='var(--paper)' stroke-width='1.5'/>`;
+  s += `<circle cx='${X(n - 1)}' cy='${Y(vals[n - 1])}' r='3.4' fill='var(--blue)' stroke='var(--paper)' stroke-width='1.5'/>`;
+  const cw = (w - 8) / (n - 1);
+  vals.forEach((v, i) => {
+    const back = n - 1 - i, e = ev[i], dd = i ? v - vals[i - 1] : 0;
+    let body = `<div class='th'>${back ? day(back) : '今天'} · ${v} 分</div>`;
+    if (e) body += `<div>${e.d}</div>`;
+    else if (dd) body += `<div class='tf'>较前一天 ${dd > 0 ? '+' : '−'}${Math.abs(dd)}（skill 增减）</div>`;
+    s += `<rect x='${(X(i) - cw / 2).toFixed(1)}' y='0' width='${cw.toFixed(1)}' height='${h}' fill='transparent' data-tip='${tip(body)}'/>`;
+  });
+  return `<svg viewBox='0 0 ${w} ${h}' preserveAspectRatio='none'>${s}</svg>`;
+}
+
+function delta(o) {
+  if (o.prev == null) return '';
+  const upward = o.score >= o.prev;
+  const cls = o.tone === 'rule' ? 'eq' : upward ? 'up' : 'dn';
+  return `<span class='dl ${cls}' data-tip='${tip(o.deltaTip)}'>${upward ? '↑' : '↓'} ${Math.abs(o.score - o.prev)}<small>${o.vs}</small></span>`;
+}
+
+const bdTip = (bd) => `<div class='th'>扣分构成</div>` + bd.map((b) => `<div class='tr'><span><i class='sw' style='background:var(--${TONE[b.k]})'></i>${b.n}</span><em>−${b.v}</em></div>`).join('') + `<div class='tf'>点击分数去治理页</div>`;
+
+/* 趋势行：少于 3 天的记录不显示，环自动回到 150px */
+function mini(o) {
+  const n = o.hist.length;
+  if (n < 3) return '';
+  const d = o.score - o.hist[0];
+  const cls = d > 0 ? 'up' : d < 0 ? 'dn' : 'eq';
+  return `<div class='mini'><span>近 ${n} 天</span>${spark(o.hist, o.ev, 180, 22)}<b class='${cls}'>${d > 0 ? '+' : d < 0 ? '−' : '±'}${Math.abs(d)}</b></div>`;
+}
+
+const center = (s) => `<div class='rc'><b>${s}</b><span>健康度</span></div>`;
+function card(o, kind) {
+  if (kind === 'cur') return `<div class='c health old'><div class='ringbox'>${ring(o.score, null)}${center(o.score)}</div><div class='brow'><span class='badge'>良好</span></div></div>`;
+  return `<div class='c health fit'><div class='ringbox' data-tip='${tip(bdTip(o.bd))}'>${ring(o.score, o.prev, o.tone, o.prevTip)}${center(o.score)}</div><div class='brow'><span class='badge'>良好</span>${delta(o)}</div>${mini(o)}</div>`;
+}
+
+/* ===== 示意数据 ===== */
+const BD = [
+  { k: 'sec', n: '安全风险', v: 7 },
+  { k: 'dup', n: '重复安装', v: 5 },
+  { k: 'unk', n: '来源不明', v: 2 },
+  { k: 'out', n: '版本过期', v: 1 },
+  { k: 'weak', n: '描述薄弱', v: 1 },
+];
+const BD_RULE = BD.map((b) => (b.k === 'weak' ? { ...b, v: 4 } : b));
+const yday = `<div class='tf'>${day(1)}最后一次全局扫描</div>`;
+const UP = {
+  score: 84, prev: 78, tone: 'up', vs: '较昨天', bd: BD,
+  prevTip: `<div class='th'>昨天 78</div>${yday}`,
+  deltaTip: `<div class='th'>较昨天 78 → 今天 84</div><div class='tr'><span>修复 3 个安全风险</span><em>+5</em></div><div class='tr'><span>修复 2 个版本过期</span><em>+2</em></div><div class='tr'><span>新增 2 个 skill</span><em>−1</em></div>${yday}`,
+  hist: [71, 71, 72, 71, 71, 70, 71, 71, 72, 72, 72, 78, 78, 78, 77, 78, 78, 78, 78, 74, 74, 75, 75, 75, 75, 80, 80, 79, 78, 84],
+  ev: { 11: { t: 'fix', d: '修复 4 个失效链接 +6' }, 19: { t: 'rule', d: '规则更新：新增 2 条安全检查 −4' }, 25: { t: 'hub', d: '收拢 3 组重复安装 +5' }, 29: { t: 'fix', d: '修复 5 个问题 +6' } },
+};
+const DN = {
+  score: 84, prev: 88, tone: 'dn', vs: '较昨天', bd: BD,
+  prevTip: `<div class='th'>昨天 88</div>${yday}`,
+  deltaTip: `<div class='th'>较昨天 88 → 今天 84</div><div class='tr'><span>新装 3 个 skill，1 个有安全风险</span><em>−3</em></div><div class='tr'><span>1 个软链接失效</span><em>−1</em></div>${yday}`,
+  hist: [80, 80, 81, 81, 81, 82, 82, 82, 83, 83, 83, 83, 84, 84, 85, 85, 85, 86, 86, 86, 87, 87, 87, 87, 88, 88, 88, 88, 88, 84],
+  ev: { 14: { t: 'fix', d: '修复 1 个安全风险 +1' }, 24: { t: 'hub', d: '收拢 2 组重复安装 +1' } },
+};
+const RULE = {
+  score: 81, prev: 86, tone: 'rule', vs: '规则更新', bd: BD_RULE,
+  prevTip: `<div class='th'>昨天 86</div>${yday}`,
+  deltaTip: `<div class='th'>较昨天 86 → 今天 81</div><div>这次下降来自规则更新：新增「描述薄弱」检查，多发现 6 个问题。skill 本身没有变化。</div>`,
+  hist: [78, 78, 79, 79, 79, 80, 80, 80, 81, 81, 82, 82, 82, 83, 83, 83, 84, 84, 84, 84, 85, 85, 85, 85, 86, 86, 86, 86, 86, 81],
+  ev: { 16: { t: 'hub', d: '收拢 2 组重复安装 +1' }, 29: { t: 'rule', d: '规则更新：新增「描述薄弱」检查 −5' } },
+};
+const FEW = {
+  score: 84, prev: 82, tone: 'up', vs: '较昨天', bd: BD,
+  prevTip: `<div class='th'>昨天 82</div>${yday}`,
+  deltaTip: `<div class='th'>较昨天 82 → 今天 84</div><div class='tr'><span>修复 2 个失效链接</span><em>+2</em></div>${yday}`,
+  hist: [82, 84], ev: {},
+};
+const NEW = { score: 84, bd: BD, hist: [84], ev: {} };
+
+/* ===== 渲染 ===== */
+const DATA = { full: UP, few: FEW, new: NEW };
+const renderCtx = (k) => { $('ctxCard').innerHTML = card(DATA[k], 'b'); };
+renderCtx('full');
+$('seg').addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button');
+  if (!b) return;
+  document.querySelectorAll('#seg button').forEach((x) => x.classList.toggle('on', x === b));
+  renderCtx(b.dataset.k);
+});
+$('cmpCur').innerHTML = card(UP, 'cur');
+$('cmpB1').innerHTML = card(UP, 'b');
+$('cmpB2').innerHTML = card(NEW, 'b');
+$('states').innerHTML = [
+  ['上涨', '修复后较昨天涨 6 分', UP],
+  ['下跌', '新装的 skill 带来新问题', DN],
+  ['规则更新', '分数降了，但不是情况变差', RULE],
+  ['只有 2 天', '有环比，趋势行隐藏', FEW],
+  ['第一次扫描', '环比和趋势都隐藏', NEW],
+].map(([t, s, o]) => `<div><div class='lbl'><b>${t}</b>${s}</div>${card(o, 'b')}</div>`).join('');
+
+/* 量出「现在」卡片的高度锁给方案 B；标签里显示实测的卡片高度和环宽 */
+function measure() {
+  const cur = document.querySelector('#cmpCur .health');
+  if (!cur) return;
+  root.style.setProperty('--h', Math.round(cur.getBoundingClientRect().height) + 'px');
+  [['h-cur', '#cmpCur'], ['h-b1', '#cmpB1'], ['h-b2', '#cmpB2']].forEach(([id, sel]) => {
+    const el = document.querySelector(sel + ' .health');
+    const rw = el.querySelector('.ringbox').getBoundingClientRect().width;
+    $(id).textContent = `卡片高 ${Math.round(el.getBoundingClientRect().height)}px · 环 ${Math.round(rw)}px`;
+  });
+}
+measure();
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
+window.addEventListener('resize', measure);
+
+/* 悬浮提示与点击 */
+const T = $('tip');
+document.addEventListener('mousemove', (e) => {
+  const el = e.target.closest && e.target.closest('[data-tip]');
+  if (!el) { T.classList.remove('on'); return; }
+  T.innerHTML = TIPS[el.dataset.tip];
+  T.classList.add('on');
+  const r = T.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 16;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 12;
+  T.style.left = x + 'px';
+  T.style.top = y + 'px';
+});
+const toast = $('toast');
+let toastTimer;
+document.addEventListener('click', (e) => {
+  const go = e.target.closest && e.target.closest('.health.fit .ringbox');
+  if (!go) return;
+  toast.textContent = '跳到治理页';
+  toast.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove('on'), 1600);
+});
+</script>
+</body>
+</html>
