@@ -1,0 +1,283 @@
+<!doctype html>
+<html lang='zh' data-theme='light'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>Lynx — 健康度趋势行 · 设计稿</title>
+<link href='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap' rel='stylesheet'>
+<style>
+:root{--bg:#F3F6FF;--paper:#fff;--ink:#0B1F4D;--ink2:#4B5B86;--ink3:#8B97B8;--line:rgba(11,31,77,.09);--tick:#DDE5F7;
+--blue:#2F6BFF;--cyan:#00C2FF;--sun:#FFC83D;--coral:#FF5A4E;--orange:#FF8A3D;--mint:#14C99A;--lilac:#8B6BFF;--slate:#7C8AB0;
+--blue-s:#DEE8FF;--sun-s:#FFF1C2;--coral-s:#FFE2DE;--mint-s:#D4F6EB;--lilac-s:#E9E2FF;--slate-s:#E6EAF4;
+--ok-t:#0A8F6C;--del-t:#B3261C;
+--fd:'Bricolage Grotesque','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fb:'DM Sans','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fm:'DM Mono',ui-monospace,Menlo,monospace}
+[data-theme=dark]{--bg:#080F28;--paper:#101A3D;--ink:#EAF0FF;--ink2:#A3B1D6;--ink3:#6D7BA3;--line:rgba(180,200,255,.12);--tick:#22305E;
+--blue-s:#1B2C63;--sun-s:#3A3010;--coral-s:#42201F;--mint-s:#0F3A33;--lilac-s:#2B2354;--slate-s:#1F2A4C;--ok-t:#4EE3BC;--del-t:#F1998E}
+*{box-sizing:border-box;margin:0;padding:0}
+button{font-family:inherit}
+body{font-family:var(--fb);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;transition:background .4s}
+.shell{max-width:1460px;margin:0 auto;padding:28px 24px 90px}
+.top{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+.brand b{font:800 22px var(--fd);letter-spacing:-.03em}
+.brand small{margin-left:10px;font-size:11px;font-weight:600;color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:3px 10px}
+.rb{border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:7px 12px;font:600 12px var(--fb);cursor:pointer}
+.sh{font:800 18px var(--fd);margin:30px 0 6px}
+.note{font-size:12.5px;color:var(--ink2);line-height:1.75;max-width:820px;margin-bottom:14px}
+.note b{color:var(--ink)}
+.rowh{font-size:12px;font-weight:700;color:var(--ink2);margin:16px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(4,340px);gap:16px;overflow-x:auto;padding-bottom:4px}
+.lbl{font-size:12px;color:var(--ink3);font-weight:600;margin-bottom:8px}
+.lbl b{color:var(--ink);font:800 14px var(--fd);margin-right:8px}
+.cap{font-size:12px;color:var(--ink2);line-height:1.8;margin-top:6px;padding-left:16px;max-width:820px}
+.cap b{color:var(--ink)}
+.seg{display:inline-flex;gap:2px;border:1px solid var(--line);background:var(--paper);padding:3px;margin-bottom:12px}
+.seg button{border:0;background:none;padding:6px 12px;font:600 12.5px var(--fb);color:var(--ink2);cursor:pointer}
+.seg button.on{background:var(--blue);color:#fff}
+/* 健康度卡片（同应用紧凑版，出现趋势行时环为 114px） */
+.c{background:var(--paper);border:1px solid var(--line);padding:16px 18px}
+.health{display:flex;flex-direction:column;align-items:center;gap:8px}
+.ringbox{position:relative;width:114px;aspect-ratio:1;container-type:inline-size}
+.ringbox svg{width:100%;height:100%;display:block}
+.ringbox line{stroke:var(--tick)}
+.rc{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.rc b{font:800 32cqw/1 var(--fd);letter-spacing:-.05em;color:var(--blue);font-variant-numeric:tabular-nums}
+.rc span{font-size:max(9px,7.2cqw);color:var(--ink3);letter-spacing:.1em;margin-top:2px}
+.brow{display:flex;gap:6px;align-items:center}
+.badge{font:700 12px var(--fd);color:var(--ok-t);background:var(--mint-s);padding:4px 12px}
+.dl{display:inline-flex;align-items:baseline;gap:4px;font:700 12px var(--fd);padding:4px 10px;background:var(--slate-s);color:var(--ink2);font-variant-numeric:tabular-nums}
+.dl small{font:500 11px var(--fb)}
+.dl.up{background:var(--mint-s);color:var(--ok-t)}.dl.dn{background:var(--coral-s);color:var(--del-t)}
+/* 趋势行：高度仍是 28px */
+.tr{align-self:stretch;height:28px;display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);padding-top:6px}
+.tr svg{flex:1;min-width:0;height:22px;display:block;overflow:visible}
+.tr .lb{font:500 10.5px var(--fm);color:var(--ink3);white-space:nowrap;letter-spacing:.02em}
+.tr .lb em{font-style:normal;color:var(--ink2);font-weight:600}
+.tr .dv{font:700 11px var(--fd);padding:2px 6px;font-variant-numeric:tabular-nums;background:var(--slate-s);color:var(--ink2)}
+.tr .dv.up{background:var(--mint-s);color:var(--ok-t)}.tr .dv.dn{background:var(--coral-s);color:var(--del-t)}
+.tr.old .lb{font:400 11px var(--fb);letter-spacing:0}
+.tr.old .lb em{color:inherit;font-weight:400}
+.tr.old .dv{background:none;padding:0;font-size:11.5px}
+.tr.old .dv.up{color:var(--ok-t)}.tr.old .dv.dn{color:var(--del-t)}
+.halo{transform-box:fill-box;transform-origin:center;animation:halo 2.4s ease-out infinite}
+@keyframes halo{0%{transform:scale(.6);opacity:.45}100%{transform:scale(1.7);opacity:0}}
+/* 悬浮提示：同应用 .tip.sk-tip */
+.tip{position:fixed;left:0;top:0;z-index:50;pointer-events:none;background:var(--ink);color:var(--paper);padding:10px 12px;font-size:12px;line-height:1.55;width:max-content;max-width:260px;opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+.tip.on{opacity:1;transform:none}
+.tip .th{font:700 12.5px var(--fd);margin-bottom:3px}
+.tip .tf{opacity:.65;font-size:11px;margin-top:4px}
+.tip .sw{display:inline-block;width:7px;height:7px;margin-right:6px}
+@media(prefers-reduced-motion:reduce){.halo{animation:none;opacity:.18}.tip{transition:none}}
+/* 应用当前的平面风格：直角、无阴影 */
+*,*::before,*::after{border-radius:0!important;box-shadow:none!important}
+</style>
+</head>
+<body>
+<div class='shell'>
+<div class='top'>
+  <div class='brand'><b>Lynx</b><small>设计稿 · 健康度趋势行</small></div>
+  <button class='rb' id='themeBtn'>深浅色</button>
+</div>
+<p class='note'>只改健康度卡片最下面那一行趋势，<b>高度仍是 28px，卡片高度不变</b>；环、徽章、环比标签都不动。现在这一行的问题：84→85 只差 1 分，纵轴上下各留 3 分，线几乎是平的；浅蓝面积是一整块矩形；「近 4 次」和「+1」比图本身还抢眼；治理圆点和最后的蓝点差不多大，看不出主次。数据都是示意值，悬浮可以看每一次的提示。</p>
+
+<h2 class='sh'>1 · 方案对比</h2>
+<div id='cmp'></div>
+<ul class='cap'>
+  <li><b>A · 渐变曲线</b>：平滑曲线，线条用和刻度环相同的蓝→青渐变，面积从上往下淡出。治理那次是空心小环（修复绿、收拢紫、恢复灰），最新一次带一圈缓慢扩散的光晕。</li>
+  <li><b>B · 刻度柱（推荐）</b>：每次记录一根短柱，固定 20 个槽位从右往左排，空槽位留浅色刻度。柱子颜色同环的蓝→青渐变，治理那次柱顶加一道彩色短横。和上面 60 根刻度是同一种语言，「最多近 20 次」也一眼能看出来。</li>
+  <li><b>C · 节点轨迹</b>：每次一个节点，细线相连，节点有引线落到基线。普通扫描是空心点，治理是实心彩点，最新一次实心蓝点加光晕。</li>
+</ul>
+
+<h2 class='sh'>2 · 各种状态</h2>
+<div class='seg' id='seg'><button data-k='a'>A · 渐变曲线</button><button class='on' data-k='b'>B · 刻度柱</button><button data-k='c'>C · 节点轨迹</button></div>
+<div class='grid' id='states'></div>
+
+<h2 class='sh'>3 · 规则说明</h2>
+<ul class='cap'>
+  <li><b>高度</b>：趋势行仍是 28px，出现时环让出这一行，和现在一样。</li>
+  <li><b>纵轴</b>：最少覆盖 4 分。1 分的变化能看出起伏，又不会被放大成悬崖。</li>
+  <li><b>两侧文字</b>：「近 N 次」改成等宽小字、数字加深；首尾分差改成小色块，涨绿、跌红、持平灰。</li>
+  <li><b>规则更新</b>：那一次前面画一条竖虚线。</li>
+  <li><b>悬浮</b>：每次记录一个热区，提示显示时间、分数、治理动作和较前一次的变化。趋势行仍然不能点。</li>
+  <li><b>动效</b>：光晕只在最新一次上，遵从系统的「减少动态效果」。</li>
+  <li><b>深色主题</b>：右上角切换，颜色都走主题变量；渐变色和刻度环一致。</li>
+</ul>
+</div>
+<div class='tip' id='tip'></div>
+<script>
+const root = document.documentElement;
+const $ = (id) => document.getElementById(id);
+$('themeBtn').onclick = () => root.setAttribute('data-theme', root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark');
+
+const N = 60, TAU = Math.PI * 2, W = 220, H = 22, SLOTS = 20;
+const TIPS = {};
+let seq = 0, gid = 0;
+const tip = (h) => { const k = 't' + seq++; TIPS[k] = h; return k; };
+const EVC = { fix: 'mint', hub: 'lilac', restore: 'slate' };
+const EVN = { fix: '修复', hub: '收拢重复安装', restore: '恢复备份', rule: '规则更新' };
+const f1 = (n) => n.toFixed(1);
+const sign = (d) => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d);
+const cls = (d) => (d > 0 ? 'up' : d < 0 ? 'dn' : 'eq');
+const grad = (f) => `rgb(${Math.round(47 - 47 * f)},${Math.round(107 + 87 * f)},255)`;
+
+function ring(score) {
+  const lit = Math.round((score / 100) * N);
+  let h = '';
+  for (let i = 0; i < N; i++) {
+    const a = (i / N) * TAU - Math.PI / 2, big = i % 5 === 0, r2 = big ? 114 : 107;
+    const st = i < lit ? `stroke:${grad(lit > 1 ? i / (lit - 1) : 0)}` : '';
+    h += `<line x1='${f1(120 + Math.cos(a) * 92)}' y1='${f1(120 + Math.sin(a) * 92)}' x2='${f1(120 + Math.cos(a) * r2)}' y2='${f1(120 + Math.sin(a) * r2)}' stroke-width='${big ? 5 : 4}' stroke-linecap='round' style='${st}'/>`;
+  }
+  return `<svg viewBox='0 0 240 240'>${h}</svg>`;
+}
+
+/* 新纵轴：最少覆盖 4 分 */
+function yr(v) {
+  const mn = Math.min(...v), mx = Math.max(...v), mid = (mn + mx) / 2, span = Math.max(mx - mn, 4);
+  return [mid - span / 2 - 0.5, mid + span / 2 + 0.5];
+}
+
+function tipFor(o, i) {
+  const v = o.hist, e = o.ev[i];
+  let s = `<div class='th'>${o.times[i]} · ${v[i]} 分</div>`;
+  if (e) s += `<div><i class='sw' style='background:var(--${e === 'rule' ? 'ink3' : EVC[e]})'></i>${EVN[e]}</div>`;
+  if (i > 0) s += `<div class='tf'>较前一次 ${sign(v[i] - v[i - 1])}</div>`;
+  return s;
+}
+const hits = (o, X, cw) => o.hist.map((_, i) => `<rect x='${f1(X(i) - cw / 2)}' y='-4' width='${f1(cw)}' height='${H + 8}' fill='transparent' data-tip='${tip(tipFor(o, i))}'/>`).join('');
+function row(o, inner, kind) {
+  const v = o.hist, d = v[v.length - 1] - v[0];
+  return `<div class='tr ${kind}'><span class='lb'>近 <em>${v.length}</em> 次</span><svg viewBox='0 0 ${W} ${H}'>${inner}</svg><span class='dv ${cls(d)}'>${sign(d)}</span></div>`;
+}
+const ruleLine = (x) => `<line x1='${f1(x)}' x2='${f1(x)}' y1='0' y2='${H}' stroke='var(--ink3)' stroke-width='1' stroke-dasharray='2 2.5' opacity='.7'/>`;
+function smooth(P) {
+  let d = `M${f1(P[0][0])},${f1(P[0][1])}`;
+  for (let i = 0; i < P.length - 1; i++) {
+    const p0 = P[i - 1] || P[i], p1 = P[i], p2 = P[i + 1], p3 = P[i + 2] || p2;
+    d += ` C${f1(p1[0] + (p2[0] - p0[0]) / 6)},${f1(p1[1] + (p2[1] - p0[1]) / 6)} ${f1(p2[0] - (p3[0] - p1[0]) / 6)},${f1(p2[1] - (p3[1] - p1[1]) / 6)} ${f1(p2[0])},${f1(p2[1])}`;
+  }
+  return d;
+}
+
+/* 现在的画法 */
+function tCur(o) {
+  const v = o.hist, n = v.length, lo = Math.min(...v) - 3, hi = Math.max(...v) + 3;
+  const X = (i) => 3 + (i / (n - 1)) * (W - 6), Y = (x) => H - 3 - ((x - lo) / (hi - lo)) * (H - 6);
+  const line = v.map((x, i) => `${i ? 'L' : 'M'}${f1(X(i))},${f1(Y(x))}`).join(' ');
+  let s = `<path d='${line} L${f1(X(n - 1))},${H} L${f1(X(0))},${H} Z' fill='var(--blue)' opacity='.08'/><path d='${line}' fill='none' stroke='var(--blue)' stroke-width='1.6'/>`;
+  v.forEach((x, i) => { const e = o.ev[i]; if (e && e !== 'rule') s += `<circle cx='${f1(X(i))}' cy='${f1(Y(x))}' r='3' fill='var(--${EVC[e]})'/>`; });
+  s += `<circle cx='${f1(X(n - 1))}' cy='${f1(Y(v[n - 1]))}' r='3.4' fill='var(--blue)'/>`;
+  return row(o, s + hits(o, X, X(1) - X(0)), 'old');
+}
+
+/* A · 渐变曲线 */
+function tA(o) {
+  const v = o.hist, n = v.length, [lo, hi] = yr(v);
+  const X = (i) => 5 + (i / (n - 1)) * (W - 12), Y = (x) => H - 4 - ((x - lo) / (hi - lo)) * (H - 8);
+  const P = v.map((x, i) => [X(i), Y(x)]);
+  const d = smooth(P), id = 'g' + gid++;
+  let s = `<defs><linearGradient id='${id}s' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='${W}' y2='0'><stop offset='0' stop-color='#2F6BFF'/><stop offset='1' stop-color='#00C2FF'/></linearGradient><linearGradient id='${id}a' gradientUnits='userSpaceOnUse' x1='0' y1='0' x2='0' y2='${H}'><stop offset='0' stop-color='#2F6BFF' stop-opacity='.2'/><stop offset='1' stop-color='#2F6BFF' stop-opacity='0'/></linearGradient></defs>`;
+  v.forEach((x, i) => { if (o.ev[i] === 'rule') s += ruleLine(X(i)); });
+  s += `<path d='${d} L${f1(P[n - 1][0])},${H} L${f1(P[0][0])},${H} Z' fill='url(#${id}a)'/><path d='${d}' fill='none' stroke='url(#${id}s)' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/>`;
+  v.forEach((x, i) => { const e = o.ev[i]; if (e && e !== 'rule' && i < n - 1) s += `<circle cx='${f1(P[i][0])}' cy='${f1(P[i][1])}' r='2.6' fill='var(--paper)' stroke='var(--${EVC[e]})' stroke-width='1.6'/>`; });
+  const [lx, ly] = P[n - 1];
+  s += `<circle class='halo' cx='${f1(lx)}' cy='${f1(ly)}' r='6' fill='#00C2FF'/><circle cx='${f1(lx)}' cy='${f1(ly)}' r='3' fill='#00C2FF' stroke='var(--paper)' stroke-width='1.5'/>`;
+  return row(o, s + hits(o, X, X(1) - X(0)), '');
+}
+
+/* B · 刻度柱：固定 20 个槽位，最新的在最右 */
+function tB(o) {
+  const v = o.hist, n = v.length, [lo, hi] = yr(v), step = (W - 4) / SLOTS;
+  const X = (i) => W - 2 - step / 2 - (n - 1 - i) * step;
+  const T = (x) => Math.min(H - 5, H - 5 - ((x - lo) / (hi - lo)) * (H - 9));
+  let s = `<line x1='0' x2='${W}' y1='${H - 0.5}' y2='${H - 0.5}' stroke='var(--line)'/>`;
+  for (let k = 0; k < SLOTS - n; k++) {
+    const x = 2 + step / 2 + k * step;
+    s += `<line x1='${f1(x)}' x2='${f1(x)}' y1='${H - 3}' y2='${H}' stroke='var(--tick)' stroke-width='5'/>`;
+  }
+  v.forEach((x, i) => {
+    const last = i === n - 1, y = T(x), e = o.ev[i], cx = f1(X(i));
+    if (e === 'rule') s += ruleLine(X(i) - step / 2);
+    s += `<line x1='${cx}' x2='${cx}' y1='${H}' y2='${f1(y)}' stroke='${grad(n > 1 ? i / (n - 1) : 1)}' stroke-width='${last ? 6 : 5}' opacity='${last ? 1 : 0.8}'/>`;
+    if (e && e !== 'rule') s += `<line x1='${f1(X(i) - 3.5)}' x2='${f1(X(i) + 3.5)}' y1='${f1(y - 2.5)}' y2='${f1(y - 2.5)}' stroke='var(--${EVC[e]})' stroke-width='2'/>`;
+  });
+  return row(o, s + hits(o, X, step), '');
+}
+
+/* C · 节点轨迹 */
+function tC(o) {
+  const v = o.hist, n = v.length, [lo, hi] = yr(v);
+  const X = (i) => 6 + (i / (n - 1)) * (W - 14), Y = (x) => H - 5 - ((x - lo) / (hi - lo)) * (H - 9);
+  let s = `<line x1='0' x2='${W}' y1='${H - 0.5}' y2='${H - 0.5}' stroke='var(--line)'/>`;
+  v.forEach((x, i) => {
+    if (o.ev[i] === 'rule') s += ruleLine(X(i));
+    s += `<line x1='${f1(X(i))}' x2='${f1(X(i))}' y1='${f1(Y(x))}' y2='${H}' stroke='var(--tick)' stroke-width='1'/>`;
+  });
+  s += `<polyline points='${v.map((x, i) => f1(X(i)) + ',' + f1(Y(x))).join(' ')}' fill='none' stroke='var(--blue)' stroke-width='1.2' opacity='.45'/>`;
+  v.forEach((x, i) => {
+    const e = o.ev[i], cx = f1(X(i)), cy = f1(Y(x));
+    if (i === n - 1) s += `<circle class='halo' cx='${cx}' cy='${cy}' r='6' fill='var(--blue)'/><circle cx='${cx}' cy='${cy}' r='3.2' fill='var(--blue)' stroke='var(--paper)' stroke-width='1.5'/>`;
+    else if (e && e !== 'rule') s += `<circle cx='${cx}' cy='${cy}' r='2.8' fill='var(--${EVC[e]})' stroke='var(--paper)' stroke-width='1.2'/>`;
+    else s += `<circle cx='${cx}' cy='${cy}' r='2.3' fill='var(--paper)' stroke='var(--blue)' stroke-width='1.3'/>`;
+  });
+  return row(o, s + hits(o, X, X(1) - X(0)), '');
+}
+
+const OPTS = { cur: tCur, a: tA, b: tB, c: tC };
+function card(o, k) {
+  const d = o.score - o.prev;
+  return `<div class='c health'><div class='ringbox'>${ring(o.score)}<div class='rc'><b>${o.score}</b><span>健康度</span></div></div><div class='brow'><span class='badge'>良好</span><span class='dl ${cls(d)}'>${sign(d)}<small>较上次</small></span></div>${OPTS[k](o)}</div>`;
+}
+
+/* ===== 示意数据 ===== */
+function mk(hist, ev) {
+  const n = hist.length;
+  const times = hist.map((_, i) => {
+    const d = new Date(2026, 11, 8, 15, 20);
+    d.setHours(d.getHours() - (n - 1 - i) * 7);
+    return `${d.getMonth() + 1}月${d.getDate()}日 ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  });
+  return { hist, ev, times, score: hist[n - 1], prev: hist[n - 2] };
+}
+const SHOT = mk([84, 85, 85, 85], { 1: 'fix', 2: 'fix' });
+const FULL = mk([71, 72, 72, 78, 78, 77, 80, 80, 79, 84], { 3: 'fix', 6: 'hub', 9: 'fix' });
+const DN = mk([88, 88, 89, 89, 87, 87, 86, 85, 85, 84], { 2: 'fix', 4: 'restore' });
+const RULE = mk([80, 81, 83, 83, 84, 84, 79, 80, 82, 82], { 2: 'fix', 4: 'hub', 6: 'rule', 8: 'fix' });
+const FEW = mk([82, 84, 85], { 1: 'fix', 2: 'fix' });
+
+const NAMES = { cur: ['现在', '截图里的样子'], a: ['A · 渐变曲线', ''], b: ['B · 刻度柱', '推荐'], c: ['C · 节点轨迹', ''] };
+$('cmp').innerHTML = [[SHOT, '4 次记录（截图里的数据：84 → 85）'], [FULL, '满 10 次']]
+  .map(([o, t]) => `<div class='rowh'>${t}</div><div class='grid'>${['cur', 'a', 'b', 'c'].map((k) => `<div><div class='lbl'><b>${NAMES[k][0]}</b>${NAMES[k][1]}</div>${card(o, k)}</div>`).join('')}</div>`)
+  .join('');
+
+function renderStates(k) {
+  $('states').innerHTML = [
+    ['上涨', '修复和收拢后连续上涨', FULL],
+    ['下跌', '新装的 skill 带来新问题', DN],
+    ['规则更新', '竖虚线标出规则变化的那一次', RULE],
+    ['刚满 2 次治理', '只有 3 次记录', FEW],
+  ].map(([t, s, o]) => `<div><div class='lbl'><b>${t}</b>${s}</div>${card(o, k)}</div>`).join('');
+}
+renderStates('b');
+$('seg').addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('button');
+  if (!b) return;
+  document.querySelectorAll('#seg button').forEach((x) => x.classList.toggle('on', x === b));
+  renderStates(b.dataset.k);
+});
+
+const T = $('tip');
+document.addEventListener('mousemove', (e) => {
+  const el = e.target.closest && e.target.closest('[data-tip]');
+  if (!el) { T.classList.remove('on'); return; }
+  T.innerHTML = TIPS[el.dataset.tip];
+  T.classList.add('on');
+  const r = T.getBoundingClientRect();
+  let x = e.clientX + 14, y = e.clientY + 16;
+  if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+  if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 12;
+  T.style.left = x + 'px';
+  T.style.top = y + 'px';
+});
+</script>
+</body>
+</html>
