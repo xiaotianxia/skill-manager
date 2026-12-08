@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { TREND_MIN_GOV, dayKey, type Breakdown, type HealthTrend, type TrendEvent } from '../../domain/health';
+import { TREND_MAX_POINTS, TREND_MIN_GOV, dayKey, type Breakdown, type HealthTrend, type TrendEvent } from '../../domain/health';
 import { KINDS, KIND_TONE, type Kind } from '../../domain/kinds';
 import type { HealthLevel } from '../../domain/model';
 import { GUIDES } from '../../i18n/guides';
@@ -126,7 +126,7 @@ export function HealthRing({ health, level, active, breakdown, trend }: Props) {
   const prevTicks = prevScore === null ? null : Math.round((prevScore / 100) * TICKS);
   // 环点亮完之后，差值弧和上次的位置再淡入
   const settle = `${target * 18 + 350}ms`;
-  // 满 2 次治理才显示趋势；按次数画，每条记录一个点（最多近 10 次）
+  // 满 2 次治理才显示趋势；按次数画，每条记录一个点（最多近 20 次）
   const points = trend && trend.govCount >= TREND_MIN_GOV && trend.points.length >= 2 ? trend.points : null;
 
   const ringTip = (
@@ -241,40 +241,58 @@ export function HealthRing({ health, level, active, breakdown, trend }: Props) {
     );
   })();
 
+  // 趋势行：刻度柱。固定 TREND_MAX_POINTS 个槽位，最新一次在最右，空槽位留浅色刻度；
+  // 柱色同刻度环的蓝→青渐变，治理那次柱顶加彩色短横，规则更新在那一次前画竖虚线
   const trendRow = (() => {
     if (!points) return null;
     const n = points.length;
     const vals = points.map((p) => p.score);
-    const lo = Math.min(...vals) - 3;
-    const hi = Math.max(...vals) + 3;
-    const X = (i: number) => (3 + (i / (n - 1)) * (SW - 6)).toFixed(1);
-    const Y = (v: number) => (SH - 3 - ((v - lo) / (hi - lo)) * (SH - 6)).toFixed(1);
-    const line = vals.map((v, i) => `${i ? 'L' : 'M'}${X(i)},${Y(v)}`).join(' ');
+    const mn = Math.min(...vals);
+    const mx = Math.max(...vals);
+    // 纵轴至少覆盖 4 分：1 分的变化看得出起伏，又不会被放大成悬崖
+    const span = Math.max(mx - mn, 4);
+    const lo = (mn + mx) / 2 - span / 2 - 0.5;
+    const hi = lo + span + 1;
+    const step = (SW - 4) / TREND_MAX_POINTS;
+    const X = (i: number) => SW - 2 - step / 2 - (n - 1 - i) * step;
+    const top = (v: number) => Math.min(SH - 5, SH - 5 - ((v - lo) / (hi - lo)) * (SH - 9));
+    const tone = (f: number) => `rgb(${Math.round(47 - 47 * f)},${Math.round(107 + 87 * f)},255)`;
     const change = vals[n - 1] - vals[0];
     const onMove = (e: ReactMouseEvent<SVGSVGElement>) => {
       const r = e.currentTarget.getBoundingClientRect();
-      const i = Math.min(n - 1, Math.max(0, Math.round(((e.clientX - r.left) / r.width) * (n - 1))));
-      show(e, pointTip(points, i));
+      const x = ((e.clientX - r.left) / r.width) * SW;
+      const i = n - 1 - Math.round((X(n - 1) - x) / step);
+      if (i < 0 || i >= n) hide();
+      else show(e, pointTip(points, i));
     };
     return (
       <div className="hr-trend">
-        <em>{t('ring.runs', { n: points.length })}</em>
+        <em>{t('ring.runs', { n })}</em>
         <svg viewBox={`0 0 ${SW} ${SH}`} preserveAspectRatio="none" onMouseMove={onMove} onMouseLeave={hide}>
-          <path className="hr-area" d={`${line} L${X(n - 1)},${SH} L${X(0)},${SH} Z`} />
-          {points.map((p, i) =>
-            p.rule ? <line key={`r${i}`} className="hr-rule" x1={X(i)} x2={X(i)} y1={0} y2={SH} /> : null,
-          )}
-          <path className="hr-line" d={line} />
-          {points.map((p, i) =>
-            p.events.length ? (
-              <path
-                key={`e${i}`}
-                className={`hr-dot t-${EVENT_TONE[p.events[p.events.length - 1]]}`}
-                d={`M${X(i)},${Y(p.score)}h0.01`}
-              />
-            ) : null,
-          )}
-          <path className="hr-dot" d={`M${X(n - 1)},${Y(vals[n - 1])}h0.01`} />
+          <line className="hr-base" x1={0} x2={SW} y1={SH - 0.5} y2={SH - 0.5} />
+          {Array.from({ length: Math.max(0, TREND_MAX_POINTS - n) }, (_, k) => {
+            const x = (2 + step / 2 + k * step).toFixed(1);
+            return <line key={`s${k}`} className="hr-slot" x1={x} x2={x} y1={SH - 3} y2={SH} />;
+          })}
+          {points.map((p, i) => {
+            const x = X(i);
+            const y = top(p.score);
+            const ev = p.events[p.events.length - 1];
+            return (
+              <g key={`${p.at}-${i}`}>
+                {p.rule && <line className="hr-rule" x1={x - step / 2} x2={x - step / 2} y1={0} y2={SH} />}
+                <line
+                  className={`hr-bar${i === n - 1 ? ' last' : ''}`}
+                  x1={x}
+                  x2={x}
+                  y1={SH}
+                  y2={y}
+                  style={{ stroke: tone(n > 1 ? i / (n - 1) : 1) }}
+                />
+                {ev && <line className={`hr-ev t-${EVENT_TONE[ev]}`} x1={x - 3.5} x2={x + 3.5} y1={y - 2.5} y2={y - 2.5} />}
+              </g>
+            );
+          })}
         </svg>
         <b className={change > 0 ? 'up' : change < 0 ? 'dn' : 'eq'}>{signed(change)}</b>
       </div>

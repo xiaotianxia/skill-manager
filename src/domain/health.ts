@@ -8,7 +8,7 @@ export const CLEAN_WEIGHT = [0, 0.3, 0.6, 0.85];
 /** 近 30 天里至少有这么多次治理（修复 / 收拢 / 恢复备份）才显示趋势 */
 export const TREND_MIN_GOV = 2;
 /** 趋势最多画最近这么多次记录 */
-export const TREND_MAX_POINTS = 10;
+export const TREND_MAX_POINTS = 20;
 const TREND_DAYS = 30;
 
 /** [这个 skill 的全部 (rule, severity)，有几个 skill 是这种组合] */
@@ -124,7 +124,7 @@ export function scoreSigs(sigs: Sig[], total: number): Breakdown {
   return { health, total, deductions: rows.map(({ kind, points, skills }) => ({ kind, points, skills })) };
 }
 
-/** 引擎带回的快照 → 近 30 天按次数的趋势点（最多 10 次）+ 环比基准 */
+/** 引擎带回的快照 → 近 30 天按次数的趋势点（最多 20 次）+ 环比基准 */
 export function buildTrend(history: HealthSnapshot[] | undefined, now: Date = new Date()): HealthTrend | null {
   const entries = (history ?? [])
     .filter((e) => e && typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && Array.isArray(e.sigs))

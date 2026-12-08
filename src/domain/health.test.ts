@@ -81,16 +81,16 @@ describe('buildTrend', () => {
     expect(buildTrend([], now)).toBeNull();
   });
 
-  it('按次数：同一天的多次记录各算一个点，只留最近 10 次，并统计治理次数', () => {
-    const list = Array.from({ length: 12 }, (_, i) =>
+  it('按次数：同一天的多次记录各算一个点，只留最近 20 次，并统计治理次数', () => {
+    const list = Array.from({ length: 22 }, (_, i) =>
       snap(new Date(2026, 11, 8, 8, i).toISOString(), crit(i % 3), i % 4 === 0 ? 'fix' : 'scan'),
     );
     const t = buildTrend(list, now)!;
-    expect(t.points).toHaveLength(10);
+    expect(t.points).toHaveLength(20);
     expect(t.points[0].at).toBe(list[2].at);
-    expect(t.points[9].at).toBe(list[11].at);
-    expect(t.govCount).toBe(3);
-    expect(t.points.filter((p) => p.events.length).map((p) => p.at)).toEqual([list[4].at, list[8].at]);
+    expect(t.points[19].at).toBe(list[21].at);
+    expect(t.govCount).toBe(6);
+    expect(t.points.filter((p) => p.events.length).map((p) => p.at)).toEqual([4, 8, 12, 16, 20].map((i) => list[i].at));
   });
 
   it('今天有治理动作：和最近一次治理之前的那条记录比，之后的普通扫描不改基准', () => {

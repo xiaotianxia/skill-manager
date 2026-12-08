@@ -168,6 +168,7 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
   const [groups, setGroups] = useState<HubGroup[] | null>(() => peekHubPlan()?.groups ?? null);
   const [failed, setFailed] = useState(false);
   const [showAfter, setShowAfter] = useState(false);
+  // 悬浮中的组：只高亮它自己，其他组保持原样（不变灰）
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; cluster: Cluster } | null>(null);
 
@@ -334,9 +335,8 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
                       ))}
                     </defs>
                     {clusters.map((c) => {
-                      const dim = hoverKey !== null && hoverKey !== c.key;
                       return (
-                        <g key={c.key} data-c={c.key} className={`ugd-cluster${dim ? ' dim' : ''}`}>
+                        <g key={c.key} data-c={c.key} className={`ugd-cluster${hoverKey === c.key ? ' hot' : ''}`}>
                           <ellipse
                             className="ugd-halo"
                             cx={c.cx}
