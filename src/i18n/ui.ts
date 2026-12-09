@@ -5,7 +5,6 @@
 export type Lang = 'zh' | 'en';
 
 export const zh = {
-  'tag': `技能治理`,
   'nav.dash': `概览`,
   'nav.inv': `全部技能`,
   'nav.gov': `待处理`,
@@ -318,7 +317,6 @@ export const zh = {
 export type UiKey = keyof typeof zh;
 
 export const en: Record<UiKey, string> = {
-  'tag': `skill governance`,
   'nav.dash': `Overview`,
   'nav.inv': `All skills`,
   'nav.gov': `To fix`,

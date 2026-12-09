@@ -40,11 +40,10 @@ export function Header({ view, onView, counts, onToggleTheme, onBackups }: Props
   }, [measure]);
 
   return (
-    <header className="top">
+    <header className="top" data-tauri-drag-region>
       <div className="brand" tabIndex={0}>
         <img src={logo} alt="Lynx" />
         <b>Lynx</b>
-        <small>{t('tag')}</small>
         <div className="brand-tip" role="tooltip">
           <p className="bt-h">{t('brand.tip.1')}</p>
           <p>{t('brand.tip.2')}</p>

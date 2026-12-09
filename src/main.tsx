@@ -8,6 +8,7 @@ import App from './App';
 import { ToastProvider } from './components/common/Toast';
 import { I18nProvider } from './i18n/I18nProvider';
 import './styles/app.css';
+import './utils/chrome';
 
 // 生产环境禁用浏览器（Edge WebView2 / WebKit）自带的行为；开发环境（vite dev / tauri dev）保留，方便调试
 if (!import.meta.env.DEV) {

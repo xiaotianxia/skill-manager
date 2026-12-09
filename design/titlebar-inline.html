@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang='zh' data-theme='light'>
+<head>
+<meta charset='UTF-8'>
+<meta name='viewport' content='width=device-width, initial-scale=1.0'>
+<title>Lynx — 顶栏与红绿灯同行 · 设计稿</title>
+<link rel='preconnect' href='https://fonts.googleapis.com'>
+<link rel='preconnect' href='https://fonts.gstatic.com' crossorigin>
+<link href='https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500..800&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap' rel='stylesheet'>
+<style>
+/* 变量和顶栏样式复制自 src/styles/app.css 的紧凑版，并套用 app.css 末尾的 flat 规则：无圆角、无阴影、无渐变 */
+:root{--bg:#F3F6FF;--paper:#fff;--ink:#0B1F4D;--ink2:#4B5B86;--ink3:#8B97B8;--line:rgba(11,31,77,.09);
+--blue:#2F6BFF;--sun-s:#FFF1C2;--slate-s:#E6EAF4;
+--fd:'Bricolage Grotesque','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fb:'DM Sans','PingFang SC','Noto Sans SC',system-ui,sans-serif;--fm:'DM Mono',ui-monospace,Menlo,monospace}
+[data-theme=dark]{--bg:#080F28;--paper:#101A3D;--ink:#EAF0FF;--ink2:#A3B1D6;--ink3:#6D7BA3;--line:rgba(180,200,255,.12);--sun-s:#3A3010;--slate-s:#1F2A4C}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;border-radius:0;box-shadow:none}
+body{font-family:var(--fb);color:var(--ink);background:#E9EDF7;padding:28px 32px 60px;-webkit-font-smoothing:antialiased}
+[data-theme=dark] body{background:#030716}
+.page-h{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;max-width:1100px;margin:0 auto 18px}
+.page-h h1{font:800 22px var(--fd);letter-spacing:-.03em}
+.page-h p{color:var(--ink2);font-size:13px;margin-top:4px;line-height:1.6}
+.tools{display:flex;gap:8px;align-items:center}
+.tg{border:1px solid var(--line);background:var(--paper);color:var(--ink);padding:7px 14px;font:600 12.5px var(--fb);cursor:pointer}
+.tg:hover,.tg.on{border-color:var(--blue);color:var(--blue)}
+.hs{display:flex;border:1px solid var(--line);background:var(--paper)}
+.hs button{border:0;background:none;padding:7px 12px;font:600 12.5px var(--fm);color:var(--ink2);cursor:pointer}
+.hs button.on{background:var(--blue);color:#fff}
+section{max-width:1100px;margin:0 auto}
+
+/* ---------- 窗口 ---------- */
+.win{--h:52px;position:relative;overflow:hidden;border:1px solid rgba(0,0,0,.14);background:var(--bg)}
+[data-theme=dark] .win{border-color:rgba(255,255,255,.12)}
+/* 红绿灯是系统画的，保持原生圆形；垂直居中在顶栏中线 */
+.lights{position:absolute;left:18px;top:calc((var(--h) - 12px) / 2);display:flex;gap:8px;z-index:5}
+.lights i{width:12px;height:12px;border-radius:50%!important;background:#FF5F57;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.15)!important}
+.lights i:nth-child(2){background:#FEBC2E}.lights i:nth-child(3){background:#28C840}
+
+/* 顶栏：顶到窗口上沿，左侧让出红绿灯 */
+.top{height:var(--h);display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 18px 0 86px;background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:9px}
+.brand img{width:var(--logo);height:var(--logo)}
+.brand b{font:800 var(--bf) var(--fd);letter-spacing:-.04em}
+.seg{position:relative;display:flex;background:var(--paper);border:1px solid var(--line);padding:3px}
+.seg button{display:flex;gap:7px;align-items:center;padding:var(--bp);border:0;background:none;font:600 var(--nf) var(--fb);color:var(--ink2)}
+.seg button.on{color:#fff;background:#2F6BFF}
+.seg svg{width:15px;height:15px}
+.nb{font-size:11px;font-weight:700;padding:0 7px;background:var(--slate-s);color:var(--ink2)}
+.seg button.on .nb{background:rgba(255,255,255,.25);color:#fff}
+.seg button.g .nb{background:var(--sun-s);color:#9A6B00}
+.ctl{display:flex;gap:8px}
+.rb{width:var(--rb);height:var(--rb);display:grid;place-items:center;background:var(--paper);border:1px solid var(--line);font:700 12.5px var(--fb);color:var(--ink)}
+.rb svg{width:16px;height:16px}
+
+/* 三档高度：64 是上一版，52 推荐，44 是比较挤的下限 */
+.win.h64{--h:64px;--logo:34px;--bf:22px;--bp:8px 16px;--nf:13.5px;--rb:36px}
+.win.h64 .lights{left:20px}.win.h64 .top{padding:0 24px 0 92px}
+.win.h52{--h:52px;--logo:30px;--bf:20px;--bp:6px 14px;--nf:13px;--rb:32px}
+.win.h44{--h:44px;--logo:24px;--bf:17px;--bp:4px 12px;--nf:12.5px;--rb:28px}
+.win.h44 .lights{left:16px}.win.h44 .top{padding:0 14px 0 82px}.win.h44 .seg svg{width:14px;height:14px}.win.h44 .nb{font-size:10px;padding:0 6px}.win.h44 .rb svg{width:14px;height:14px}.win.h44 .ctl{gap:6px}
+
+/* 内容占位 */
+.body{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;padding:14px 28px 26px}
+.body .k{height:92px;background:var(--paper);border:1px solid var(--line);padding:14px 16px}
+.body .k b{display:block;width:46%;height:9px;background:var(--slate-s)}
+.body .k i{display:block;width:30%;height:22px;background:var(--slate-s);margin-top:16px}
+.body .w{grid-column:span 2;height:150px}
+
+/* 标注（不是界面的一部分） */
+.mk{position:absolute;z-index:6;pointer-events:none;font:600 11px var(--fm);color:#E5489A;display:none}
+body.show-mk .mk{display:block}
+.mk.h{border-top:1px dashed #E5489A;left:0;right:0;top:calc(var(--h) / 2)}
+.mk.h span{position:absolute;right:8px;top:-17px;background:var(--bg);padding:0 4px}
+.mk.v{border-left:1.5px solid #E5489A;width:0;left:6px;top:0;height:var(--h)}
+.mk.v::before,.mk.v::after{content:'';position:absolute;left:-4px;width:7px;border-top:1.5px solid #E5489A}
+.mk.v::before{top:0}.mk.v::after{bottom:0}
+.mk.v span{position:absolute;left:8px;top:50%;transform:translateY(-50%);white-space:nowrap;background:var(--bg);padding:0 4px}
+.drag{position:absolute;left:0;top:0;right:0;height:var(--h);z-index:4;pointer-events:none;background:repeating-linear-gradient(135deg,rgba(229,72,154,.10) 0 6px,transparent 6px 12px);border:1px dashed rgba(229,72,154,.5);display:none}
+body.show-drag .drag{display:block}
+</style>
+</head>
+<body class='show-mk'>
+
+<svg width='0' height='0' style='position:absolute'>
+  <symbol id='i-dash' viewBox='0 0 16 16'><path d='M3 13V8M8 13V3M13 13v-3' fill='none' stroke='currentColor' stroke-width='1.8' stroke-linecap='square'/></symbol>
+  <symbol id='i-box' viewBox='0 0 16 16'><path d='M8 1.8 13.5 5v6L8 14.2 2.5 11V5zM2.5 5 8 8.2 13.5 5M8 8.2v6' fill='none' stroke='currentColor' stroke-width='1.5' stroke-linejoin='miter'/></symbol>
+  <symbol id='i-shield' viewBox='0 0 16 16'><path d='M8 1.8 13 3.6v4.2c0 3-2.2 5.4-5 6.4-2.8-1-5-3.4-5-6.4V3.6zM5.6 8l1.7 1.7 3.2-3.3' fill='none' stroke='currentColor' stroke-width='1.5'/></symbol>
+  <symbol id='i-hist' viewBox='0 0 16 16'><path d='M2.5 8a5.5 5.5 0 1 0 1.6-3.9M2.5 2.5v2.6h2.6M8 5v3.2l2.2 1.4' fill='none' stroke='currentColor' stroke-width='1.6'/></symbol>
+  <symbol id='i-sun' viewBox='0 0 16 16'><circle cx='8' cy='8' r='2.8' fill='none' stroke='currentColor' stroke-width='1.5'/><path d='M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M3.4 12.6l1.1-1.1M11.5 4.5l1.1-1.1' stroke='currentColor' stroke-width='1.5'/></symbol>
+</svg>
+
+<div class='page-h'>
+  <div>
+    <h1>顶栏和红绿灯放在同一行</h1>
+    <p id='desc'></p>
+  </div>
+  <div class='tools'>
+    <div class='hs' id='hs'>
+      <button data-h='64'>64</button><button data-h='52' class='on'>52</button><button data-h='44'>44</button>
+    </div>
+    <button class='tg on' id='t-mk' onclick='document.body.classList.toggle("show-mk");this.classList.toggle("on")'>标注</button>
+    <button class='tg' onclick='document.body.classList.toggle("show-drag");this.classList.toggle("on")'>可拖动区域</button>
+    <button class='tg' onclick='const h=document.documentElement;h.dataset.theme=h.dataset.theme==="dark"?"light":"dark"'>深色</button>
+  </div>
+</div>
+
+<section>
+  <div class='win h52' id='win'>
+    <div class='lights'><i></i><i></i><i></i></div>
+    <div class='mk h'><span id='mk-mid'></span></div>
+    <div class='mk v'><span id='mk-h'></span></div>
+    <div class='drag'></div>
+    <header class='top'>
+      <div class='brand'><img src='logo.svg' alt=''><b>Lynx</b></div>
+      <nav class='seg'>
+        <button class='on'><svg><use href='#i-dash'/></svg><span>概览</span></button>
+        <button><svg><use href='#i-box'/></svg><span>全部技能</span><span class='nb'>399</span></button>
+        <button class='g'><svg><use href='#i-shield'/></svg><span>待处理</span><span class='nb'>497</span></button>
+      </nav>
+      <div class='ctl'>
+        <span class='rb'><svg><use href='#i-hist'/></svg></span>
+        <span class='rb'>EN</span>
+        <span class='rb'><svg><use href='#i-sun'/></svg></span>
+      </div>
+    </header>
+    <div class='body'><div class='k'><b></b><i></i></div><div class='k'><b></b><i></i></div><div class='k'><b></b><i></i></div><div class='k'><b></b><i></i></div><div class='k w'><b></b></div><div class='k w'><b></b></div></div>
+  </div>
+</section>
+
+<script>
+const SPEC = {
+  64: 'logo 34px，导航 13.5px，按钮 36px（上一版）',
+  52: 'logo 30px，导航 13px，按钮 32px',
+  44: 'logo 24px，导航 12.5px，按钮 28px，元素已经比较挤',
+};
+const win = document.getElementById('win');
+function setH(h) {
+  win.className = 'win h' + h;
+  document.querySelectorAll('#hs button').forEach((b) => b.classList.toggle('on', b.dataset.h === String(h)));
+  document.getElementById('mk-h').textContent = h + 'px';
+  document.getElementById('mk-mid').textContent = '中线 ' + h / 2 + 'px';
+  document.getElementById('desc').textContent = '去掉 macOS 原生标题栏，顶栏 ' + h + 'px 顶到窗口上沿，红绿灯在顶栏中线。顶部从 102px 降到 ' + h + 'px。' + SPEC[h] + '。';
+}
+document.querySelectorAll('#hs button').forEach((b) => (b.onclick = () => setH(Number(b.dataset.h))));
+setH(52);
+</script>
+</body>
+</html>

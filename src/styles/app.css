@@ -839,3 +839,18 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .oa-tip .td{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin-top:6px;opacity:.9}
 .oa-tip .td code{font:600 11.5px var(--fm);padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.14);word-break:break-all}
 .oa-tip .tf{margin:6px 0 0;font-size:11px;opacity:.6}
+/* ===== macOS：去掉原生标题栏，顶栏 52px 顶到窗口上沿，红绿灯在顶栏中线（位置见 src-tauri/src/main.rs）。
+   左侧 86px 给红绿灯让位；全屏时红绿灯隐藏，留白收回。Windows / Linux 没有 data-chrome，样式不变 ===== */
+@media(min-width:901px){
+[data-chrome=overlay] .top{height:52px;flex-wrap:nowrap;margin:-14px -28px 0;padding:0 18px 0 86px}
+[data-chrome=overlay][data-fs] .top{padding-left:28px}
+[data-chrome=overlay] .brand{gap:9px}
+[data-chrome=overlay] .brand img{width:30px;height:30px}
+[data-chrome=overlay] .brand b{font-size:20px}
+[data-chrome=overlay] .seg{padding:3px}
+[data-chrome=overlay] .seg .ind{top:3px;bottom:3px}
+[data-chrome=overlay] .seg button{padding:6px 14px;font-size:13px;gap:7px}
+[data-chrome=overlay] .seg button svg{width:15px;height:15px}
+[data-chrome=overlay] .ctl{gap:8px}
+[data-chrome=overlay] .rb{width:32px;height:32px}
+}
