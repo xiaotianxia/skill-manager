@@ -16,6 +16,7 @@ import hmac
 import json
 import os
 import secrets
+import shutil
 import subprocess
 import sys
 import traceback
@@ -355,6 +356,86 @@ def run_open(payload: dict[str, Any]) -> dict[str, Any]:
     return {"opened": target}
 
 
+# ---------- 打开命中的文件并定位到行 ----------
+# 从 Tauri 启动时 PATH 往往只有系统目录，所以除了 PATH 再查常见的安装位置。LYNX_EDITOR=cursor 之类可以指定优先用哪个。
+_EDITORS = (
+    ("code", ("/usr/local/bin/code", "/opt/homebrew/bin/code",
+              "/Applications/Visual Studio Code.app/Contents/Resources/app/bin/code"), "goto"),
+    ("cursor", ("/usr/local/bin/cursor", "/opt/homebrew/bin/cursor",
+                "/Applications/Cursor.app/Contents/Resources/app/bin/cursor"), "goto"),
+    ("windsurf", ("/usr/local/bin/windsurf", "/opt/homebrew/bin/windsurf",
+                  "/Applications/Windsurf.app/Contents/Resources/app/bin/windsurf"), "goto"),
+    ("subl", ("/usr/local/bin/subl", "/opt/homebrew/bin/subl",
+              "/Applications/Sublime Text.app/Contents/SharedSupport/bin/subl"), "colon"),
+)
+
+
+def _find_editor() -> Optional[tuple[str, str, str]]:
+    """找一个能跳到指定行的编辑器：(名字, 可执行文件, 参数风格)。找不到返回 None。"""
+    pref = os.environ.get("LYNX_EDITOR", "").strip()
+    order = sorted(_EDITORS, key=lambda e: e[0] != pref) if pref else list(_EDITORS)
+    for name, extra, style in order:
+        for cand in (shutil.which(name), *extra):
+            if cand and os.path.isfile(cand) and os.access(cand, os.X_OK):
+                return name, cand, style
+    return None
+
+
+def editor_command(path: str, line: int, editor: tuple[str, str, str]) -> list[str]:
+    _name, exe, style = editor
+    loc = f"{path}:{line}"
+    return [exe, "-g", loc] if style == "goto" else [exe, loc]
+
+
+def resolve_skill_file(root: str, rel: Any) -> str:
+    """把命中里的相对路径解析成 skill 目录里的真实文件。不允许绝对路径，解软链后也必须还在 skill 目录里。"""
+    if not isinstance(rel, str) or not rel or os.path.isabs(rel) or "\x00" in rel:
+        raise ApiError(400, "file 必须是 skill 目录里的相对路径")
+    base = os.path.realpath(root)
+    if os.path.isfile(base):
+        base = os.path.dirname(base)
+    full = os.path.realpath(os.path.join(base, rel))
+    if os.path.commonpath([base, full]) != base:
+        raise ApiError(400, "文件不在这个 skill 的目录里")
+    if not os.path.isfile(full):
+        raise ApiError(404, "文件不存在（扫描之后可能被改动过）")
+    return full
+
+
+def run_open_file(payload: dict[str, Any]) -> dict[str, Any]:
+    """用编辑器打开 skill 里的某个文件并定位到行。只接受 skill_id + 相对路径，绝对路径由引擎自己解析。"""
+    sid = payload.get("skill_id")
+    if not isinstance(sid, str) or not sid:
+        raise ApiError(400, "skill_id 必须是非空字符串")
+    line = payload.get("line", 1)
+    if isinstance(line, bool) or not isinstance(line, int) or line < 1:
+        raise ApiError(400, "line 必须是正整数")
+    skills, _ = _analyze(payload)
+    skill = next((s for s in skills if s.id == sid), None)
+    if skill is None:
+        raise ApiError(404, "找不到这个 skill")
+    full = resolve_skill_file(skill.real_path or skill.path, payload.get("file"))
+    ed = _find_editor()
+    if ed:
+        try:
+            subprocess.Popen(editor_command(full, line, ed), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL, start_new_session=True)
+            return {"opened": full, "line": line, "editor": ed[0], "located": True}
+        except OSError:
+            pass
+    # 没有能跳行的编辑器：用系统默认的文本编辑器打开，定位不到行
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["open", "-t", full], check=True, timeout=10)
+        elif sys.platform.startswith("win"):
+            os.startfile(full)  # type: ignore[attr-defined]
+        else:
+            subprocess.run(["xdg-open", full], check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        raise ApiError(500, "无法打开文件")
+    return {"opened": full, "line": line, "editor": None, "located": False}
+
+
 # ---------- 重复安装收拢（hub merge） ----------
 
 def _hub_call(fn, *args, **kwargs):
@@ -601,6 +682,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/scan": run_scan,
             "/api/fix": run_fix,
             "/api/open": run_open,
+            "/api/open-file": run_open_file,
             "/api/progress": run_progress,
             "/api/backups": run_backups,
             "/api/backups/restore": lambda p: run_backup_restore(p, roots),

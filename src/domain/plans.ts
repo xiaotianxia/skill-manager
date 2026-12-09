@@ -13,6 +13,8 @@ export interface PlanItem {
   name: string;
   evidence: string;
   code?: string;
+  /** 安全风险 / 夹带行为的命中行：可以点开文件定位到这一行 */
+  hits?: { file: string; line: number; snippet: string }[];
   diff: DiffLine[];
   /** 默认选中的动作下标 */
   defaultChoice: number;
@@ -70,6 +72,11 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
       item.code = hits
         .map((h) => `${asText(h.file)}:${asText(h.line)}  ${asText(h.snippet)}`)
         .join("\n");
+      item.hits = hits.map((h) => ({
+        file: asText(h.file),
+        line: Math.max(1, Number(h.line) || 1),
+        snippet: asText(h.snippet),
+      }));
       item.diff = hits.map((h) => ({
         sign: "-" as const,
         text: `${asText(h.file)}:${asText(h.line)}  ${asText(h.label)}`,

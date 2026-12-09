@@ -65,6 +65,14 @@ export const lynxApi = {
     }),
   /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
   openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }),
+  /** 用编辑器打开 skill 里的文件并定位到行；file 是相对 skill 目录的路径，绝对路径由引擎解析。located=false 表示没找到能跳行的编辑器 */
+  openFile: (skillId: string, file: string, line: number) =>
+    request<{ opened: string; line: number; editor: string | null; located: boolean }>("/api/open-file", {
+      skill_id: skillId,
+      file,
+      line,
+      global: true,
+    }),
   /** 备份包列表（新的在前） */
   backups: () => request<BackupList>("/api/backups", {}),
   /** 恢复备份包：dryRun 只预览不写盘；overwrite 决定遇到冲突是覆盖还是跳过 */
