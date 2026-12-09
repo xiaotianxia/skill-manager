@@ -1,28 +1,15 @@
-import type { PlanItem, WizardPlan } from '../../domain/plans';
-import { lynxApi } from '../../api/client';
+import { hitTarget, type WizardPlan } from '../../domain/plans';
 import { useI18n } from '../../i18n/I18nProvider';
 import { useProgressive } from '../../hooks/useProgressive';
 import { cssVars } from '../common/cssVars';
 import { MoreButton } from '../common/MoreButton';
 import { Rich } from '../common/Rich';
-import { useToast } from '../common/Toast';
-
-type Hit = NonNullable<PlanItem['hits']>[number];
+import { OpenAt } from './OpenAt';
 
 /** 第 1 步：逐项列出证据。证据和代码片段来自磁盘，按纯文本渲染。命中行的「文件:行号」可以点，用编辑器打开并定位 */
 export function ReviewStep({ plan, lead }: { plan: WizardPlan; lead: string }) {
   const { t } = useI18n();
-  const toast = useToast();
   const { shown, rest, more } = useProgressive(plan.items, 40);
-
-  const openAt = (skillId: string, h: Hit) => {
-    lynxApi
-      .openFile(skillId, h.file, h.line)
-      .then((r) => {
-        if (!r.located) toast(t('w.openNoLine'));
-      })
-      .catch(() => toast(t('w.openFail')));
-  };
 
   return (
     <>
@@ -38,9 +25,9 @@ export function ReviewStep({ plan, lead }: { plan: WizardPlan; lead: string }) {
             <pre className="code">
               {it.hits.map((h, j) => (
                 <span className="hl" key={j}>
-                  <button type="button" className="hl-a" title={t('w.openAt')} onClick={() => openAt(it.skillId, h)}>
+                  <OpenAt skillId={it.skillId} at={hitTarget(h.file, h.line)}>
                     {h.file}:{h.line}
-                  </button>
+                  </OpenAt>
                   {'  '}
                   {h.snippet}
                 </span>

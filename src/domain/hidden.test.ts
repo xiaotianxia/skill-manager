@@ -28,6 +28,7 @@ describe('夹带行为（第 7 类）', () => {
     expect(plain.defaultChoice).toBe(3);
     expect(plain.code).toContain('SKILL.md:4');
     expect(plain.hits?.[0]).toMatchObject({ file: 'SKILL.md', line: 4 });
+    expect(plain.diff[0]?.at).toMatchObject({ file: 'SKILL.md', line: 4 });
     expect(fixRules('hid')).toEqual(['hidden-behavior']);
   });
 

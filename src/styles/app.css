@@ -830,5 +830,12 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .also-i i{font-style:normal;font-size:11px;padding:1px 7px;border-radius:99px;background:var(--cs)}
 .also-i span{font-size:12px;color:var(--ink2);white-space:nowrap}
 .code .hl{display:block}
-.code .hl-a{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;font-weight:700;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
-.code .hl-a:hover{text-decoration-style:solid;opacity:.75}
+.hl-a{background:none;border:0;padding:0;margin:0;font:inherit;color:inherit;font-weight:700;text-decoration:underline dotted;text-underline-offset:3px;cursor:pointer}
+.hl-a:hover{text-decoration-style:solid;opacity:.75}
+.hl-a.busy{opacity:.5;cursor:progress}
+/* 「在编辑器中打开」提示：沿用应用统一的深色 tip */
+.oa-tip .tn{display:flex;align-items:center;gap:6px;font-size:13px}
+.oa-tip .tn svg{width:13px;height:13px;flex:none;opacity:.85}
+.oa-tip .td{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px;margin-top:6px;opacity:.9}
+.oa-tip .td code{font:600 11.5px var(--fm);padding:1px 6px;border-radius:6px;background:rgba(255,255,255,.14);word-break:break-all}
+.oa-tip .tf{margin:6px 0 0;font-size:11px;opacity:.6}

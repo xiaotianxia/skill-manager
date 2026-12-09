@@ -402,19 +402,60 @@ def resolve_skill_file(root: str, rel: Any) -> str:
     return full
 
 
+_ANCHORS = ("description", "version")
+
+
+def anchor_line(path: str, key: str) -> int:
+    """frontmatter 里某个字段所在的行号。字段不存在时停在 frontmatter 的结束行（要补的字段就加在那里）；没有 frontmatter 返回 1。"""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return 1
+    if not lines or lines[0].strip() != "---":
+        return 1
+    for no, text in enumerate(lines[1:], start=2):
+        bare = text.strip()
+        if bare == "---":
+            return no
+        if bare.startswith(key) and bare[len(key):].lstrip().startswith(":"):
+            return no
+    return 1
+
+
+def resolve_main_file(root: str) -> str:
+    """skill 的主文件：单文件 skill 就是它自己，目录型 skill 是里面的 SKILL.md。"""
+    real = os.path.realpath(root)
+    if os.path.isfile(real):
+        return real
+    for name in ("SKILL.md", "skill.md"):
+        cand = os.path.join(real, name)
+        if os.path.isfile(cand):
+            return cand
+    raise ApiError(404, "找不到这个 skill 的 SKILL.md")
+
+
 def run_open_file(payload: dict[str, Any]) -> dict[str, Any]:
-    """用编辑器打开 skill 里的某个文件并定位到行。只接受 skill_id + 相对路径，绝对路径由引擎自己解析。"""
+    """用编辑器打开 skill 里的文件并定位到行。只接受 skill_id、相对路径、行号或 frontmatter 字段名，绝对路径由引擎自己解析。
+    不传 file 表示 skill 的主文件；不传 line 时按 anchor（description / version）在 frontmatter 里找行。"""
     sid = payload.get("skill_id")
     if not isinstance(sid, str) or not sid:
         raise ApiError(400, "skill_id 必须是非空字符串")
-    line = payload.get("line", 1)
-    if isinstance(line, bool) or not isinstance(line, int) or line < 1:
+    line = payload.get("line")
+    if line is not None and (isinstance(line, bool) or not isinstance(line, int) or line < 1):
         raise ApiError(400, "line 必须是正整数")
+    anchor = payload.get("anchor")
+    if anchor is not None and anchor not in _ANCHORS:
+        raise ApiError(400, "anchor 只能是 description 或 version")
     skills, _ = _analyze(payload)
     skill = next((s for s in skills if s.id == sid), None)
     if skill is None:
         raise ApiError(404, "找不到这个 skill")
-    full = resolve_skill_file(skill.real_path or skill.path, payload.get("file"))
+    root = skill.real_path or skill.path
+    rel = payload.get("file")
+    full = resolve_main_file(root) if rel is None else resolve_skill_file(root, rel)
+    if line is None:
+        line = anchor_line(full, anchor) if anchor else 1
     ed = _find_editor()
     if ed:
         try:

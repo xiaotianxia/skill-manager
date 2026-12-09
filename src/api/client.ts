@@ -66,11 +66,12 @@ export const lynxApi = {
   /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
   openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }),
   /** 用编辑器打开 skill 里的文件并定位到行；file 是相对 skill 目录的路径，绝对路径由引擎解析。located=false 表示没找到能跳行的编辑器 */
-  openFile: (skillId: string, file: string, line: number) =>
+  openFile: (skillId: string, at: { file?: string; line?: number; anchor?: string }) =>
     request<{ opened: string; line: number; editor: string | null; located: boolean }>("/api/open-file", {
       skill_id: skillId,
-      file,
-      line,
+      ...(at.file ? { file: at.file } : {}),
+      ...(at.line ? { line: at.line } : {}),
+      ...(at.anchor ? { anchor: at.anchor } : {}),
       global: true,
     }),
   /** 备份包列表（新的在前） */

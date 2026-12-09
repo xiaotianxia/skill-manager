@@ -68,7 +68,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
                 ))}
               </div>
             </div>
-            <DiffView lines={lines} />
+            <DiffView lines={lines} skillId={it.skillId || undefined} />
           </div>
         );
       })}

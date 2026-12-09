@@ -3,10 +3,36 @@ import { KINDS, RULE_KIND, type Kind } from "./kinds";
 
 /** 治理向导的数据：每类问题一份方案，逐项列出证据、预览 diff 和默认动作 */
 
+/** 一处可以在编辑器里打开的位置。file 是相对 skill 目录的路径，不传表示主文件（SKILL.md 或单文件 skill 本身）；
+ * 不知道行号时用 anchor，让引擎在 frontmatter 里按字段找行 */
+export interface OpenTarget {
+  file?: string;
+  line?: number;
+  anchor?: "description" | "version";
+  /** 行文本开头那段可点的文字 */
+  label: string;
+  /** 提示里显示的文件名 */
+  name: string;
+}
+
 export interface DiffLine {
   sign: "+" | "-" | " ";
   text: string;
+  at?: OpenTarget;
 }
+
+export const hitTarget = (file: string, line: number): OpenTarget => ({
+  file,
+  line,
+  label: `${file}:${line}`,
+  name: file,
+});
+
+/** 主文件名：单文件 skill 用它自己的文件名，目录型是 SKILL.md */
+const mainFileName = (path?: string): string => {
+  const base = (path ?? "").split("/").pop() ?? "";
+  return base.toLowerCase().endsWith(".md") ? base : "SKILL.md";
+};
 
 export interface PlanItem {
   skillId: string;
@@ -80,6 +106,7 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
       item.diff = hits.map((h) => ({
         sign: "-" as const,
         text: `${asText(h.file)}:${asText(h.line)}  ${asText(h.label)}`,
+        at: hitTarget(asText(h.file), Math.max(1, Number(h.line) || 1)),
       }));
     }
     if (kind === "hid") {
@@ -90,8 +117,9 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
       if (strip.length) {
         item.strip = strip.flatMap((c) => {
           const at = `${asText(c.file)}:${asText(c.line)}  `;
-          const lines: DiffLine[] = [{ sign: "-", text: at + asText(c.old) }];
-          if (asText(c.new)) lines.push({ sign: "+", text: at + asText(c.new) });
+          const target = hitTarget(asText(c.file), Math.max(1, Number(c.line) || 1));
+          const lines: DiffLine[] = [{ sign: "-", text: at + asText(c.old), at: target }];
+          if (asText(c.new)) lines.push({ sign: "+", text: at + asText(c.new), at: target });
           return lines;
         });
       } else {
@@ -111,8 +139,14 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
     item.fixable = issue.rule === "double-hop-symlink" || issue.rule === "broken-symlink";
     item.defaultChoice = issue.rule === "broken-symlink" ? 1 : 0;
   } else if (kind === "weak") {
-    const desc = skills.get(issue.skill_ids[0] ?? "")?.description ?? "";
-    if (desc) item.diff.push({ sign: "-", text: `description: ${oneLine(desc, 120)}` });
+    const sk = skills.get(issue.skill_ids[0] ?? "");
+    const desc = sk?.description ?? "";
+    if (desc)
+      item.diff.push({
+        sign: "-",
+        text: `description: ${oneLine(desc, 120)}`,
+        at: { anchor: "description", label: "description", name: mainFileName(sk?.path) },
+      });
   } else if (kind === "dup") {
     item.defaultChoice = 2; // 都保留：重复判断有误报，默认不动
     const [a, b] = issue.skill_ids;
@@ -131,7 +165,7 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
   return item;
 }
 
-function unknownSourceItems(list: ScanIssue[]): PlanItem[] {
+function unknownSourceItems(list: ScanIssue[], skills: Map<string, ScanSkill>): PlanItem[] {
   const merged = new Map<string, { name: string; notes: string[]; fixable: boolean }>();
   for (const issue of list) {
     issue.skill_ids.forEach((id, idx) => {
@@ -145,7 +179,15 @@ function unknownSourceItems(list: ScanIssue[]): PlanItem[] {
     skillId: id,
     name: e.name,
     evidence: e.notes.join("；"),
-    diff: e.fixable ? [{ sign: "+" as const, text: "version: 0.1.0" }] : [],
+    diff: e.fixable
+      ? [
+          {
+            sign: "+" as const,
+            text: "version: 0.1.0",
+            at: { anchor: "version" as const, label: "version", name: mainFileName(skills.get(id)?.path) },
+          },
+        ]
+      : [],
     defaultChoice: e.fixable ? 0 : 1,
     fixable: e.fixable,
     locked: !e.fixable,
@@ -162,7 +204,7 @@ export function buildPlans(
     const list = issues.filter((i) => RULE_KIND[i.rule] === kind);
     if (!list.length) continue;
     const items =
-      kind === "unk" ? unknownSourceItems(list) : list.map((i) => itemFor(kind, i, byId));
+      kind === "unk" ? unknownSourceItems(list, byId) : list.map((i) => itemFor(kind, i, byId));
     plans[kind] = { kind, items, writable: items.some((i) => i.fixable) };
   }
   return plans;
