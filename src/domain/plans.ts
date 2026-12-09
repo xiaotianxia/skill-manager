@@ -22,6 +22,10 @@ export interface PlanItem {
   locked: boolean;
   /** 重复组：两个 skill 的 id 和名字。用户选保留其一，另一个由引擎停用 */
   pair?: { ids: [string, string]; names: [string, string] };
+  /** 夹带行为「删除涉嫌语句」的预览（引擎算好的删除前后对比） */
+  strip?: DiffLine[];
+  /** 这一项不可选的动作下标（比如有脚本命中，不能只删语句） */
+  disabled?: number[];
 }
 
 export interface WizardPlan {
@@ -60,7 +64,7 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
   const item = baseItem(issue);
   const data = issue.data ?? {};
 
-  if (kind === "sec") {
+  if (kind === "sec" || kind === "hid") {
     const hits = asList(data.hits).map(asRecord);
     if (hits.length) {
       item.code = hits
@@ -71,7 +75,24 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
         text: `${asText(h.file)}:${asText(h.line)}  ${asText(h.label)}`,
       }));
     }
-    item.defaultChoice = issue.severity === "critical" ? 0 : 1;
+    if (kind === "hid") {
+      // 引擎能停用（先备份，可恢复）、删除涉嫌语句、标记为信任；规则可能误报，默认「跳过」，由用户复核后主动选
+      item.fixable = true;
+      item.defaultChoice = 3;
+      const strip = asList(data.strip).map(asRecord);
+      if (strip.length) {
+        item.strip = strip.flatMap((c) => {
+          const at = `${asText(c.file)}:${asText(c.line)}  `;
+          const lines: DiffLine[] = [{ sign: "-", text: at + asText(c.old) }];
+          if (asText(c.new)) lines.push({ sign: "+", text: at + asText(c.new) });
+          return lines;
+        });
+      } else {
+        item.disabled = [1];
+      }
+    } else {
+      item.defaultChoice = issue.severity === "critical" ? 0 : 1;
+    }
   } else if (kind === "brk") {
     const chain = asList(data.chain).map(asText);
     const target = asText(data.target);

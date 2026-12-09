@@ -237,7 +237,44 @@ def enrich_same_name(skills: list[Skill], issues: list[Issue]) -> None:
                 i.data = {'class': 'same-name', **decide_keep(a, b)}
 
 
+def check_hidden(skills: list[Skill]) -> list[Issue]:
+    '''夹带行为（第 7 类，规则见 hidden.py）。只有提示级（info，比如 SKILL.md 写明了的开机自启）命中的不单独成问题。'''
+    from . import hidden
+    out: list[Issue] = []
+    cache = hidden.HiddenCache(config.data_dir() / 'hidden-cache.json')
+    trust = hidden.TrustList(config.data_dir() / 'hidden-trust.json')
+    sev = {hidden.CRIT: CRITICAL, hidden.HIGH: ERROR, hidden.WARN: WARN}
+    for s in skills:
+        if s.link_broken:
+            continue
+        root = s.real_path or s.path
+        hits = cache.scan(root)
+        lv = hidden.worst(hits)
+        if lv not in sev:
+            continue
+        hits = sorted(hits, key=lambda h: hidden.LEVELS.index(h['level']))
+        real = [h for h in hits if h['level'] != hidden.INFO]
+        if trust.is_trusted(root, {h['rule'] for h in real}):
+            continue  # 复核后标记过信任，内容和命中的规则都没变
+        data: dict[str, Any] = {'hits': hits}
+        if hidden.strippable(hits):  # 命中都在 SKILL.md 的说明文字或隐形字符里：附上「删除涉嫌语句」的预览
+            try:
+                prev = [{'file': x['rel'], **c} for x in hidden.strip_skill(root) for c in x['changes']]
+            except (hidden.StripError, OSError):
+                prev = []
+            if prev:
+                data['strip'] = prev[:20]
+        out.append(Issue(
+            rule='hidden-behavior', severity=sev[lv],
+            message='发现 %d 处疑似夹带行为：%s' % (len(real), '、'.join(dict.fromkeys(h['label'] for h in real))),
+            skills=[s.name], skill_ids=[s.id],
+            suggestion='这是静态规则匹配，可能有误报：对照这个 skill 自己的说明复核命中的行。确认有问题就禁用（可回滚）；命中只在 SKILL.md 的说明文字或隐形字符里时，也可以只删掉这些语句。',
+            data=data))
+    cache.save()
+    return out
+
+
 def run_extra(skills: list[Skill], issues: list[Issue]) -> list[Issue]:
     '''Analyzer 之外的规则，返回新增的问题（同时给已有的同名问题补上取舍建议）。'''
     enrich_same_name(skills, issues)
-    return check_symlinks(skills) + check_security(skills) + check_provenance(skills) + check_trigger(skills)
+    return check_symlinks(skills) + check_security(skills) + check_hidden(skills) + check_provenance(skills) + check_trigger(skills)

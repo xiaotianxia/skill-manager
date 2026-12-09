@@ -38,8 +38,9 @@ def rules_signature() -> str:
     global _rules_sig
     if _rules_sig is None:
         from .catalog import RULES
+        from .hidden import RULES_SIG as _HIDDEN_SIG
         from .security import _RULES_SIG
-        blob = json.dumps(RULES, sort_keys=True, ensure_ascii=False, default=str) + _RULES_SIG
+        blob = json.dumps(RULES, sort_keys=True, ensure_ascii=False, default=str) + _RULES_SIG + _HIDDEN_SIG
         _rules_sig = hashlib.sha1(blob.encode("utf-8")).hexdigest()[:12]
     return _rules_sig
 

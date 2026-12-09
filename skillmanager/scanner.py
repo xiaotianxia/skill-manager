@@ -165,6 +165,7 @@ def scan_skill_dir(
         if real in seen:
             if str(entry) not in seen[real].aliases:
                 seen[real].aliases.append(str(entry))
+                seen[real].alias_entries.append({"path": str(entry), "source": source})
             continue
 
         load_error: Optional[str] = None

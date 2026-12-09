@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Category, SkillStatus, SkillView } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
 import { SearchIcon } from '../common/Icons';
-import { CategorySection } from './CategorySection';
+import { CategorySection, type AlsoItem } from './CategorySection';
 
 type Filter = 'all' | SkillStatus;
 const FILTERS: Filter[] = ['all', 'ok', 'warn', 'bad'];
@@ -52,6 +52,8 @@ export function Inventory({ skills, categories, active, focus, onShowUsage }: Pr
   // 一次遍历按来源分桶；以前是每个分组各自把全部 skill 过滤一遍（分组数 × 总条数）
   const { groups, matched } = useMemo(() => {
     const bySource = new Map<string, SkillView[]>();
+    // 卡片在别的分组、但也出现在这个目录里的 skill（软链、同内容副本）
+    const alsoBy = new Map<string, AlsoItem[]>();
     let count = 0;
     skills.forEach((s, i) => {
       if (filter !== 'all' && s.status !== filter) return;
@@ -60,11 +62,23 @@ export function Inventory({ skills, categories, active, focus, onShowUsage }: Pr
       if (list) list.push(s);
       else bySource.set(s.source, [s]);
       count += 1;
+      const placed = new Set<string>();
+      for (const loc of s.also) {
+        if (loc.source === s.source || placed.has(loc.source)) continue;
+        placed.add(loc.source);
+        const arr = alsoBy.get(loc.source);
+        if (arr) arr.push({ skill: s, loc });
+        else alsoBy.set(loc.source, [{ skill: s, loc }]);
+      }
     });
     return {
       groups: categories
-        .filter((c) => bySource.has(c.key))
-        .map((category) => ({ category, skills: bySource.get(category.key) ?? [] })),
+        .filter((c) => bySource.has(c.key) || alsoBy.has(c.key))
+        .map((category) => ({
+          category,
+          skills: bySource.get(category.key) ?? [],
+          also: alsoBy.get(category.key) ?? [],
+        })),
       matched: count,
     };
   }, [skills, haystack, categories, q, filter]);
@@ -77,26 +91,34 @@ export function Inventory({ skills, categories, active, focus, onShowUsage }: Pr
 
   const isOpen = (key: string) => (narrowed ? !searchClosed.has(key) : expanded.has(key));
 
-  // 定位：先清掉搜索和筛选、展开所在分组，等分组挂载后再滚动并闪一下轮廓
+  // 定位：先清掉搜索和筛选、展开所在分组，等分组挂载后再滚动并闪一下轮廓。
+  // 从别处跳进来，或者点「在其他分组」列表里的 skill，都走这里
+  const locateTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(locateTimer.current), []);
+  const locate = useCallback(
+    (id: string) => {
+      const target = skills.find((s) => s.id === id);
+      if (!target) return;
+      setQuery('');
+      setFilter('all');
+      setExpanded((prev) => (prev.has(target.source) ? prev : new Set(prev).add(target.source)));
+      setPendingFocus(target.id);
+      window.clearTimeout(locateTimer.current);
+      locateTimer.current = window.setTimeout(() => {
+        const el = Array.from(document.querySelectorAll<HTMLElement>('[data-skill-id]')).find(
+          (e) => e.dataset.skillId === id,
+        );
+        setPendingFocus(null);
+        if (!el) return;
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        el.classList.add('flash');
+        window.setTimeout(() => el.classList.remove('flash'), 2000);
+      }, 450);
+    },
+    [skills],
+  );
   useEffect(() => {
-    if (!focus) return;
-    const target = skills.find((s) => s.id === focus.id);
-    if (!target) return;
-    setQuery('');
-    setFilter('all');
-    setExpanded((prev) => (prev.has(target.source) ? prev : new Set(prev).add(target.source)));
-    setPendingFocus(target.id);
-    const timer = window.setTimeout(() => {
-      const el = Array.from(document.querySelectorAll<HTMLElement>('[data-skill-id]')).find(
-        (e) => e.dataset.skillId === focus.id,
-      );
-      setPendingFocus(null);
-      if (!el) return;
-      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      el.classList.add('flash');
-      window.setTimeout(() => el.classList.remove('flash'), 2000);
-    }, 450);
-    return () => window.clearTimeout(timer);
+    if (focus) locate(focus.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
@@ -151,6 +173,8 @@ export function Inventory({ skills, categories, active, focus, onShowUsage }: Pr
             key={g.category.key}
             category={g.category}
             skills={g.skills}
+            also={g.also}
+            onLocate={locate}
             open={isOpen(g.category.key)}
             focusId={pendingFocus}
             onToggle={() => toggle(g.category.key)}

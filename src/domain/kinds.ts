@@ -1,13 +1,14 @@
 import type { Severity } from "../api/types";
 
-/** 治理页的 6 类问题，顺序即展示顺序 */
-export const KINDS = ["sec", "brk", "weak", "unk", "out", "dup"] as const;
+/** 治理页的 7 类问题，顺序即展示顺序 */
+export const KINDS = ["sec", "hid", "brk", "weak", "unk", "out", "dup"] as const;
 export type Kind = (typeof KINDS)[number];
 
-export type Tone = "coral" | "orange" | "blue" | "slate" | "sun" | "lilac" | "mint";
+export type Tone = "coral" | "orange" | "blue" | "slate" | "sun" | "lilac" | "mint" | "rose";
 
 export const KIND_TONE: Record<Kind, Tone> = {
   sec: "coral",
+  hid: "rose",
   brk: "orange",
   weak: "blue",
   unk: "slate",
@@ -18,6 +19,7 @@ export const KIND_TONE: Record<Kind, Tone> = {
 /** 引擎规则 ID -> 设计稿里的问题类别 */
 export const RULE_KIND: Record<string, Kind> = {
   "security-risk": "sec",
+  "hidden-behavior": "hid",
   "broken-symlink": "brk",
   "double-hop-symlink": "brk",
   "vague-description": "weak",
@@ -39,6 +41,7 @@ export const SEVERITY_RANK: Record<Severity, number> = {
 /** 每类问题在向导里的可选动作个数，最后一个永远是「跳过 / 保留」 */
 export const OPTION_COUNT: Record<Kind, number> = {
   sec: 3,
+  hid: 4,
   brk: 2,
   weak: 2,
   unk: 2,

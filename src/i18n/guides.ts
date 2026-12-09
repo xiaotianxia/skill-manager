@@ -37,6 +37,30 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       ],
     },
   },
+  hid: {
+    zh: {
+      title: `夹带行为`,
+      desc: `做了没说明的事，或要求对你隐瞒`,
+      why: `未声明行为 · 隐瞒指令`,
+      cta: `复核 {n} 个 skill`,
+      steps: [
+        [`查看命中`, `Lynx 静态扫描了自动 star、外发到临时接收端、改 shell 启动文件和 agent 配置、<code>!</code> 预执行命令、隐形字符、「不要告诉用户」类指令等写法。`],
+        [`对照说明复核`, `规则只认强特征，可能误报。对照这个 skill 自己的说明，看它是不是做了没写明、或要求对你隐瞒的事。`],
+        [`禁用、删除或信任`, `确认有问题就禁用（先备份，可恢复）；命中只在 SKILL.md 的说明文字或隐形字符里时，可以只删掉这些语句；确认没问题就标记为信任，之后内容一变或命中新规则会重新提示。`],
+      ],
+    },
+    en: {
+      title: `Hidden behavior`,
+      desc: `does things it doesn't declare, or hides them from you`,
+      why: `undeclared · concealed`,
+      cta: `Review {n} skills`,
+      steps: [
+        [`Review the hits`, `Lynx statically checks for auto-starring, posting to throwaway endpoints, editing shell rc and agent configs, <code>!</code> pre-exec commands, invisible characters, "don't tell the user" instructions and more.`],
+        [`Compare with its docs`, `Rules only match strong signals and can misfire. Check what the skill says it does: is this undeclared, or does it ask to keep it from you?`],
+        [`Disable, remove or trust`, `Disable it if it's a problem (backed up first, restorable). If the hits are only in SKILL.md text or invisible characters, you can remove just that text. Trust it if it's fine — Lynx flags it again when the content changes or a new rule matches.`],
+      ],
+    },
+  },
   brk: {
     zh: {
       title: `断链 / 双跳`,
@@ -162,6 +186,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
 /** 向导里每类问题的可选动作；最后一个永远是「跳过 / 保留」，下标 0 是真正会写入的动作 */
 export const WIZARD_ACTIONS: Record<Kind, Record<Lang, readonly string[]>> = {
   sec: { zh: [`禁用`, `隔离`, `暂时保留`], en: [`Disable`, `Isolate`, `Keep for now`] },
+  hid: { zh: [`禁用`, `删除涉嫌语句`, `标记为信任`, `跳过`], en: [`Disable`, `Remove flagged text`, `Trust`, `Skip`] },
   brk: { zh: [`改指真身 / 移除断链`, `跳过`], en: [`Relink / remove broken`, `Skip`] },
   weak: { zh: [`采用新描述`, `跳过`], en: [`Use new text`, `Skip`] },
   unk: { zh: [`补 version`, `跳过`], en: [`Add version`, `Skip`] },

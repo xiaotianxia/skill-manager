@@ -22,6 +22,7 @@ function previewLines(
   actions: readonly string[],
   t: (key: UiKey) => string,
 ): DiffLine[] {
+  if (choice === 1 && item.strip) return item.strip;
   if (choice === 0) return item.diff.length ? item.diff : [{ sign: ' ', text: item.evidence }];
   if (choice === actions.length - 1) return [{ sign: ' ', text: item.locked ? t('w.unsupported') : t('w.nochg') }];
   return [{ sign: '+', text: actions[choice] ?? '' }];
@@ -57,7 +58,8 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
                   <button
                     key={label}
                     type="button"
-                    disabled={it.locked && j !== last}
+                    disabled={(it.locked && j !== last) || !!it.disabled?.includes(j)}
+                    title={it.disabled?.includes(j) ? t('w.optOff') : undefined}
                     className={`${choice === j ? 'on' : ''}${j === last ? ' skp' : ''}`.trim()}
                     onClick={() => onChoose(i, j)}
                   >

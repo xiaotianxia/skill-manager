@@ -45,11 +45,15 @@ RULE_ACTIONS = {
     "broken-symlink": "remove-link",
     "double-hop-symlink": "relink",
     "duplicate-description": "disable-skill",
+    "hidden-behavior": "disable-flagged",
 }
 DEFAULT_RULES = frozenset({"missing-version"})
 LINK_ACTIONS = frozenset({"remove-link", "relink"})
 # 必须由调用方明确指定对象的动作：停用重复 skill 要告诉引擎停用哪一个（skill_ids），不会批量自动选
 SELECT_ACTIONS = frozenset({"disable-skill"})
+# 停用单个被标记的 skill（夹带行为）：同样必须由调用方用 skill_ids 指定，不会批量自动处理
+EXPLICIT_ACTIONS = frozenset({"disable-flagged"})
+DISABLE_ACTIONS = frozenset({"disable-skill", "disable-flagged"})
 
 
 def validate_version(version: str) -> str:
@@ -118,6 +122,7 @@ class Fixer:
         dry_run: bool = False,
         skill_ids: Optional[set[str]] = None,
         rules: Optional[set[str]] = None,
+        strip_ids: Optional[set[str]] = None,
     ) -> list[FixResult]:
         """执行安全修复。dry_run=True 只返回计划不写盘。skill_ids 不为 None 时只处理这些 skill。
 
@@ -138,6 +143,10 @@ class Fixer:
             if action in SELECT_ACTIONS:
                 results.extend(self._plan_disable(issue, wanted, done))
                 continue
+            if action in EXPLICIT_ACTIONS and wanted is None:
+                results.extend(FixResult(n, action, SKIPPED, "停用要明确指定停用哪一个，不会批量自动处理", i)
+                               for n, i in zip(issue.skills, issue.skill_ids))
+                continue
             for skill, ref in self._targets(issue):
                 if wanted is not None and (skill.id if skill else ref) not in wanted:
                     continue
@@ -148,6 +157,15 @@ class Fixer:
                     continue
                 done.add((action, skill.id))
                 results.append(self._run(action, skill, version, True))  # 先全部按 dry-run 规划
+        for sid in sorted(strip_ids or ()):  # 夹带行为「删除涉嫌语句」：只删 SKILL.md 里的指令类语句和隐形字符
+            skill = self._by_id.get(sid)
+            if skill is None:
+                results.append(FixResult(sid, "strip-hidden", SKIPPED, "找不到这个 skill（已不存在），不处理", sid))
+                continue
+            if ("strip-hidden", sid) in done:
+                continue
+            done.add(("strip-hidden", sid))
+            results.append(self._strip(skill, True))
         if dry_run:
             return results
         return self._apply_planned(results, version)
@@ -168,7 +186,9 @@ class Fixer:
         actions = {r.action for r in planned}
         if actions == {"add-version"}:
             op = "add-version"
-        elif actions == {"disable-skill"}:
+        elif actions in ({"disable-flagged"}, {"strip-hidden"}):
+            op = next(iter(actions))
+        elif actions <= DISABLE_ACTIONS:
             op = "disable-skill"
         elif actions <= LINK_ACTIONS:
             op = "fix-symlinks"
@@ -188,7 +208,7 @@ class Fixer:
             bk.seal(self.backup_dir)  # 记录改动后的状态；封存失败只会让恢复时多一次冲突确认，不影响安全
         except bk.BackupError:
             pass
-        if "disable-skill" in actions:
+        if actions & DISABLE_ACTIONS:
             # 被停用的目录只剩备份包里这一份，置顶，避免被当成「建议清理」
             try:
                 bk.pin_backup(self.backup_dir.stem, True, root=self.backup_root)
@@ -257,6 +277,10 @@ class Fixer:
             return self._fix_version(skill, version, dry_run)
         if action == "disable-skill":
             return self._disable(skill, dry_run)
+        if action == "strip-hidden":
+            return self._strip(skill, dry_run)
+        if action == "disable-flagged":
+            return self._disable(skill, dry_run, need_keeper=False, action=action)
         return self._fix_link(skill, action, dry_run)
 
     def _plan_disable(self, issue: Issue, wanted: Optional[set[str]], done: set[tuple[str, str]]) -> list[FixResult]:
@@ -291,7 +315,7 @@ class Fixer:
             out.append(self._disable(skill, True))
         return out
 
-    def _disable(self, skill: Skill, dry_run: bool) -> FixResult:
+    def _disable(self, skill: Skill, dry_run: bool, need_keeper: bool = True, action: str = "disable-skill") -> FixResult:
         """停用一个重复的 skill：目录先打进备份包，再从原位置移走（软链只移除软链本身）。恢复备份即可找回。
 
         保留的另一份每次都按磁盘现状重新核对：不在了、或指向同一份内容，就不动手。
@@ -300,7 +324,7 @@ class Fixer:
         target = Path(path)
 
         def res(status: str, detail: str) -> FixResult:
-            return FixResult(skill.name, "disable-skill", status, detail, skill.id, target)
+            return FixResult(skill.name, action, status, detail, skill.id, target)
 
         is_link = os.path.islink(path)
         probe = dataclasses.replace(skill, real_path=path) if is_link else skill
@@ -312,22 +336,25 @@ class Fixer:
         if not is_link and skill.aliases:
             return res(SKIPPED, "还有其他路径指向这份目录，移走会让它们断掉，不自动处理")
 
-        mine = os.path.realpath(path)
-        alive = []
-        for kid in self._keepers.get(skill.id, []):
-            keeper = self._by_id.get(kid)
-            if keeper is not None and os.path.isfile(os.path.join(keeper.path, "SKILL.md")):
-                alive.append(keeper)
-        if not alive:
-            return res(SKIPPED, "同一组里没有可保留的另一份（已不存在，或也被选为停用），不处理")
-        for keeper in alive:
-            theirs = os.path.realpath(keeper.path)
-            if not is_link and (theirs == mine or config.is_under(theirs, mine) or config.is_under(mine, theirs)):
-                return res(SKIPPED, "保留的那一份和这份是同一内容或互相嵌套，停用会让两边一起消失，不处理")
+        kept = ""
+        if need_keeper:  # 停用重复 skill：同组里必须还有一份可保留；停用被标记的 skill 不需要
+            mine = os.path.realpath(path)
+            alive = []
+            for kid in self._keepers.get(skill.id, []):
+                keeper = self._by_id.get(kid)
+                if keeper is not None and os.path.isfile(os.path.join(keeper.path, "SKILL.md")):
+                    alive.append(keeper)
+            if not alive:
+                return res(SKIPPED, "同一组里没有可保留的另一份（已不存在，或也被选为停用），不处理")
+            for keeper in alive:
+                theirs = os.path.realpath(keeper.path)
+                if not is_link and (theirs == mine or config.is_under(theirs, mine) or config.is_under(mine, theirs)):
+                    return res(SKIPPED, "保留的那一份和这份是同一内容或互相嵌套，停用会让两边一起消失，不处理")
 
-        kept = "、".join(k.name for k in alive)
+            kept = "、".join(k.name for k in alive)
+        keep_note = f"，保留 {kept}" if kept else ""
         if dry_run:
-            return res(PLANNED, f"将停用（先备份再移走，可恢复）；保留 {kept}")
+            return res(PLANNED, f"将停用（先备份再移走，可恢复）{keep_note}")
         where = self.backup_dir.name if self.backup_dir else "?"
         try:
             if is_link:
@@ -338,7 +365,46 @@ class Fixer:
             return res(FAILED, f"停用失败: {e}（原内容在备份里：{where}，可恢复）")
         if os.path.lexists(path):
             return res(FAILED, f"停用后目录仍在，可能只移走了一部分（原内容在备份里：{where}，可恢复）")
-        return res(APPLIED, f"已停用，保留 {kept}（原内容已备份：{where}，恢复它就能找回）")
+        return res(APPLIED, f"已停用{keep_note}（原内容已备份：{where}，恢复它就能找回）")
+
+    def _strip(self, skill: Skill, dry_run: bool) -> FixResult:
+        """夹带行为：删掉 SKILL.md 里的涉嫌语句和隐形字符，脚本不动。只有全部命中都能安全删除时才做；删完校验不过就放弃。"""
+        from . import hidden
+        root = os.path.realpath(skill.real_path or skill.path)
+        target = Path(root)
+
+        def res(status: str, detail: str) -> FixResult:
+            return FixResult(skill.name, "strip-hidden", status, detail, skill.id, target)
+
+        reason = config.protect_reason(skill) or config.protect_reason_for_path(root)
+        if reason:
+            return res(SKIPPED, f"受保护，不修改：{reason}")
+        if not os.path.isdir(root):
+            return res(SKIPPED, "找不到这个 skill 的目录（扫描之后被改动过），不处理")
+        if not hidden.strippable(hidden.scan_skill(root)):
+            return res(SKIPPED, "有命中在脚本或代码块里，不能只删语句：请禁用，或打开文件自己改")
+        try:
+            plans = hidden.strip_skill(root)
+        except hidden.StripError as e:
+            return res(SKIPPED, f"{e}，已放弃，原文件不动")
+        except OSError as e:
+            return res(FAILED, f"读取失败: {e}")
+        n = sum(len(x["changes"]) for x in plans)
+        if not n:
+            return res(SKIPPED, "没有可以安全删除的语句")
+        if dry_run:
+            return res(PLANNED, f"将删除 {n} 处涉嫌语句（先备份，可恢复）")
+        where = self.backup_dir.name if self.backup_dir else "?"
+        for x in plans:
+            try:
+                fd, tmp = tempfile.mkstemp(dir=os.path.dirname(x["path"]), prefix=".lynx.", suffix=".tmp")
+                with os.fdopen(fd, "wb") as f:
+                    f.write(x["text"].encode("utf-8"))
+                shutil.copymode(x["path"], tmp)
+                os.replace(tmp, x["path"])
+            except OSError as e:
+                return res(FAILED, f"写入失败: {e}（原内容在备份里：{where}，可恢复）")
+        return res(APPLIED, f"已删除 {n} 处涉嫌语句（原内容已备份：{where}）；这个 skill 已和上游不一致，以后更新时可能被覆盖或冲突")
 
     def _fix_link(self, skill: Skill, action: str, dry_run: bool) -> FixResult:
         """软链修复。relink：双跳改成直接指向真身；remove-link：移除目标已不存在的软链。

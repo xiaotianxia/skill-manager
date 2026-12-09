@@ -46,11 +46,22 @@ export interface SkillView {
   installCount: number;
   origin: SkillOrigin;
   usage: SkillUsage | null;
+  /** 卡片之外它还在哪些位置（软链、同内容副本） */
+  also: SkillLocation[];
+}
+
+export interface SkillLocation {
+  path: string;
+  source: string;
+  /** 这个位置是软链 */
+  link: boolean;
 }
 
 export interface Category {
   key: string;
   count: number;
+  /** 在这个目录里、但卡片放在别的分组的 skill 数 */
+  elsewhere: number;
   tone: Tone;
 }
 
@@ -155,16 +166,28 @@ export function buildModel(scan: ScanResult): Model {
       installCount: s.install_count ?? 1,
       origin: (s.origin ?? {}) as SkillOrigin,
       usage: normalizeUsage(s.usage),
+      also: (s.also ?? []).map((l) => ({ path: l.path, source: l.source, link: !!l.link })),
     };
   });
   skills.sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name));
 
   const counts = new Map<string, number>();
   for (const s of skills) counts.set(s.source, (counts.get(s.source) ?? 0) + 1);
-  const sources = [...counts.keys()].sort();
+  // 同一个 skill 软链或装在多处时只有一张卡片；它出现过的其他目录也要有分组，并提示「另有 N 个在其他分组」
+  const elsewhere = new Map<string, Set<string>>();
+  for (const s of skills) {
+    for (const l of s.also) {
+      if (l.source === s.source) continue;
+      const set = elsewhere.get(l.source) ?? new Set<string>();
+      set.add(s.id);
+      elsewhere.set(l.source, set);
+    }
+  }
+  const sources = [...new Set([...counts.keys(), ...elsewhere.keys()])].sort();
   const categories: Category[] = sources.map((key, i) => ({
     key,
     count: counts.get(key) ?? 0,
+    elsewhere: elsewhere.get(key)?.size ?? 0,
     tone: CATEGORY_TONES[i % CATEGORY_TONES.length],
   }));
 
@@ -188,7 +211,7 @@ export function buildModel(scan: ScanResult): Model {
     const name = issue.skills[0];
     if (!id || !name || seen.has(id)) continue;
     // 安全风险全部列出（与使用情况里的红环数一致）；其他类型只补到 PRIORITY_MIN 条
-    if (kind !== "sec" && priority.length >= PRIORITY_MIN) continue;
+    if (kind !== "sec" && kind !== "hid" && priority.length >= PRIORITY_MIN) continue;
     if (priority.length >= PRIORITY_MAX) break;
     seen.add(id);
     priority.push({ id, skillName: name, skillIds: [...issue.skill_ids], kind, tone: KIND_TONE[kind], message: issue.message });

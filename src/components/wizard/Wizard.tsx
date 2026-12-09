@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { lynxApi } from '../../api/client';
 import type { ScanResult } from '../../api/types';
 import { KIND_TONE } from '../../domain/kinds';
+import { stripIds, trustIds } from '../../domain/wizard';
 import type { WizardPlan } from '../../domain/plans';
 import { actionLabels, fixIds, fixRules, hasConflict, initialChoices, isSkip } from '../../domain/wizard';
 import { useEntered } from '../../hooks/useEntered';
@@ -41,13 +42,15 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const [step, setStep] = useState(0);
   const [phase, setPhase] = useState<Phase>('edit');
   const [choices, setChoices] = useState<number[]>(() => initialChoices(plan));
-  const [result, setResult] = useState<{ applied: number; snapshot: string; backupId: string } | null>(null);
+  const [result, setResult] = useState<{ applied: number; stripped: number; snapshot: string; backupId: string } | null>(null);
   const [rolled, setRolled] = useState(false);
 
   const busy = phase === 'run';
   // 只统计引擎真能写入的项；纯预览的方案（安全、断链等）不能显示成「将改动」
   const ids = fixIds(plan, choices);
-  const changes = ids.length;
+  const trust = trustIds(plan, choices);
+  const strip = stripIds(plan, choices);
+  const changes = ids.length + trust.length + strip.length;
   const skips = plan.items.length - changes;
   const conflict = hasConflict(plan, choices);
 
@@ -71,13 +74,13 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     setChoices((prev) => prev.map((c, i) => (i === item ? option : c)));
 
   const apply = async () => {
-    if (!plan.writable || ids.length === 0 || conflict) return;
+    if (!plan.writable || changes === 0 || conflict) return;
     setPhase('run');
     try {
-      const r = await lynxApi.fix(ids, fixRules(plan.kind));
+      const r = await lynxApi.fix(ids, fixRules(plan.kind), trust, strip);
       const applied = r.results.filter((x) => x.applied).length;
       const id = r.backup_dir ? r.backup_dir.split('/').pop()! : '';
-      setResult({ applied, snapshot: id || '-', backupId: id });
+      setResult({ applied, stripped: r.results.filter((x) => x.applied && x.action === 'strip-hidden').length, snapshot: id || '-', backupId: id });
       setPhase('done');
       onApplied(r.scan);
     } catch (err) {
@@ -121,7 +124,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   });
 
   const current = phase === 'edit' ? step : phase === 'run' ? 2 : 3;
-  const note = plan.kind === 'unk' && (result?.applied ?? 0) > 0 ? t('w.res.unk') : undefined;
+  const note = plan.kind === 'unk' && (result?.applied ?? 0) > 0 ? t('w.res.unk') : (result?.stripped ?? 0) > 0 ? t('w.res.hidStrip') : undefined;
 
   let body: ReactNode;
   let footer: ReactNode;

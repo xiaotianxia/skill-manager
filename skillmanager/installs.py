@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from typing import Any
 
 from .models import Skill
 
@@ -25,7 +26,8 @@ def _key(s: Skill) -> tuple[str, str]:
 
 
 def _entry(s: Skill) -> dict[str, str]:
-    return {'id': s.id, 'path': s.path, 'source': s.source, 'agent': s.agent, 'scope': s.scope}
+    return {'id': s.id, 'path': s.path, 'source': s.source, 'agent': s.agent, 'scope': s.scope,
+            'link': bool(s.link_chain), 'aliases': list(s.alias_entries)}
 
 
 def merge_installs(skills: list[Skill]) -> list[Skill]:
@@ -44,3 +46,20 @@ def merge_installs(skills: list[Skill]) -> list[Skill]:
         rep.installs = [_entry(m) for m in members]
         drop.update(m.id for m in members[1:])
     return [s for s in skills if s.id not in drop]
+
+
+def elsewhere(s: Skill) -> list[dict[str, Any]]:
+    """卡片之外，这个 skill 还出现在哪些位置：归并掉的同内容副本，加上指向同一真实目录的软链（含副本的软链）。
+
+    「全部技能」按卡片的来源分组；这些位置所在的目录分组会提示「另有 N 个在其他分组」。
+    """
+    out: list[dict[str, Any]] = []
+    seen = {s.path}
+    for m in s.installs or [_entry(s)]:
+        locs = [(m.get('path'), m.get('source'), bool(m.get('link')))]
+        locs += [(a.get('path'), a.get('source'), True) for a in m.get('aliases') or []]
+        for path, source, link in locs:
+            if path and source and path not in seen:
+                seen.add(path)
+                out.append({'path': path, 'source': source, 'link': link})
+    return out

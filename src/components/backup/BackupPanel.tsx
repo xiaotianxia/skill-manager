@@ -25,6 +25,8 @@ const OP_KEY: Record<string, UiKey> = {
   'pre-restore': 'bk.op.preRestore',
   'fix-symlinks': 'bk.op.fixSymlinks',
   'disable-skill': 'bk.op.disableSkill',
+  'disable-flagged': 'bk.op.disableFlagged',
+  'strip-hidden': 'bk.op.stripHidden',
   'merge-hub': 'bk.op.mergeHub',
 };
 

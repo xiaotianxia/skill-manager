@@ -16,6 +16,8 @@ export interface ScanSkill {
   origin?: Record<string, unknown>;
   /** 调用记录：count / last_at / history */
   usage?: Record<string, unknown>;
+  /** 卡片之外它还在哪些位置（软链、同内容副本）；只有一处时没有这个字段 */
+  also?: Array<{ path: string; source: string; link?: boolean }>;
 }
 
 export interface ScanIssue {

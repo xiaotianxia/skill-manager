@@ -14,7 +14,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 SKIP_DIRS = {'.git', 'node_modules', '.venv', 'venv', '__pycache__'}
-SCRIPT_EXT = {'.sh', '.bash', '.zsh', '.py', '.js', '.mjs', '.ts'}
+# .cjs/.ps1/.bat 等也算脚本：业内报道过恶意代码放在 SKILL.md 以外的脚本里（design/hidden-behavior-research.md）
+SCRIPT_EXT = {'.sh', '.bash', '.zsh', '.py', '.js', '.mjs', '.cjs', '.ts', '.ps1', '.bat', '.cmd', '.rb', '.pl', '.go', '.php', '.lua'}
 TEXT_EXT = SCRIPT_EXT | {'.md', '.markdown', '.txt', '.json', '.yaml', '.yml', '.toml', '.env', '.cfg', '.ini'}
 MAX_FILE = 256 * 1024
 MAX_FILES = 300
@@ -163,6 +164,10 @@ _RULES_SIG = hashlib.sha1(repr((
 class ScanCache:
     '''安全扫描结果缓存：{目录真实路径: {fp: 指纹, hits: 命中}}。损坏或规则变了就当没有，不影响结果正确性。'''
 
+    # 子类（hidden.HiddenCache）换成自己的规则签名和扫描函数，复用指纹、读写和失效逻辑
+    def _sig(self) -> str:
+        return _RULES_SIG   # 运行时取模块变量：规则一变就失效，测试 monkeypatch 也能生效
+
     def __init__(self, path: Optional[Path]):
         self.path = path
         self.entries: dict[str, dict[str, Any]] = {}
@@ -173,7 +178,7 @@ class ScanCache:
             data = json.loads(path.read_text(encoding='utf-8'))
         except (OSError, ValueError):
             return
-        if isinstance(data, dict) and data.get('rules') == _RULES_SIG and isinstance(data.get('entries'), dict):
+        if isinstance(data, dict) and data.get('rules') == self._sig() and isinstance(data.get('entries'), dict):
             self.entries = data['entries']
 
     def lookup(self, root: str) -> tuple[str, int, Optional[list[dict[str, Any]]]]:
@@ -192,10 +197,13 @@ class ScanCache:
         fp, _size, cached = pre if pre is not None else self.lookup(root)
         if cached is not None:
             return cached
-        hits = scan_skill(root)
+        hits = self._scan(root)
         self.entries[root] = {'fp': fp, 'hits': hits}
         self.dirty = True
         return hits
+
+    def _scan(self, root: str) -> list[dict[str, Any]]:
+        return scan_skill(root)
 
     def save(self) -> None:
         if self.path is None or not self.dirty:
@@ -204,7 +212,7 @@ class ScanCache:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=str(self.path.parent), prefix='.security.', suffix='.tmp')
             with os.fdopen(fd, 'w', encoding='utf-8') as f:
-                json.dump({'rules': _RULES_SIG, 'entries': self.entries}, f, ensure_ascii=False)
+                json.dump({'rules': self._sig(), 'entries': self.entries}, f, ensure_ascii=False)
             os.replace(tmp, str(self.path))
             self.dirty = False
         except OSError:

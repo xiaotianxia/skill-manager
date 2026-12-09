@@ -92,13 +92,18 @@ def _analyze(payload: dict[str, Any]):
 
 # 界面精简模式（slim=true）只带前端真正用到的字段：全局扫描 3000+ 条时完整数据近 8 MB，
 # 其中 raw / installs / real_path 等界面从不读取，却要每次传输、解析、建模。命令行和报告仍输出完整数据。
+from .installs import elsewhere as _elsewhere  # noqa: E402
+
 _SLIM_SKILL_KEYS = ("id", "name", "path", "source", "description", "version", "file_count", "origin", "usage")
-_SLIM_DATA_KEYS = ("hits", "chain", "target", "keep", "drop", "confidence", "reason", "sim")
+_SLIM_DATA_KEYS = ("hits", "chain", "target", "keep", "drop", "confidence", "reason", "sim", "strip")
 
 
 def _slim_skill(s) -> dict[str, Any]:
     out = {k: getattr(s, k, None) for k in _SLIM_SKILL_KEYS}
     out["install_count"] = len(getattr(s, "installs", None) or [])
+    also = _elsewhere(s)   # 卡片之外的位置：界面在那些目录的分组里提示「另有 N 个在其他分组」
+    if also:
+        out["also"] = also
     return out
 
 
@@ -134,8 +139,10 @@ def _scan_result(skills, issues, slim: bool, payload: dict[str, Any]) -> dict[st
 
 
 # 写盘后 skill 从原位置消失的动作；其余动作只消掉对应的那条问题
-_REMOVES = frozenset({"disable-skill", "remove-link"})
+_REMOVES = frozenset({"disable-skill", "disable-flagged", "remove-link"})
 _ACTION_RULE = {a: r for r, a in RULE_ACTIONS.items()}
+_ACTION_RULE["strip-hidden"] = "hidden-behavior"  # 删除涉嫌语句：消掉问题，skill 还在
+_ACTION_RULE["trust-hidden"] = "hidden-behavior"  # 标记为信任：只消掉这个 skill 的夹带行为问题，文件不动
 
 
 def _after_fix(skills, issues, results, version: str):
@@ -216,6 +223,34 @@ def run_progress(payload: dict[str, Any]) -> dict[str, Any]:
     return progress.snapshot()
 
 
+def _trust_hidden(skills, issues, ids: list[str], dry_run: bool):
+    """夹带行为「标记为信任」：记下这个 skill 当前的内容哈希和命中的规则。内容一变、或命中新规则，就会重新提示。不动 skill 的任何文件。"""
+    from . import config, hidden
+    from .fixer import APPLIED, PLANNED, SKIPPED, FixResult
+    flagged: dict[str, set] = {}
+    for i in issues:
+        if i.rule == "hidden-behavior":
+            rules = {h.get("rule") for h in (i.data or {}).get("hits", []) if h.get("level") != hidden.INFO}
+            for sid in i.skill_ids:
+                flagged[sid] = rules
+    by_id = {s.id: s for s in skills}
+    store = None if dry_run else hidden.TrustList(config.data_dir() / "hidden-trust.json")
+    out = []
+    for sid in ids:
+        s = by_id.get(sid)
+        name = s.name if s else sid
+        if s is None or sid not in flagged:
+            out.append(FixResult(name, "trust-hidden", SKIPPED, "这个 skill 现在没有夹带行为问题，不需要标记", sid))
+        elif store is None:
+            out.append(FixResult(name, "trust-hidden", PLANNED, "将标记为信任；内容一变或命中新规则会重新提示", sid))
+        else:
+            store.add(s.real_path or s.path, s.name, flagged[sid])
+            out.append(FixResult(name, "trust-hidden", APPLIED, "已标记为信任；内容一变或命中新规则会重新提示", sid))
+    if store is not None:
+        store.save()
+    return out
+
+
 def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
     """执行修复。payload: {dry_run(默认 true), version, ...扫描参数}。只扫描一次，结果直接交给 Fixer。"""
     dry_run = payload.get("dry_run", True)
@@ -241,9 +276,25 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApiError(400, "rules 必须是非空数组，且只能包含：" + ", ".join(RULE_ACTIONS))
         rules = set(raw_rules)
 
+    raw_trust = payload.get("trust_ids")
+    trust_ids: list[str] = []
+    if raw_trust is not None:
+        if not isinstance(raw_trust, list) or not all(isinstance(x, str) for x in raw_trust):
+            raise ApiError(400, "trust_ids 必须是字符串数组")
+        trust_ids = list(dict.fromkeys(raw_trust))
+
+    raw_strip = payload.get("strip_ids")
+    strip_ids = None
+    if raw_strip is not None:
+        if not isinstance(raw_strip, list) or not all(isinstance(x, str) for x in raw_strip):
+            raise ApiError(400, "strip_ids 必须是字符串数组")
+        strip_ids = set(raw_strip) or None
+
     skills, issues = _analyze(payload)
     fixer = Fixer(skills, issues)
-    results = fixer.apply(version=version, dry_run=dry_run, skill_ids=skill_ids, rules=rules)
+    results = fixer.apply(version=version, dry_run=dry_run, skill_ids=skill_ids, rules=rules, strip_ids=strip_ids)
+    if trust_ids:
+        results = results + _trust_hidden(skills, issues, trust_ids, dry_run)
     if not dry_run:
         hub.invalidate_derive_cache()  # 修复写盘后，收拢候选必须重新扫描，否则 30 秒内还是修复前的样子
         if any(r.applied for r in results):
@@ -251,7 +302,7 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
     counts = count_statuses(results)
     out = {
         "dry_run": dry_run,
-        "backup_dir": str(fixer.backup_dir) if any(r.applied for r in results) else None,
+        "backup_dir": str(fixer.backup_dir) if fixer.backup_dir and any(r.applied and r.action != "trust-hidden" for r in results) else None,
         "counts": counts,
         "outcome": fix_outcome(counts, dry_run),
         "results": [
