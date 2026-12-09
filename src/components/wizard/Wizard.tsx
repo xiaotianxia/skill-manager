@@ -3,6 +3,7 @@ import { lynxApi } from '../../api/client';
 import type { ScanResult } from '../../api/types';
 import { KIND_TONE } from '../../domain/kinds';
 import { stripIds, trustIds } from '../../domain/wizard';
+import { errorText } from '../../utils/errorText';
 import type { WizardPlan } from '../../domain/plans';
 import { actionLabels, fixIds, fixRules, hasConflict, initialChoices, isSkip } from '../../domain/wizard';
 import { useEntered } from '../../hooks/useEntered';
@@ -86,7 +87,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     } catch (err) {
       setPhase('edit');
       setStep(2);
-      toast(err instanceof Error ? err.message : String(err));
+      toast(errorText(err, t));
     }
   };
 
@@ -100,7 +101,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       onApplied(r.scan);
       toast(t('bk.rolledToast', { n }));
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err));
+      toast(errorText(err, t));
     }
   };
 

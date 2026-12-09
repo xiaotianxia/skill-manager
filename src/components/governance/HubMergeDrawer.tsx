@@ -4,6 +4,7 @@ import { invalidateHubPlan, loadHubPlan, peekHubPlan } from '../../api/hubPlanCa
 import type { HubApplyResult, HubPlan, ScanResult } from '../../api/types';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
+import { errorText } from '../../utils/errorText';
 import type { UiKey } from '../../i18n/ui';
 import { useToast } from '../common/Toast';
 import { CheckIcon, UndoIcon } from '../common/Icons';
@@ -20,7 +21,6 @@ interface Props {
 /** 只留路径最后两段，完整路径放在 title 里 */
 const tail = (path: string) => path.split('/').filter(Boolean).slice(-2).join('/');
 
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** 客户端对自定义目录的软校验（引擎会再校验一次，这里只负责即时反馈） */
 function validateHub(path: string): UiKey | null {
@@ -122,7 +122,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
       invalidateHubPlan();
       setPhase('edit');
       setStep(1);
-      toast(message(err));
+      toast(errorText(err, t));
     }
   };
 

@@ -3,6 +3,7 @@ import { lynxApi } from '../../api/client';
 import type { BackupList, BackupRow, RestoreItem, ScanResult } from '../../api/types';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
+import { errorText } from '../../utils/errorText';
 import type { UiKey } from '../../i18n/ui';
 import { relTime } from '../../utils/reltime';
 import { useToast } from '../common/Toast';
@@ -51,7 +52,6 @@ function fmtSize(n: number): string {
 /** 只留路径最后两段，完整路径放在 title 里 */
 const tail = (path: string) => path.split('/').filter(Boolean).slice(-2).join('/');
 
-const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 /** 备份与回滚抽屉：备份列表（行内详情/置顶/删除）→ 回滚预览 → 确认回滚。所有写盘动作都由用户点击触发。 */
 export function BackupPanel({ onClose, onRestored }: Props) {
@@ -106,7 +106,7 @@ export function BackupPanel({ onClose, onRestored }: Props) {
     try {
       await fn();
     } catch (err) {
-      toast(message(err));
+      toast(errorText(err, t));
     } finally {
       setBusy(false);
     }

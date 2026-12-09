@@ -89,6 +89,21 @@ fn show_main(app: &tauri::AppHandle) {
     }
 }
 
+/// macOS 全屏时红绿灯会隐藏，前端要收回顶栏左侧给红绿灯留的位置。全屏与否由这里查 is_fullscreen 判断，
+/// 变了才通知前端：前端自己拿窗口和屏幕尺寸比会误判（自动隐藏菜单栏时最大化的窗口和屏幕一样大）。
+#[cfg(target_os = "macos")]
+fn sync_fullscreen(window: &tauri::Window) {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    static LAST: AtomicBool = AtomicBool::new(false);
+    let Ok(fs) = window.is_fullscreen() else { return };
+    if LAST.swap(fs, Ordering::Relaxed) == fs {
+        return;
+    }
+    if let Some(w) = window.app_handle().get_webview_window(window.label()) {
+        let _ = w.eval(&format!("window.dispatchEvent(new CustomEvent('lynx:fullscreen',{{detail:{fs}}}))"));
+    }
+}
+
 fn main() {
     let app = tauri::Builder::default()
         .setup(|app| {
@@ -155,14 +170,18 @@ fn main() {
                 .build(app)?;
             Ok(())
         })
-        .on_window_event(|window, event| {
+        .on_window_event(|window, event| match event {
             // 菜单栏应用：点左上角红点关闭 = 收起窗口（复用不销毁），进程继续跑，
             // 托盘图标还在。真正退出只能走状态栏菜单里的「退出」。
             // 不拦的话窗口会被直接销毁，托盘「打开 Lynx」再点就失效了。
-            if let WindowEvent::CloseRequested { api, .. } = event {
+            WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
                 let _ = window.hide();
             }
+            // 进出全屏都会触发 Resized
+            #[cfg(target_os = "macos")]
+            WindowEvent::Resized(_) => sync_fullscreen(window),
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("Lynx 启动失败");

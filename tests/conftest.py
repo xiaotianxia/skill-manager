@@ -10,7 +10,9 @@ def _isolated_data_dir(tmp_path_factory, monkeypatch):
 @pytest.fixture(autouse=True)
 def _fresh_locations():
     """api 里 skill_id → 目录的表是进程级的，每个用例前后清空，避免用例之间互相串。"""
-    from skillmanager import api
+    from skillmanager import api, usage
     api._LOCATIONS.clear()
+    usage._FILE_CACHE.clear()  # 调用记录的按文件缓存同样是进程级的
     yield
     api._LOCATIONS.clear()
+    usage._FILE_CACHE.clear()

@@ -81,29 +81,63 @@ def claude_projects_dir(home: str) -> Path:
     return Path(home, '.claude', 'projects')
 
 
-def _iter_jsonl(root: Path, needle: str):
-    '''逐行产出 (jsonl 文件路径, 解析后的对象)。只解析含 needle 的行，跳过其余，避免整份 json.loads。'''
-    if not root.is_dir():
-        return
-    for p in root.rglob('*.jsonl'):
+# ---------------- 按文件缓存解析结果（Claude / 豆包 / Codex / zcode / Cline 共用） ----------------
+# 引擎是常驻进程，每次扫描都会重新汇总调用记录。会话文件大多是历史、不会再变：按 (mtime, 大小) 记下每个文件
+# 解析出的事件，没变过的直接复用，只重新解析新增和被追加的文件。
+# Hermes 是 sqlite（写入可能只落在 -wal 文件里，主库 mtime 不一定变），本身也只要几毫秒，不走这个缓存。
+_FILE_CACHE: dict[str, dict[str, tuple[tuple[int, int], list]]] = {}
+
+
+def _cached_events(kind: str, paths, parse) -> list:
+    '''逐个文件：签名没变就复用上次的事件，变了或是新文件再 parse(p)。读不了的文件跳过、不缓存。
+    每次按这次找到的文件重建表，删掉的会话文件不会一直留在内存里。'''
+    old = _FILE_CACHE.get(kind, {})
+    new: dict[str, tuple[tuple[int, int], list]] = {}
+    out: list = []
+    for p in paths:
+        key = str(p)
         try:
-            with open(p, encoding='utf-8', errors='replace') as fh:
-                for line in fh:
-                    if needle not in line:
-                        continue
-                    try:
-                        obj = json.loads(line)
-                    except ValueError:
-                        continue
-                    yield p, obj
+            st = os.stat(p)  # 先取签名再读：读的过程中文件被追加，下次签名对不上会重新解析，不会漏
         except OSError:
             continue
+        sig = (st.st_mtime_ns, st.st_size)
+        hit = old.get(key)
+        if hit is not None and hit[0] == sig:
+            events = hit[1]
+        else:
+            try:
+                events = list(parse(p))
+            except OSError:
+                continue
+        new[key] = (sig, events)
+        out.extend(events)
+    _FILE_CACHE[kind] = new
+    return out
+
+
+def _jsonl_objs(p: Path, *needles: str):
+    '''逐行产出 jsonl 里解析后的对象。只解析同时含全部 needles 的行，跳过其余，避免整份 json.loads。'''
+    with open(p, encoding='utf-8', errors='replace') as fh:
+        for line in fh:
+            if not all(n in line for n in needles):
+                continue
+            try:
+                yield json.loads(line)
+            except ValueError:
+                continue
 
 
 def _skill_calls(home: str):
     '''提取 Claude 历史里所有 skill 调用，产出 (skill名, {at, project, entrypoint})。'''
     root = claude_projects_dir(home)
-    for p, obj in _iter_jsonl(root, '"Skill"'):
+    if not root.is_dir():
+        return []
+    return _cached_events('claude-code', root.rglob('*.jsonl'), lambda p: _claude_file(p))
+
+
+def _claude_file(p: Path):
+    '''单个 Claude 会话文件里的 skill 调用。'''
+    for obj in _jsonl_objs(p, '"Skill"'):
         content = (obj.get('message') or {}).get('content')
         if not isinstance(content, list):
             continue
@@ -163,53 +197,46 @@ def _doubao_calls(home: str):
     就算（工具执行结果里可能只是扫描报告提到这个路径，那不算调用）。'''
     root = doubao_sessions_dir(home)
     if not root.is_dir():
-        return
-    for p in root.glob('*/agents/*/system/trajectory.jsonl'):
-        try:
-            with open(p, encoding='utf-8', errors='replace') as fh:
-                for line in fh:
-                    if 'SKILL.md' not in line or '"tool_calls"' not in line:
-                        continue
-                    try:
-                        obj = json.loads(line)
-                    except ValueError:
-                        continue
-                    if obj.get('role') != 'assistant':
-                        continue
-                    for tc in obj.get('tool_calls') or []:
-                        fn = tc.get('function') or {}
-                        if fn.get('name') not in _READ_TOOL_NAMES:
-                            continue
-                        args = fn.get('arguments')
-                        if isinstance(args, str):
-                            try:
-                                args = json.loads(args)
-                            except ValueError:
-                                continue
-                        if not isinstance(args, dict):
-                            continue
-                        file_path = args.get('file_path') or args.get('path') or args.get('file')
-                        if not isinstance(file_path, str) or not file_path.endswith('SKILL.md'):
-                            continue
-                        name = os.path.basename(os.path.dirname(file_path))
-                        if not name:
-                            continue
-                        # 路径形如 .../.sessions/<session_id>/agents/<agent_id>/system/trajectory.jsonl
-                        parts = p.parts
-                        session, agent = '', ''
-                        try:
-                            sess_idx = parts.index('.sessions')
-                            session = parts[sess_idx + 1]
-                            agent = parts[sess_idx + 3]
-                        except (ValueError, IndexError):
-                            pass
-                        yield name, {
-                            'at': obj.get('timestamp') or obj.get('ts') or '',
-                            'project': session,
-                            'entrypoint': agent,
-                        }
-        except OSError:
+        return []
+    return _cached_events('doubao', root.glob('*/agents/*/system/trajectory.jsonl'), lambda p: _doubao_file(p))
+
+
+def _doubao_file(p: Path):
+    # 路径形如 .../.sessions/<session_id>/agents/<agent_id>/system/trajectory.jsonl
+    parts = p.parts
+    session, agent = '', ''
+    try:
+        sess_idx = parts.index('.sessions')
+        session = parts[sess_idx + 1]
+        agent = parts[sess_idx + 3]
+    except (ValueError, IndexError):
+        pass
+    for obj in _jsonl_objs(p, 'SKILL.md', '"tool_calls"'):
+        if obj.get('role') != 'assistant':
             continue
+        for tc in obj.get('tool_calls') or []:
+            fn = tc.get('function') or {}
+            if fn.get('name') not in _READ_TOOL_NAMES:
+                continue
+            args = fn.get('arguments')
+            if isinstance(args, str):
+                try:
+                    args = json.loads(args)
+                except ValueError:
+                    continue
+            if not isinstance(args, dict):
+                continue
+            file_path = args.get('file_path') or args.get('path') or args.get('file')
+            if not isinstance(file_path, str) or not file_path.endswith('SKILL.md'):
+                continue
+            name = os.path.basename(os.path.dirname(file_path))
+            if not name:
+                continue
+            yield name, {
+                'at': obj.get('timestamp') or obj.get('ts') or '',
+                'project': session,
+                'entrypoint': agent,
+            }
 
 
 def collect_doubao(home: str) -> dict[str, dict[str, Any]]:
@@ -277,42 +304,35 @@ def codex_sessions_dir(home: str) -> Path:
 def _codex_calls(home: str):
     root = codex_sessions_dir(home)
     if not root.is_dir():
-        return
-    for p in root.rglob('*.jsonl'):
-        try:
-            with open(p, encoding='utf-8', errors='replace') as fh:
-                for line in fh:
-                    if 'SKILL.md' not in line or '"function_call"' not in line:
-                        continue
-                    try:
-                        obj = json.loads(line)
-                    except ValueError:
-                        continue
-                    payload = obj.get('payload') or {}
-                    if payload.get('type') != 'function_call' or payload.get('name') != 'exec_command':
-                        continue
-                    args_raw = payload.get('arguments')
-                    args: Optional[dict] = None
-                    if isinstance(args_raw, str):
-                        try:
-                            args = json.loads(args_raw)
-                        except ValueError:
-                            continue
-                    elif isinstance(args_raw, dict):
-                        args = args_raw
-                    if not isinstance(args, dict):
-                        continue
-                    cmd = args.get('cmd') or args.get('command') or ''
-                    if not isinstance(cmd, str):
-                        continue
-                    for name in _scan_cmd_for_skills(cmd):
-                        yield name, {
-                            'at': obj.get('timestamp') or '',
-                            'project': '',
-                            'entrypoint': 'exec_command',
-                        }
-        except OSError:
+        return []
+    return _cached_events('codex', root.rglob('*.jsonl'), lambda p: _codex_file(p))
+
+
+def _codex_file(p: Path):
+    for obj in _jsonl_objs(p, 'SKILL.md', '"function_call"'):
+        payload = obj.get('payload') or {}
+        if payload.get('type') != 'function_call' or payload.get('name') != 'exec_command':
             continue
+        args_raw = payload.get('arguments')
+        args: Optional[dict] = None
+        if isinstance(args_raw, str):
+            try:
+                args = json.loads(args_raw)
+            except ValueError:
+                continue
+        elif isinstance(args_raw, dict):
+            args = args_raw
+        if not isinstance(args, dict):
+            continue
+        cmd = args.get('cmd') or args.get('command') or ''
+        if not isinstance(cmd, str):
+            continue
+        for name in _scan_cmd_for_skills(cmd):
+            yield name, {
+                'at': obj.get('timestamp') or '',
+                'project': '',
+                'entrypoint': 'exec_command',
+            }
 
 
 def collect_codex(home: str) -> dict[str, dict[str, Any]]:
@@ -329,33 +349,26 @@ def zcode_rollout_dir(home: str) -> Path:
 def _zcode_calls(home: str):
     root = zcode_rollout_dir(home)
     if not root.is_dir():
-        return
-    for p in root.glob('*.jsonl'):
-        try:
-            with open(p, encoding='utf-8', errors='replace') as fh:
-                for line in fh:
-                    if 'SKILL.md' not in line or '"toolCalls"' not in line:
-                        continue
-                    try:
-                        obj = json.loads(line)
-                    except ValueError:
-                        continue
-                    resp = obj.get('response') or {}
-                    for tc in resp.get('toolCalls') or []:
-                        if tc.get('name') not in ('Bash', 'bash', 'shell'):
-                            continue
-                        inp = tc.get('input') or {}
-                        cmd = inp.get('command') if isinstance(inp, dict) else None
-                        if not isinstance(cmd, str):
-                            continue
-                        for name in _scan_cmd_for_skills(cmd):
-                            yield name, {
-                                'at': obj.get('completedAt') or obj.get('startedAt') or '',
-                                'project': '',
-                                'entrypoint': 'Bash',
-                            }
-        except OSError:
-            continue
+        return []
+    return _cached_events('zcode', root.glob('*.jsonl'), lambda p: _zcode_file(p))
+
+
+def _zcode_file(p: Path):
+    for obj in _jsonl_objs(p, 'SKILL.md', '"toolCalls"'):
+        resp = obj.get('response') or {}
+        for tc in resp.get('toolCalls') or []:
+            if tc.get('name') not in ('Bash', 'bash', 'shell'):
+                continue
+            inp = tc.get('input') or {}
+            cmd = inp.get('command') if isinstance(inp, dict) else None
+            if not isinstance(cmd, str):
+                continue
+            for name in _scan_cmd_for_skills(cmd):
+                yield name, {
+                    'at': obj.get('completedAt') or obj.get('startedAt') or '',
+                    'project': '',
+                    'entrypoint': 'Bash',
+                }
 
 
 def collect_zcode(home: str) -> dict[str, dict[str, Any]]:
@@ -482,41 +495,44 @@ def _cline_calls(home: str):
     以 SKILL.md 结尾为 confirmed；run_commands.input.commands[] 的命令文本扫描为 suspected。'''
     root = cline_sessions_dir(home)
     if not root.is_dir():
-        return
-    for p in root.glob('*/*.messages.json'):
+        return []
+    return _cached_events('cline', root.glob('*/*.messages.json'), lambda p: _cline_file(p))
+
+
+def _cline_file(p: Path):
+    with open(p, encoding='utf-8', errors='replace') as fh:
         try:
-            with open(p, encoding='utf-8', errors='replace') as fh:
-                data = json.load(fh)
-        except (OSError, ValueError):
+            data = json.load(fh)
+        except ValueError:
+            return  # 写到一半的 JSON：本次按没有记录处理，文件写完签名一变会重新解析
+    session_id = data.get('sessionId') or p.stem
+    msgs = data.get('messages') or []
+    if not isinstance(msgs, list):
+        return
+    for m in msgs:
+        if not isinstance(m, dict) or m.get('role') != 'assistant':
             continue
-        session_id = data.get('sessionId') or p.stem
-        msgs = data.get('messages') or []
-        if not isinstance(msgs, list):
+        content = m.get('content')
+        if not isinstance(content, list):
             continue
-        for m in msgs:
-            if not isinstance(m, dict) or m.get('role') != 'assistant':
+        at = m.get('timestamp') or m.get('at') or ''
+        for block in content:
+            if not isinstance(block, dict) or block.get('type') != 'tool_use':
                 continue
-            content = m.get('content')
-            if not isinstance(content, list):
-                continue
-            at = m.get('timestamp') or m.get('at') or ''
-            for block in content:
-                if not isinstance(block, dict) or block.get('type') != 'tool_use':
-                    continue
-                bname = block.get('name')
-                inp = block.get('input') or {}
-                if bname == 'read_files':
-                    for fobj in inp.get('files') or []:
-                        path = fobj.get('path') if isinstance(fobj, dict) else None
-                        if isinstance(path, str) and path.endswith('SKILL.md'):
-                            name = os.path.basename(os.path.dirname(path))
-                            if name:
-                                yield name, {'at': at, 'project': session_id, 'entrypoint': 'read_files'}, CONFIRMED
-                elif bname == 'run_commands':
-                    for cmd in inp.get('commands') or []:
-                        if isinstance(cmd, str):
-                            for name in _scan_cmd_for_skills(cmd):
-                                yield name, {'at': at, 'project': session_id, 'entrypoint': 'run_commands'}, SUSPECTED
+            bname = block.get('name')
+            inp = block.get('input') or {}
+            if bname == 'read_files':
+                for fobj in inp.get('files') or []:
+                    path = fobj.get('path') if isinstance(fobj, dict) else None
+                    if isinstance(path, str) and path.endswith('SKILL.md'):
+                        name = os.path.basename(os.path.dirname(path))
+                        if name:
+                            yield name, {'at': at, 'project': session_id, 'entrypoint': 'read_files'}, CONFIRMED
+            elif bname == 'run_commands':
+                for cmd in inp.get('commands') or []:
+                    if isinstance(cmd, str):
+                        for name in _scan_cmd_for_skills(cmd):
+                            yield name, {'at': at, 'project': session_id, 'entrypoint': 'run_commands'}, SUSPECTED
 
 
 def collect_cline(home: str) -> dict[str, dict[str, Any]]:

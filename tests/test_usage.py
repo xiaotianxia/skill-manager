@@ -89,3 +89,49 @@ def test_history_limit(tmp_path, monkeypatch):
     out = usage.collect_claude(str(tmp_path))
     assert out["foo"]["count"] == usage.HISTORY_LIMIT + 5
     assert len(out["foo"]["history"]) == usage.HISTORY_LIMIT
+
+
+def test_file_cache_reparses_only_changed(tmp_path, monkeypatch):
+    """按文件缓存：没变的文件不重新解析；被追加的只重新解析它自己；删掉的不再计入。"""
+    proj = tmp_path / "projects"
+    proj.mkdir()
+    a, b = proj / "a.jsonl", proj / "b.jsonl"
+    _write_jsonl(a, [_call("alpha", "2026-01-01T00:00:00Z")])
+    _write_jsonl(b, [_call("beta", "2026-01-02T00:00:00Z")])
+    monkeypatch.setattr(usage, "claude_projects_dir", lambda home: proj)
+    parsed: list[str] = []
+    real = usage._claude_file
+
+    def spy(p):
+        parsed.append(p.name)
+        return real(p)
+
+    monkeypatch.setattr(usage, "_claude_file", spy)
+    assert set(usage.collect_claude("h")) == {"alpha", "beta"}
+    assert sorted(parsed) == ["a.jsonl", "b.jsonl"]
+
+    parsed.clear()
+    assert usage.collect_claude("h")["alpha"]["count"] == 1
+    assert parsed == []  # 都没变，直接复用
+
+    with open(a, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(_call("alpha", "2026-01-03T00:00:00Z")) + "\n")
+    out = usage.collect_claude("h")
+    assert parsed == ["a.jsonl"]  # 只重新解析被追加的那个
+    assert out["alpha"]["count"] == 2 and out["beta"]["count"] == 1
+    assert out["alpha"]["last_at"] == "2026-01-03T00:00:00Z"
+
+    b.unlink()
+    assert set(usage.collect_claude("h")) == {"alpha"}
+    assert str(b) not in usage._FILE_CACHE["claude-code"]
+
+
+def test_collect_all_stable_across_cached_runs(tmp_path, monkeypatch):
+    """复用缓存的事件不能被汇总过程改掉：连续两次结果一致。"""
+    proj = tmp_path / "projects"
+    proj.mkdir()
+    _write_jsonl(proj / "a.jsonl", [_call("alpha", "2026-01-01T00:00:00Z"), _call("alpha", "2026-01-02T00:00:00Z")])
+    monkeypatch.setattr(usage, "claude_projects_dir", lambda home: proj)
+    first = usage.collect_all(str(tmp_path))
+    assert first["alpha"]["count"] == 2
+    assert usage.collect_all(str(tmp_path)) == first

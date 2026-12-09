@@ -27,30 +27,48 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, body?: unknown): Promise<T> {
+/** timeoutMs：只给只读、本该很快返回的接口设。超时报 engine-timeout，和连不上（engine-unreachable）区分开 */
+async function request<T>(path: string, body?: unknown, timeoutMs?: number): Promise<T> {
   const { api, token } = runtime();
-  let res: Response;
+  const ctrl = timeoutMs ? new AbortController() : undefined;
+  const timer = ctrl ? window.setTimeout(() => ctrl.abort(), timeoutMs) : undefined;
   try {
-    res = await fetch(api + path, {
-      method: body === undefined ? "GET" : "POST",
-      headers: { "Content-Type": "application/json", "X-SkillManager-Token": token },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-  } catch {
-    throw new ApiError("engine-unreachable");
+    let res: Response;
+    try {
+      res = await fetch(api + path, {
+        method: body === undefined ? "GET" : "POST",
+        headers: { "Content-Type": "application/json", "X-SkillManager-Token": token },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctrl?.signal,
+      });
+    } catch {
+      throw new ApiError(ctrl?.signal.aborted ? "engine-timeout" : "engine-unreachable");
+    }
+    if (!res.ok) {
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+      throw new ApiError(payload.error ?? `HTTP ${res.status}`, res.status);
+    }
+    return (await res.json()) as T;
+  } catch (e) {
+    // 读响应体时超时：fetch 已经返回，body 被中断，抛的是 AbortError
+    if (ctrl?.signal.aborted && !(e instanceof ApiError)) throw new ApiError("engine-timeout");
+    throw e;
+  } finally {
+    if (timer !== undefined) window.clearTimeout(timer);
   }
-  if (!res.ok) {
-    const payload = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new ApiError(payload.error ?? `HTTP ${res.status}`, res.status);
-  }
-  return (await res.json()) as T;
 }
+
+/** 超时只给只读、本该很快返回的接口。扫描 / 修复 / 恢复 / 收拢可能跑很久（靠 /api/progress 显示进度）；
+ * 写盘类接口超时了也不代表没写，前端放弃等待反而会和磁盘状态对不上，所以都不设。 */
+const T_PROGRESS = 5000;
+const T_OPEN = 20000; // 引擎刚启动、表里没有时会轻量扫一遍目录
+const T_LIST = 15000;
 
 export const lynxApi = {
   /** 全局扫描：按发现结果覆盖用户级、项目级、插件（只读）、运行态（只读）；不传 scopes 用引擎默认范围 */
   scan: () => request<ScanResult>("/api/scan", { global: true, slim: true }),
   /** 扫描进行时轮询：阶段、百分比、已用和预计剩余时间（引擎按真实处理量上报） */
-  progress: () => request<ScanProgressInfo>("/api/progress", {}),
+  progress: () => request<ScanProgressInfo>("/api/progress", {}, T_PROGRESS),
   /** 真正写盘：dry_run 必须显式关闭；skillIds 限定只处理这些 skill；rules 不传时引擎只补 version */
   /** trustIds：夹带行为里标记为信任的 skill，不动文件，只记内容哈希 */
   fix: (skillIds: string[], rules?: string[], trustIds?: string[], stripIds?: string[]) =>
@@ -64,7 +82,7 @@ export const lynxApi = {
       ...(stripIds?.length ? { strip_ids: stripIds } : {}),
     }),
   /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
-  openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }),
+  openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }, T_OPEN),
   /** 用编辑器打开 skill 里的文件并定位到行；file 是相对 skill 目录的路径，绝对路径由引擎解析。located=false 表示没找到能跳行的编辑器 */
   openFile: (skillId: string, at: { file?: string; line?: number; anchor?: string }) =>
     request<{ opened: string; line: number; editor: string | null; located: boolean }>("/api/open-file", {
@@ -73,9 +91,9 @@ export const lynxApi = {
       ...(at.line ? { line: at.line } : {}),
       ...(at.anchor ? { anchor: at.anchor } : {}),
       global: true,
-    }),
+    }, T_OPEN),
   /** 备份包列表（新的在前） */
-  backups: () => request<BackupList>("/api/backups", {}),
+  backups: () => request<BackupList>("/api/backups", {}, T_LIST),
   /** 恢复备份包：dryRun 只预览不写盘；overwrite 决定遇到冲突是覆盖还是跳过 */
   restoreBackup: (id: string, opts: { dryRun: boolean; overwrite?: boolean }) =>
     request<RestoreResult>("/api/backups/restore", {
