@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { useToast } from './components/common/Toast';
 import { Governance } from './components/governance/Governance';
@@ -80,6 +80,15 @@ export default function App() {
       toast(t('offline'));
     }
   }, [refresh, toast, t]);
+
+  // 托盘菜单「重新扫描」由壳发 lynx:rescan 事件过来：任何页面都能触发，正在扫描时忽略
+  useEffect(() => {
+    const onTray = () => {
+      if (!scanning) void rescan();
+    };
+    window.addEventListener('lynx:rescan', onTray);
+    return () => window.removeEventListener('lynx:rescan', onTray);
+  }, [rescan, scanning]);
 
   /** 写盘之后：治理向导会带回引擎就地更新的结果，直接用；收拢、恢复备份等没带结果的才全盘重扫 */
   const afterApply = useCallback(

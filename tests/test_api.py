@@ -200,6 +200,43 @@ def test_run_open_resolves_dir_by_skill_id(tmp_path, monkeypatch):
     assert result["opened"].endswith("foo")
 
 
+def test_run_open_after_scan_skips_rescan(tmp_path, monkeypatch):
+    """扫描过之后打开目录直接查表，不再扫描。"""
+    skill_dir = _make_skill_dir(tmp_path)
+    monkeypatch.setattr(api_mod, "open_folder", lambda p: None)
+    sid = run_scan(_open_payload(skill_dir))["skills"][0]["id"]
+
+    def boom(*_a, **_k):
+        raise AssertionError("查表命中时不应再扫描")
+
+    monkeypatch.setattr(api_mod, "_scan_only", boom)
+    monkeypatch.setattr(api_mod, "analyze", boom)
+    assert run_open(_open_payload(skill_dir, skill_id=sid))["opened"].endswith("foo")
+
+
+def test_run_open_without_scan_falls_back_to_light_scan(tmp_path, monkeypatch):
+    """没扫过（表是空的）：走轻量扫描找到位置，不跑规则和 usage 统计。"""
+    skill_dir = _make_skill_dir(tmp_path)
+    monkeypatch.setattr(api_mod, "open_folder", lambda p: None)
+    sid = run_scan(_open_payload(skill_dir))["skills"][0]["id"]
+    api_mod._LOCATIONS.clear()
+
+    def boom(*_a, **_k):
+        raise AssertionError("打开目录不应跑完整扫描")
+
+    monkeypatch.setattr(api_mod, "analyze", boom)
+    assert run_open(_open_payload(skill_dir, skill_id=sid))["opened"].endswith("foo")
+
+
+def test_run_open_moved_skill_rescans(tmp_path, monkeypatch):
+    """表里的路径已经不存在（扫描之后被挪走/删掉）：重新轻量扫描，不会返回旧路径。"""
+    skill_dir = _make_skill_dir(tmp_path)
+    monkeypatch.setattr(api_mod, "open_folder", lambda p: None)
+    sid = run_scan(_open_payload(skill_dir))["skills"][0]["id"]
+    api_mod._LOCATIONS[sid] = str(tmp_path / "gone")
+    assert run_open(_open_payload(skill_dir, skill_id=sid))["opened"].endswith("foo")
+
+
 @pytest.mark.parametrize("payload", [{}, {"skill_id": ""}, {"skill_id": 3}])
 def test_run_open_rejects_bad_skill_id(payload):
     with pytest.raises(ApiError) as e:

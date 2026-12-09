@@ -69,7 +69,37 @@ def _scan_options(payload: dict[str, Any]) -> tuple[dict[str, str], bool, bool, 
     return custom, include_bundled, use_defaults, threshold
 
 
-def _analyze(payload: dict[str, Any]):
+# 打开目录 / 打开文件只需要 skill_id → 目录。每次扫描完都记下来，打开时直接查表，
+# 不再为了一个路径把整套扫描（规则检查、usage 统计）重跑一遍。表里的路径都来自引擎自己的扫描，调用方仍然不能指定路径。
+_LOCATIONS: dict[str, str] = {}
+
+
+def _remember(skills) -> None:
+    for s in skills:
+        _LOCATIONS[s.id] = s.real_path or s.path
+
+
+def _scan_only(payload: dict[str, Any]):
+    """只扫目录、不跑规则和 usage 统计：查表没命中时用来找 skill 的位置。"""
+    from .scanner import scan_sources
+    sources, meta, _ = _sources(payload)
+    return scan_sources(sources, meta)
+
+
+def _locate(payload: dict[str, Any], sid: str) -> str:
+    """skill_id → skill 目录（或单文件 skill 的文件）。先查最近扫描记下的表；没扫过、或扫描之后被挪走了，再轻量扫一遍。"""
+    root = _LOCATIONS.get(sid)
+    if root and os.path.lexists(root):
+        return root
+    _remember(_scan_only(payload))
+    root = _LOCATIONS.get(sid)
+    if not root:
+        raise ApiError(404, "找不到这个 skill")
+    return root
+
+
+def _sources(payload: dict[str, Any]):
+    """按 payload 算出要扫的目录和 meta。完整扫描和轻量查找共用同一套参数校验。"""
     custom, include_bundled, use_defaults, threshold = _scan_options(payload)
     use_global = payload.get("global", False)
     if not isinstance(use_global, bool):
@@ -86,9 +116,15 @@ def _analyze(payload: dict[str, Any]):
             raise ApiError(400, "scopes 必须是 user/project/plugin/builtin/runtime 组成的数组")
         sources, meta = build_sources_from_discovery(scopes)
         sources.update(custom)
-        return analyze(sources, threshold, meta=meta)
-    sources = build_sources(custom, include_bundled=include_bundled, use_defaults=use_defaults)
-    return analyze(sources, threshold)
+        return sources, meta, threshold
+    return build_sources(custom, include_bundled=include_bundled, use_defaults=use_defaults), None, threshold
+
+
+def _analyze(payload: dict[str, Any]):
+    sources, meta, threshold = _sources(payload)
+    skills, issues = analyze(sources, threshold, meta=meta)
+    _remember(skills)
+    return skills, issues
 
 
 # 界面精简模式（slim=true）只带前端真正用到的字段：全局扫描 3000+ 条时完整数据近 8 MB，
@@ -343,11 +379,7 @@ def run_open(payload: dict[str, Any]) -> dict[str, Any]:
     sid = payload.get("skill_id")
     if not isinstance(sid, str) or not sid:
         raise ApiError(400, "skill_id 必须是非空字符串")
-    skills, _ = _analyze(payload)
-    skill = next((s for s in skills if s.id == sid), None)
-    if skill is None:
-        raise ApiError(404, "找不到这个 skill")
-    target = skill.real_path or skill.path
+    target = _locate(payload, sid)
     if os.path.isfile(target):
         target = os.path.dirname(target)
     if not os.path.isdir(target):
@@ -447,11 +479,7 @@ def run_open_file(payload: dict[str, Any]) -> dict[str, Any]:
     anchor = payload.get("anchor")
     if anchor is not None and anchor not in _ANCHORS:
         raise ApiError(400, "anchor 只能是 description 或 version")
-    skills, _ = _analyze(payload)
-    skill = next((s for s in skills if s.id == sid), None)
-    if skill is None:
-        raise ApiError(404, "找不到这个 skill")
-    root = skill.real_path or skill.path
+    root = _locate(payload, sid)
     rel = payload.get("file")
     full = resolve_main_file(root) if rel is None else resolve_skill_file(root, rel)
     if line is None:
@@ -776,7 +804,8 @@ def make_server(
 
 
 def serve(port: int = 8765, token: Optional[str] = None) -> None:
-    token = token or os.environ.get("SKILLMANAGER_TOKEN")
+    # 环境变量设成空串时按未设置处理：否则 generated 判成 False，随机 token 不打印，壳等不到握手
+    token = token or os.environ.get("SKILLMANAGER_TOKEN") or None
     generated = token is None
     server = make_server(port, token)
     print(f"skill-manager API listening on http://127.0.0.1:{server.server_address[1]}", flush=True)

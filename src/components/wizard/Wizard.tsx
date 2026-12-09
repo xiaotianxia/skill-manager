@@ -198,7 +198,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
         <span className="ro">
           {!plan.writable ? t('w.manual') : conflict ? t('w.conflict') : changes ? t('w.snap') : t('w.none')}
         </span>
-        <button type="button" className="b-p" disabled={!plan.writable || ids.length === 0 || conflict} onClick={apply}>
+        <button type="button" className="b-p" disabled={!plan.writable || changes === 0 || conflict} onClick={apply}>
           {t('w.applyN', { n: changes })}
         </button>
       </>

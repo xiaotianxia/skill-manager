@@ -5,3 +5,12 @@ import pytest
 @pytest.fixture(autouse=True)
 def _isolated_data_dir(tmp_path_factory, monkeypatch):
     monkeypatch.setenv("SKILLMANAGER_HOME", str(tmp_path_factory.mktemp("sm_home")))
+
+
+@pytest.fixture(autouse=True)
+def _fresh_locations():
+    """api 里 skill_id → 目录的表是进程级的，每个用例前后清空，避免用例之间互相串。"""
+    from skillmanager import api
+    api._LOCATIONS.clear()
+    yield
+    api._LOCATIONS.clear()

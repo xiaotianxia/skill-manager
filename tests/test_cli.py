@@ -19,6 +19,8 @@ BASIC = "---\nname: {n}\ndescription: x\n---\n"
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("SKILLMANAGER_HOME", str(tmp_path / "data"))
+    # 恢复备份只允许写回允许的根目录（默认真实 $HOME），测试数据在 tmp 下，需显式放行
+    monkeypatch.setenv("SKILLMANAGER_ALLOWED_ROOTS", str(tmp_path))
     return tmp_path
 
 

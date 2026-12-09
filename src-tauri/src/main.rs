@@ -145,7 +145,8 @@ fn main() {
                     "rescan" => {
                         show_main(app);
                         if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.eval("document.getElementById('btn-rescan')?.click()");
+                            // 发事件给前端由 App 统一触发扫描：不依赖「概览」页的按钮是否渲染
+                            let _ = w.eval("window.dispatchEvent(new Event('lynx:rescan'))");
                         }
                     }
                     "quit" => app.exit(0),

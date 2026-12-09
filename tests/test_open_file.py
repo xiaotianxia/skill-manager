@@ -23,7 +23,8 @@ def skill_dir(tmp_path):
 @pytest.fixture
 def launched(skill_dir, monkeypatch):
     s = Skill(name="pkg", path=str(skill_dir), source="t")
-    monkeypatch.setattr(api, "_analyze", lambda payload: ([s], []))
+    # 打开文件不再跑完整扫描：查表没命中时走轻量扫描 _scan_only
+    monkeypatch.setattr(api, "_scan_only", lambda payload: [s])
     monkeypatch.setattr(api, "_find_editor", lambda: ("code", "/bin/code", "goto"))
     calls: list[list[str]] = []
     monkeypatch.setattr(api.subprocess, "Popen", lambda cmd, **kw: calls.append(cmd))
