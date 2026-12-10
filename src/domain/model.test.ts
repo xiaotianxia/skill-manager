@@ -43,8 +43,14 @@ describe("buildModel", () => {
   });
 
   it("counts roots, risky and unknown-source skills", () => {
-    expect(model.stats).toMatchObject({ total: 4, roots: 2, risky: 1, unknownSource: 1, clean: 2, flagged: 2 });
+    // 来源不明 = 来源未知这一类要处理的 skill 数（缺 version 的 risky + 无来源登记的 thin），与问题分布、向导一致
+    expect(model.stats).toMatchObject({ total: 4, roots: 2, risky: 1, unknownSource: 2, clean: 2, flagged: 2, ok: 2 });
   });
+
+  it("findings is the sum of the kind counts shown in the UI", () => {
+    expect(model.stats.findings).toBe(model.kinds.reduce((n, k) => n + k.count, 0));
+  });
+
 
   it("only the missing-version item of the unknown-source plan is writable", () => {
     const plan = model.plans.unk;

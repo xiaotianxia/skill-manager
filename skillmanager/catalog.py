@@ -49,13 +49,13 @@ RULES: dict[str, dict[str, str]] = {
         "title": "同名冲突",
         "impact": "同名 skill 会让调用落到错误的实现上。",
         "fix_mode": FIX_MANUAL,
-        "fix_hint": "保留一个，其余重命名或删除。",
+        "fix_hint": "保留一个，其余重命名或删除。两份时可在治理向导里选保留哪一个，另一个会先备份再停用（可恢复）。",
     },
     "version-conflict": {
         "title": "版本冲突",
         "impact": "同名 skill 存在多个版本，运行结果可能不一致。",
         "fix_mode": FIX_MANUAL,
-        "fix_hint": "锁定唯一版本，删除旧版。",
+        "fix_hint": "锁定唯一版本，删除旧版。可在治理向导里选保留哪一个，另一个会先备份再停用（可恢复）。",
     },
     "duplicate-description": {
         "title": "功能重复",

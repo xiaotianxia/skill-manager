@@ -177,7 +177,7 @@ def _scan_result(skills, issues, slim: bool, payload: dict[str, Any]) -> dict[st
 
 # 写盘后 skill 从原位置消失的动作；其余动作只消掉对应的那条问题
 _REMOVES = frozenset({"disable-skill", "disable-flagged", "remove-link"})
-_ACTION_RULE = {a: r for r, a in RULE_ACTIONS.items()}
+_ACTION_RULE = {a: r for r, a in reversed(list(RULE_ACTIONS.items()))}  # 一个动作对应多条规则时取第一条
 _ACTION_RULE["strip-hidden"] = "hidden-behavior"  # 删除涉嫌语句：消掉问题，skill 还在
 _ACTION_RULE["trust-hidden"] = "hidden-behavior"  # 标记为信任：只消掉这个 skill 的夹带行为问题，文件不动
 

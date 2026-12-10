@@ -149,6 +149,8 @@ const HEALTH_TONE_S = 'var(--mint-s)';
 const TONE_VAR: Record<Kind, [string, string]> = {
   sec: ['var(--coral)', 'var(--coral-s)'],
   hid: ['var(--rose)', 'var(--rose-s)'],
+  fm: ['var(--teal)', 'var(--teal-s)'],
+  name: ['var(--indigo)', 'var(--indigo-s)'],
   brk: ['var(--orange)', 'var(--orange-s)'],
   weak: ['var(--blue)', 'var(--blue-s)'],
   unk: ['var(--slate)', 'var(--slate-s)'],

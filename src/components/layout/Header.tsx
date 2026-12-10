@@ -72,8 +72,9 @@ export function Header({ view, onView, counts, onToggleTheme, onBackups }: Props
       </nav>
 
       <div className="ctl">
-        <button type="button" id="bk" className="rb" title={t('bk.title')} onClick={onBackups}>
+        <button type="button" id="bk" className="rb rb-l" title={t('bk.title')} onClick={onBackups}>
           <HistoryIcon />
+          <span>{t('bk.short')}</span>
         </button>
         <button type="button" id="lang" className="rb" title={t('lang.title')} onClick={toggleLang}>
           {lang === 'zh' ? 'EN' : '中'}

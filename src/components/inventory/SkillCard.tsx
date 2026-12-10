@@ -2,7 +2,7 @@ import { memo } from 'react';
 import { KIND_TONE } from '../../domain/kinds';
 import type { SkillView } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
-import { GUIDES, originKindLabel, sourceLabel, sourceTailLabel } from '../../i18n/guides';
+import { GUIDES, originKindLabel } from '../../i18n/guides';
 import { lynxApi } from '../../api/client';
 import { useToast } from '../common/Toast';
 import { relTime } from '../../utils/reltime';
@@ -13,7 +13,7 @@ interface Props {
   onShowUsage: (skill: SkillView) => void;
 }
 
-/** 单个 skill 卡片。名称、描述、版本都来自磁盘，一律按普通文本渲染。 */
+/** 单个 skill 卡片。名称、描述、版本都来自磁盘，一律按普通文本渲染。来源就是所在分组，卡片上不再重复。 */
 function SkillCardInner({ skill, index, onShowUsage }: Props) {
   const { lang, t } = useI18n();
   const toast = useToast();
@@ -26,8 +26,7 @@ function SkillCardInner({ skill, index, onShowUsage }: Props) {
   const ref = typeof o.ref === 'string' && o.ref ? o.ref : null;
   const installedAt = typeof o.installed_at === 'string' && o.installed_at ? o.installed_at : null;
   const hasOriginDetail = Boolean(kindLabel || ref || installedAt);
-  const srcFull = sourceLabel(skill.source, lang);
-  const srcLabel = sourceTailLabel(skill.source, lang);
+  const ver = skill.version ? (/^v\d/i.test(skill.version) ? skill.version : `v${skill.version}`) : null;
 
   return (
     <article className={`sk s-${skill.status}${index >= 12 ? ' still' : ''}`} data-skill-id={skill.id} style={index < 12 ? { animationDelay: `${index * 40}ms` } : undefined}>
@@ -49,25 +48,6 @@ function SkillCardInner({ skill, index, onShowUsage }: Props) {
           ))}
         </div>
       )}
-      <div className="sk-m">
-        <div>
-          <label>{t('lbl.files')}</label>
-          <b>{skill.files}</b>
-        </div>
-        <div>
-          <label>{t('lbl.ver')}</label>
-          <b className={skill.version ? 'v2' : 'v2 z'}>{skill.version || t('none')}</b>
-        </div>
-        <div className="sk-src">
-          <label>{t('lbl.src')}</label>
-          <span className="srcs">
-            {/* 全局发现模式下来源可能是很长的真实路径；展示最后一段关键目录名，完整路径放 title 里悬浮查看 */}
-            <span className={`src-tag ${skill.source === 'claude-code' ? 'pi' : 'mg'}`} title={srcFull}>
-              {srcLabel}
-            </span>
-          </span>
-        </div>
-      </div>
       {hasOriginDetail && (
         <div className="sk-origin">
           <label>{t('lbl.install')}</label>
@@ -80,15 +60,22 @@ function SkillCardInner({ skill, index, onShowUsage }: Props) {
           )}
         </div>
       )}
-      <div className="sk-act">
-        <button type="button" className="sk-open" onClick={openDir}>
-          {t('sk.open')}
-        </button>
-        {skill.usage && (
-          <button type="button" className="sk-usage" onClick={() => onShowUsage(skill)}>
-            {t('usage.calls', { n: skill.usage.count })}
+      <div className="sk-f">
+        <span className="sk-meta">
+          {t('sk.files', { n: skill.files })}
+          {' · '}
+          <span className={ver ? undefined : 'z'}>{ver ?? t('sk.nover')}</span>
+        </span>
+        <div className="sk-act">
+          <button type="button" className="sk-open" onClick={openDir}>
+            {t('sk.open')}
           </button>
-        )}
+          {skill.usage && (
+            <button type="button" className="sk-usage" onClick={() => onShowUsage(skill)}>
+              {t('usage.calls', { n: skill.usage.count })}
+            </button>
+          )}
+        </div>
       </div>
     </article>
   );

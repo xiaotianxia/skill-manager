@@ -71,7 +71,7 @@ export function CategorySection({ category, skills, also, open, focusId, onToggl
   const rest = skills.length - shown.length;
 
   return (
-    <section className={`cat t-${category.tone}${open ? ' open' : ''}`}>
+    <section className={`cat t-${category.tone}${open ? ' open' : ''}${skills.length === 0 ? ' zero' : ''}`}>
       <button type="button" className="cah" aria-expanded={open} onClick={onToggle}>
         <span className="cb" />
         {/* 展示完整路径；放不下时省略中间部分，保留最后两段目录名。完整路径也放在 title 里悬浮查看 */}

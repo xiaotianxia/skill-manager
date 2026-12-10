@@ -22,7 +22,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       steps: [
         [`查看风险清单`, `Lynx 已静态扫描出 <code>curl | sh</code>、读 <code>~/.aws</code>、未知外发等危险模式。`],
         [`逐项复核`, `确认每个 skill 的权限清单——它到底会碰你哪些文件、连哪些主机。`],
-        [`禁用或隔离`, `高风险 skill 先禁用，需要时再放行。全程只读，改动由你确认。`],
+        [`禁用或隔离`, `高风险 skill 先禁用，需要时再放行。改动前自动备份，每一步由你确认。`],
       ],
     },
     en: {
@@ -33,7 +33,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       steps: [
         [`Review the list`, `Lynx already scanned <code>curl | sh</code>, <code>~/.aws</code> reads, unknown egress, and more.`],
         [`Verify each`, `Confirm the permission profile — which files it touches, which hosts it calls.`],
-        [`Disable or isolate`, `Disable high-risk skills first. Read-only throughout, changes on your confirm.`],
+        [`Disable or isolate`, `Disable high-risk skills first, re-enable when needed. Everything is backed up first, and each change waits for your confirm.`],
       ],
     },
   },
@@ -159,7 +159,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
   },
   dup: {
     zh: {
-      title: `重复`,
+      title: `功能撞车`,
       desc: `功能高度相似，模型可能选错`,
       why: `模型可能选错`,
       cta: `查看 {n} 组重复`,
@@ -170,7 +170,7 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       ],
     },
     en: {
-      title: `Duplicate`,
+      title: `Overlapping`,
       desc: `too similar, model may pick wrong`,
       why: `model may pick wrong`,
       cta: `Review {n} groups`,
@@ -178,6 +178,54 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
         [`Alias vs real dupe`, `Aliases route on purpose (<code>lark-minutes → lark-meeting</code>) — keep them. Merge only real dupes.`],
         [`Impact check`, `Which skills depend on it? Check the graph first.`],
         [`Pick one to keep`, `Keep one per group; the other is backed up first, then disabled. Restore it from backups any time.`],
+      ],
+    },
+  },
+  fm: {
+    zh: {
+      title: `无法解析`,
+      desc: `SKILL.md 的 frontmatter 损坏，很可能根本加载不了`,
+      why: `加载失败`,
+      cta: `查看 {n} 个文件`,
+      steps: [
+        [`打开文件`, `点开对应的 <code>SKILL.md</code>，看开头那段 <code>---</code> 包起来的 YAML。`],
+        [`修正格式`, `常见原因是值里有冒号没加引号、缩进不齐，或缺少 <code>name</code> / <code>description</code>。`],
+        [`重新扫描`, `保存后重新扫描，能解析就会从这里消失。Lynx 不会替你改写这段内容。`],
+      ],
+    },
+    en: {
+      title: `Unparseable`,
+      desc: `SKILL.md frontmatter is broken, the skill likely won't load`,
+      why: `fails to load`,
+      cta: `Review {n} files`,
+      steps: [
+        [`Open the file`, `Open the <code>SKILL.md</code> and look at the YAML between the <code>---</code> lines.`],
+        [`Fix the format`, `Usually an unquoted colon, uneven indentation, or a missing <code>name</code> / <code>description</code>.`],
+        [`Rescan`, `Save and rescan; once it parses it drops off this list. Lynx won't rewrite it for you.`],
+      ],
+    },
+  },
+  name: {
+    zh: {
+      title: `同名冲突`,
+      desc: `同一个名字有多份内容不同的 skill，调用可能落到错的那份`,
+      why: `版本不一 · 调错实现`,
+      cta: `查看 {n} 组同名`,
+      steps: [
+        [`看清两份的区别`, `每组列出两份的版本和所在目录，版本不同的是「版本冲突」。`],
+        [`决定留哪一份`, `通常保留版本更新、来源可追溯的那份。`],
+        [`停用另一份`, `另一份会先备份再停用，可在备份里恢复。两份都有用时，改掉其中一份的名字。`],
+      ],
+    },
+    en: {
+      title: `Name clash`,
+      desc: `several different skills share one name, calls may hit the wrong one`,
+      why: `versions differ · wrong impl`,
+      cta: `Review {n} groups`,
+      steps: [
+        [`Compare the copies`, `Each group shows both copies' version and folder; differing versions are a version conflict.`],
+        [`Pick a keeper`, `Usually the newer one with a traceable source.`],
+        [`Disable the other`, `The other is backed up first, then disabled. Restore it any time. If both are needed, rename one.`],
       ],
     },
   },
@@ -192,6 +240,8 @@ export const WIZARD_ACTIONS: Record<Kind, Record<Lang, readonly string[]>> = {
   unk: { zh: [`补 version`, `跳过`], en: [`Add version`, `Skip`] },
   out: { zh: [`快进升级`, `保留本地`, `跳过`], en: [`Fast-forward`, `Keep local`, `Skip`] },
   dup: { zh: [`保留前者`, `保留后者`, `都保留`], en: [`Keep first`, `Keep second`, `Keep both`] },
+  fm: { zh: [`手动修复`, `跳过`], en: [`Fix by hand`, `Skip`] },
+  name: { zh: [`保留前者`, `保留后者`, `都保留`], en: [`Keep first`, `Keep second`, `Keep both`] },
 };
 
 const SOURCE_LABELS: Record<string, Record<Lang, string>> = {

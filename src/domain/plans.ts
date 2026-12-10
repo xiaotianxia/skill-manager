@@ -147,6 +147,28 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
         text: `description: ${oneLine(desc, 120)}`,
         at: { anchor: "description", label: "description", name: mainFileName(sk?.path) },
       });
+  } else if (kind === "fm") {
+    // 引擎不改写损坏的 frontmatter：只指出文件，由用户手动修
+    item.locked = true;
+    item.defaultChoice = 1;
+    const sk = skills.get(issue.skill_ids[0] ?? "");
+    const file = mainFileName(sk?.path);
+    item.diff.push({ sign: "-", text: `${file}: ${issue.message}`, at: hitTarget(file, 1) });
+  } else if (kind === "name") {
+    // 同名冲突 / 版本冲突：两份内容不同的同名 skill，选一份保留，另一份先备份再停用。默认都保留
+    item.defaultChoice = 2;
+    item.name = issue.skills[0] ?? item.name;
+    const [a, b] = issue.skill_ids;
+    const sa = a ? skills.get(a) : undefined;
+    const sb = b ? skills.get(b) : undefined;
+    if (issue.skill_ids.length === 2 && a && b && sa && sb) {
+      const label = (s: ScanSkill) => `${s.name}${s.version ? ` v${s.version}` : ""} · ${s.source}`;
+      item.pair = { ids: [a, b], names: [label(sa), label(sb)] };
+      item.fixable = true;
+      if (issue.suggestion) item.evidence = `${issue.message}；${issue.suggestion}`;
+    } else {
+      item.locked = true; // 三份以上同名，没法用「保留前者 / 后者」表达，只预览
+    }
   } else if (kind === "dup") {
     item.defaultChoice = 2; // 都保留：重复判断有误报，默认不动
     const [a, b] = issue.skill_ids;

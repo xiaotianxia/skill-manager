@@ -75,6 +75,8 @@ export interface PriorityItem {
   /** 这一项对应的 skill id（去重、联动高亮都按它，skillName 可能重名） */
   id: string;
   skillName: string;
+  /** 所在来源目录：不同目录下有同名 skill 时用来区分 */
+  source: string;
   /** 这条问题涉及的全部 skill id（含 skillName 对应的）：悬浮时在石堆里亮起 */
   skillIds: string[];
   kind: Kind;
@@ -88,6 +90,8 @@ export interface Stats {
   roots: number;
   clean: number;
   flagged: number;
+  /** 状态为「正常」的 skill 数（与全部技能页的筛选一致） */
+  ok: number;
   risky: number;
   unknownSource: number;
 }
@@ -191,10 +195,12 @@ export function buildModel(scan: ScanResult): Model {
     tone: CATEGORY_TONES[i % CATEGORY_TONES.length],
   }));
 
+  // 每类的数 = 向导里要逐项处理的条数（来源未知按 skill 合并）：看板、问题分布、待处理页、向导四处才对得上
+  const plans = buildPlans(issues, scan.skills);
   const kinds: KindSummary[] = KINDS.map((kind) => ({
     kind,
     tone: KIND_TONE[kind],
-    count: issues.filter((i) => RULE_KIND[i.rule] === kind).length,
+    count: plans[kind]?.items.length ?? issues.filter((i) => RULE_KIND[i.rule] === kind).length,
   })).filter((k) => k.count > 0);
 
   const ranked = issues
@@ -204,6 +210,7 @@ export function buildModel(scan: ScanResult): Model {
         SEVERITY_RANK[a.issue.severity] - SEVERITY_RANK[b.issue.severity] ||
         KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind),
     );
+  const srcOf = new Map(scan.skills.map((s) => [s.id, s.source] as const));
   const seen = new Set<string>();
   const priority: PriorityItem[] = [];
   for (const { issue, kind } of ranked) {
@@ -214,7 +221,15 @@ export function buildModel(scan: ScanResult): Model {
     if (kind !== "sec" && kind !== "hid" && priority.length >= PRIORITY_MIN) continue;
     if (priority.length >= PRIORITY_MAX) break;
     seen.add(id);
-    priority.push({ id, skillName: name, skillIds: [...issue.skill_ids], kind, tone: KIND_TONE[kind], message: issue.message });
+    priority.push({
+      id,
+      skillName: name,
+      source: srcOf.get(id) ?? "",
+      skillIds: [...issue.skill_ids],
+      kind,
+      tone: KIND_TONE[kind],
+      message: issue.message,
+    });
   }
 
   const total = skills.length;
@@ -222,10 +237,6 @@ export function buildModel(scan: ScanResult): Model {
   const breakdown = scoreSigs(sigsOfScan(scan), total);
   const health = breakdown.health;
 
-  const unknown = new Set<string>();
-  for (const issue of issues) {
-    if (issue.rule === "unknown-source") issue.skill_ids.forEach((id) => unknown.add(id));
-  }
 
   return {
     skills,
@@ -234,17 +245,19 @@ export function buildModel(scan: ScanResult): Model {
     priority,
     stats: {
       total,
-      findings: scan.issue_count ?? issues.length,
+      // 只数界面上归了类的问题；sibling-overlap 等只在扫描报告里提示的不算
+      findings: kinds.reduce((n, k) => n + k.count, 0),
       roots: new Set(scan.skills.map((s) => dirname(s.path))).size,
       clean: skills.filter((s) => s.kinds.length === 0).length,
       flagged: skills.filter((s) => s.kinds.length > 0).length,
       risky: skills.filter((s) => s.kinds.includes("sec")).length,
-      unknownSource: unknown.size,
+      ok: skills.filter((s) => s.status === "ok").length,
+      unknownSource: kinds.find((k) => k.kind === "unk")?.count ?? 0,
     },
     health,
     level: levelOf(health),
     breakdown,
     trend: buildTrend(scan.history),
-    plans: buildPlans(issues, scan.skills),
+    plans,
   };
 }

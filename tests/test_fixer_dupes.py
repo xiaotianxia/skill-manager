@@ -100,3 +100,24 @@ def test_disabling_a_symlink_only_removes_the_link(home):
     assert r.status == APPLIED
     assert not os.path.lexists(d / "beta")
     assert (real / "SKILL.md").is_file()  # 真身没动
+
+
+@pytest.mark.parametrize("rule", ["same-name", "version-conflict"])
+def test_same_name_pair_disables_chosen_one_and_keeps_other(home, rule):
+    """同名冲突 / 版本冲突和功能重复走同一套停用：指定停用哪一份，另一份保留，可恢复。"""
+    d = home / "skills"
+    d.mkdir()
+    for sub, ver in (("a", "1.0.0"), ("b", "2.0.0")):
+        p = d / sub / "tool"
+        p.mkdir(parents=True)
+        (p / "SKILL.md").write_text(f"---\nname: tool\ndescription: x {sub}\nversion: {ver}\n---\n", encoding="utf-8")
+    skills = scan_skill_dir(d / "a", "a") + scan_skill_dir(d / "b", "b")
+    ia, ib = (s.id for s in skills)
+    issue = Issue(rule=rule, severity=WARN, message="same", skills=["tool", "tool"], skill_ids=[ia, ib])
+    fixer = Fixer(skills, [issue], backup_dir=home / "bk")
+    [r] = fixer.apply(skill_ids={ib}, rules={rule})
+    assert r.status == APPLIED and r.action == "disable-skill"
+    assert not (d / "b" / "tool").exists()
+    assert (d / "a" / "tool" / "SKILL.md").is_file()
+    assert _restore(home, fixer)["results"][0]["status"] == "restored"
+    assert (d / "b" / "tool" / "SKILL.md").is_file()

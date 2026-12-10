@@ -47,11 +47,8 @@ export interface HealthTrend {
   points: TrendPoint[];
   /** 近 30 天的治理次数，满 TREND_MIN_GOV 次才显示趋势 */
   govCount: number;
-  /**
-   * 环比基准。basis=day：今天之前最后一次记录；
-   * basis=gov：今天有治理动作（修复 / 收拢 / 恢复备份）时，最近一次治理之前的那条记录，治理完马上能看到效果。
-   */
-  prev: { day: string; at: string; basis: 'day' | 'gov'; breakdown: Breakdown; rules: string } | null;
+  /** 环比基准：最新一条记录的上一条（不管是扫描还是治理），只有一条记录时为 null */
+  prev: { day: string; at: string; breakdown: Breakdown; rules: string } | null;
   /** 基准和最新一次记录的检查规则不同 */
   ruleChanged: boolean;
 }
@@ -84,7 +81,7 @@ export function sigsOfScan(scan: ScanResult): Sig[] {
   return [...groups.values()];
 }
 
-/** 只看治理页的 6 类问题；同样严重时归到 KINDS 里靠前的那类 */
+/** 只看治理页归了类的问题；同样严重时归到 KINDS 里靠前的那类 */
 function worstOf(pairs: Array<[string, string]>): { rank: number; kind: Kind } | null {
   let best: { rank: number; kind: Kind } | null = null;
   for (const [rule, sev] of pairs) {
@@ -130,19 +127,16 @@ export function buildTrend(history: HealthSnapshot[] | undefined, now: Date = ne
     .filter((e) => e && typeof e.at === 'string' && !Number.isNaN(Date.parse(e.at)) && Array.isArray(e.sigs))
     .sort((a, b) => Date.parse(a.at) - Date.parse(b.at));
   if (entries.length === 0) return null;
-  const today = dayKey(now);
   const start = new Date(now);
   start.setDate(start.getDate() - (TREND_DAYS - 1));
   const from = dayKey(start);
 
   const points: TrendPoint[] = [];
   let govCount = 0;
-  let prev: HealthTrend['prev'] = null;
   for (let i = 0; i < entries.length; i++) {
     const e = entries[i];
     const day = dayKey(new Date(e.at));
     const breakdown = scoreSigs(e.sigs, e.total);
-    if (day < today) prev = { day, at: e.at, basis: 'day', breakdown, rules: e.rules };
     if (day < from) continue;
     if (e.reason !== 'scan') govCount += 1;
     points.push({
@@ -153,15 +147,11 @@ export function buildTrend(history: HealthSnapshot[] | undefined, now: Date = ne
       rule: i > 0 && e.rules !== entries[i - 1].rules,
     });
   }
-  // 今天有治理动作：改为和最近一次治理之前的那条记录比
-  for (let i = entries.length - 1; i > 0; i--) {
-    const e = entries[i];
-    if (dayKey(new Date(e.at)) !== today) break;
-    if (e.reason === 'scan') continue;
-    const b = entries[i - 1];
-    prev = { day: dayKey(new Date(b.at)), at: b.at, basis: 'gov', breakdown: scoreSigs(b.sigs, b.total), rules: b.rules };
-    break;
-  }
+  // 较上次：和最新一条记录的上一条比
+  const b = entries.length >= 2 ? entries[entries.length - 2] : null;
+  const prev: HealthTrend['prev'] = b
+    ? { day: dayKey(new Date(b.at)), at: b.at, breakdown: scoreSigs(b.sigs, b.total), rules: b.rules }
+    : null;
   const last = entries[entries.length - 1];
   return { points: points.slice(-TREND_MAX_POINTS), govCount, prev, ruleChanged: prev !== null && prev.rules !== last.rules };
 }

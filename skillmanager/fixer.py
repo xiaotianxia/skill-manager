@@ -45,6 +45,9 @@ RULE_ACTIONS = {
     "broken-symlink": "remove-link",
     "double-hop-symlink": "relink",
     "duplicate-description": "disable-skill",
+    # 同名冲突 / 版本冲突：和功能重复一样，由调用方用 skill_ids 指定停用哪一份，另一份必须保留
+    "same-name": "disable-skill",
+    "version-conflict": "disable-skill",
     "hidden-behavior": "disable-flagged",
 }
 DEFAULT_RULES = frozenset({"missing-version"})

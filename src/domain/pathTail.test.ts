@@ -8,5 +8,6 @@ describe('splitPathTail', () => {
   it('短路径和非路径不切', () => {
     expect(splitPathTail('/foo/skills')).toBeNull();
     expect(splitPathTail('Claude Code')).toBeNull();
+    expect(splitPathTail('~/.agents/skills')).toBeNull();
   });
 });

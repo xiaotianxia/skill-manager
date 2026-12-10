@@ -112,13 +112,9 @@ export function HealthRing({ health, level, active, breakdown, trend }: Props) {
   const swatch = (tone: string) => <i className="hr-sw" style={{ background: `var(--${tone})` }} />;
 
   const prev = trend?.prev ?? null;
-  // 和治理前那次扫描比时写「上次」，和前几天比时写日期
-  const prevName = prev ? (prev.basis === 'gov' ? t('ring.gov') : nameDay(prev.day)) : '';
-  const prevFoot = prev
-    ? prev.basis === 'gov'
-      ? t('ring.d.foot.gov', { date: nameDay(prev.day), time: fmtTime(prev.at) })
-      : t('ring.d.foot', { date: fmtDay(prev.day) })
-    : '';
+  // 一律和上一条记录比：标题写「上次」，底部注明上次是什么时候
+  const prevName = prev ? t('ring.gov') : '';
+  const prevFoot = prev ? t('ring.d.foot.gov', { date: nameDay(prev.day), time: fmtTime(prev.at) }) : '';
   const prevScore = prev ? prev.breakdown.health : null;
   const delta = prevScore === null ? 0 : health - prevScore;
   const tone = prevScore === null ? null : trend?.ruleChanged ? 'rule' : delta > 0 ? 'up' : delta < 0 ? 'dn' : 'eq';
@@ -257,7 +253,6 @@ export function HealthRing({ health, level, active, breakdown, trend }: Props) {
     const X = (i: number) => SW - 2 - step / 2 - (n - 1 - i) * step;
     const top = (v: number) => Math.min(SH - 5, SH - 5 - ((v - lo) / (hi - lo)) * (SH - 9));
     const tone = (f: number) => `rgb(${Math.round(47 - 47 * f)},${Math.round(107 + 87 * f)},255)`;
-    const change = vals[n - 1] - vals[0];
     const onMove = (e: ReactMouseEvent<SVGSVGElement>) => {
       const r = e.currentTarget.getBoundingClientRect();
       const x = ((e.clientX - r.left) / r.width) * SW;
@@ -294,7 +289,6 @@ export function HealthRing({ health, level, active, breakdown, trend }: Props) {
             );
           })}
         </svg>
-        <b className={change > 0 ? 'up' : change < 0 ? 'dn' : 'eq'}>{signed(change)}</b>
       </div>
     );
   })();
@@ -359,17 +353,12 @@ export function HealthRing({ health, level, active, breakdown, trend }: Props) {
       </div>
       <div className="hr-row">
         <span className="badge">{t(`badge.${level}`)}</span>
-        {prev && deltaTip && (
+        {/* 和上次比分数没变就不显示 */}
+        {prev && deltaTip && delta !== 0 && (
           <span className={`hr-dl ${tone}`} onMouseMove={(e) => show(e, deltaTip)} onMouseLeave={hide}>
             {delta > 0 ? '\u2191' : delta < 0 ? '\u2193' : '\u00b1'} {Math.abs(delta)}
             <small>
-              {trend?.ruleChanged
-                ? t('ring.vs.rule')
-                : prev.basis === 'gov'
-                  ? t('ring.vs.gov')
-                  : prev.day === yesterday
-                  ? t('ring.vs.yday')
-                  : t('ring.vs.date', { date: fmtDay(prev.day) })}
+              {trend?.ruleChanged ? t('ring.vs.rule') : t('ring.vs.gov')}
             </small>
           </span>
         )}

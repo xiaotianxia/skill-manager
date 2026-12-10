@@ -56,7 +56,7 @@ describe('buildTrend', () => {
   });
   const crit = (n: number): Sig[] => [[[['security-risk', 'critical']], n]];
 
-  it('每条记录一个点，带治理事件和规则更新；环比基准是今天之前最后一次', () => {
+  it('每条记录一个点，带治理事件和规则更新；环比基准是上一条记录', () => {
     const t = buildTrend([snap(at(1), []), snap(at(5), crit(1)), snap(at(7), [], 'fix'), snap(at(8), crit(2), 'scan', 'r2')], now)!;
     expect(t.points.map((p) => [p.day, p.score])).toEqual([
       ['2026-12-01', 100],
@@ -93,22 +93,21 @@ describe('buildTrend', () => {
     expect(t.points.filter((p) => p.events.length).map((p) => p.at)).toEqual([4, 8, 12, 16, 20].map((i) => list[i].at));
   });
 
-  it('今天有治理动作：和最近一次治理之前的那条记录比，之后的普通扫描不改基准', () => {
+  it('较上次：不管上一条是扫描还是治理、是不是同一天，都和紧挨着的上一条比', () => {
     const t = buildTrend(
       [snap(at(7), crit(3)), snap(at(8, 9), crit(2)), snap(at(8, 11), crit(1), 'fix'), snap(at(8, 13), crit(1))],
       now,
     )!;
-    expect(t.prev?.basis).toBe('gov');
-    expect(t.prev?.at).toBe(at(8, 9));
-    expect(t.prev?.breakdown.health).toBe(80);
+    expect(t.prev?.at).toBe(at(8, 11));
+    expect(t.prev?.breakdown.health).toBe(90);
+    const g = buildTrend([snap(at(7), crit(3)), snap(at(8, 11), crit(1), 'hub')], now)!;
+    expect(g.prev?.day).toBe('2026-12-07');
+    expect(g.prev?.breakdown.health).toBe(70);
   });
 
-  it('今天第一条就是治理：和它之前那条（昨天）比；今天没有治理还是和昨天比', () => {
-    const g = buildTrend([snap(at(7), crit(3)), snap(at(8, 11), crit(1), 'hub')], now)!;
-    expect(g.prev?.basis).toBe('gov');
-    expect(g.prev?.day).toBe('2026-12-07');
-    const d = buildTrend([snap(at(7), crit(3)), snap(at(8, 9), crit(2)), snap(at(8, 11), crit(1))], now)!;
-    expect(d.prev?.basis).toBe('day');
-    expect(d.prev?.day).toBe('2026-12-07');
+  it('只有一条记录时没有比较基准', () => {
+    const t = buildTrend([snap(at(8), crit(1))], now)!;
+    expect(t.prev).toBeNull();
+    expect(t.ruleChanged).toBe(false);
   });
 });

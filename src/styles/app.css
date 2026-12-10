@@ -581,7 +581,7 @@ body{background:var(--bg)!important}
 .tip.sk-tip.is-hint{pointer-events:none;max-width:min(260px,calc(100vw - 16px))}
 .is-hint .tn{display:flex;align-items:center;gap:8px;word-break:normal}
 .is-hint .tn .dc{flex:none;width:9px;height:9px;border-radius:50%;background:var(--c)}
-.is-hint .ib{height:6px;border-radius:99px;background:rgba(255,255,255,.16);margin-top:10px;overflow:hidden}
+.is-hint .ib{height:1px;border-radius:99px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.28) 20%,rgba(255,255,255,.28) 80%,transparent);margin-top:12px;overflow:hidden}
 .is-hint .ib i{display:block;height:100%;border-radius:inherit;background:var(--c)}
 .is-hint .im{display:flex;justify-content:space-between;gap:16px;margin-top:6px;font:600 11.5px var(--fm);font-variant-numeric:tabular-nums}
 .is-hint .im span{font:inherit}
@@ -854,3 +854,65 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 [data-chrome=overlay] .ctl{gap:8px}
 [data-chrome=overlay] .rb{width:32px;height:32px}
 }
+
+/* ===== 界面评审调整：能点的才有悬浮动效、数字口径统一后的展示、列表更紧凑 ===== */
+.k:not(.go):hover{transform:none}
+button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;width:100%}
+.k.go:hover{transform:translateY(-3px)}
+.k.go:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+/* 问题分布：占比线放到格子底边，不再压在文字上 */
+.ir-fill::after{top:auto;bottom:0;left:0;height:3px;width:calc(var(--p,0)*1%);border-radius:0 99px 99px 0}
+/* 优先处理：可点；说明只留一行；底部淡出提示还能往下滚 */
+.pr{cursor:pointer}
+.pr>div{min-width:0}
+.pr em{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pr b small{font:500 11px var(--fb);color:var(--ink3);margin-left:6px}
+.pr:focus-visible{outline:2px solid var(--ink);outline-offset:-2px;border-radius:14px}
+#v-dash .fillc .plist{padding-bottom:22px;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 26px),transparent)}
+/* 页面标题：和说明并成一行，省下列表的高度 */
+.page-h,.gov-h{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+.page-h h2,.gov-h h2{font-size:22px}
+.page-h p,.gov-h p{margin-top:0;font-size:13px}
+.gov-h{margin-bottom:14px}
+.tools{margin-top:12px}
+/* 全部技能：筛选带数量，「全部展开」是文字按钮，分组标题缩小，空分组降级 */
+.chip .n{font:700 11px var(--fd);opacity:.55;margin-left:2px}
+.tools .xall{margin-left:auto;background:none;border:0;color:var(--ink2);font:600 13px var(--fb);cursor:pointer;padding:8px 4px}
+.tools .xall:hover{color:var(--blue)}
+.cat{margin-top:8px}
+.cah{padding:7px 12px 7px 12px;border-radius:16px;gap:10px}
+.cah h3{font-size:15px}
+.cah .cb{width:14px;height:14px;border-radius:5px;box-shadow:0 4px 8px -4px var(--c)}
+.cv{width:26px;height:26px}
+.cat.zero .cah{box-shadow:none;background:transparent;border-style:dashed;padding-top:4px;padding-bottom:4px}
+.cat.zero .cah h3{font-size:13px;font-weight:600;color:var(--ink2)}
+.cat.zero .cb{opacity:.35}
+/* 技能卡片：保持瀑布流（多列紧凑排列）；状态只留标签；文件数和版本并成一行放到按钮左边 */
+.sk::before{display:none}
+.sk-f{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:auto;padding:10px 14px 12px 18px;border-top:1px dashed var(--line)}
+.sk-meta{font-size:12px;color:var(--ink3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sk-meta .z{opacity:.7}
+.sk-f .sk-act{flex:none;margin:0;padding:0;border:0}
+/* 待处理：步骤说明缩小，下面列出涉及的 skill */
+.ih{padding:10px 20px 10px 12px}
+.steps{gap:8px}
+.steps li{padding:12px 14px;border-radius:14px}
+.steps .sn{margin-bottom:6px;padding:2px 9px;font-size:11px}
+.steps h4{font-size:13.5px;margin-bottom:3px}
+.steps p{font-size:12px;line-height:1.55}
+.aff{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;font-size:12px;color:var(--ink3)}
+.aff button{font:500 12px var(--fm);background:var(--cs);color:var(--ink);border:0;border-radius:8px;padding:3px 8px;cursor:pointer;transition:background .2s,color .2s}
+.aff button:hover{background:var(--c);color:#fff}
+.aff em{font-style:normal}
+.cta{margin-top:12px}
+/* 顶栏备份按钮带文字 */
+.rb.rb-l{width:auto;padding:0 12px;display:inline-flex;align-items:center;gap:6px;font:600 12.5px var(--fb)}
+.rb.rb-l svg{width:16px;height:16px}
+/* 同名 skill 的来源标注过长时省略，不折行 */
+.pr b{display:flex;align-items:baseline;min-width:0;white-space:nowrap}
+.pr b small{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.aff button{max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 新增两类问题的配色：无法解析（青）、同名冲突（靛） */
+:root{--teal:#0E9FB5;--teal-s:#D3F3F7;--indigo:#5B5BD6;--indigo-s:#E4E4FB}
+[data-theme=dark]{--teal-s:#0D3540;--indigo-s:#24245A}
+.t-teal{--c:var(--teal);--cs:var(--teal-s)}.t-indigo{--c:var(--indigo);--cs:var(--indigo-s)}

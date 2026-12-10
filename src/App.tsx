@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { useToast } from './components/common/Toast';
 import { Governance } from './components/governance/Governance';
-import { Inventory } from './components/inventory/Inventory';
+import { Inventory, type Filter as InvFilter } from './components/inventory/Inventory';
 import { FitStage } from './components/layout/FitStage';
 import { Header } from './components/layout/Header';
 import { UsagePanel } from './components/inventory/UsagePanel';
@@ -36,6 +36,9 @@ export default function App() {
   const [usageSkill, setUsageSkill] = useState<SkillView | null>(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [hubMergeOpen, setHubMergeOpen] = useState(false);
+  // 跳到「全部技能」：定位某个 skill / 带上状态筛选。n 递增，同一个目标再点一次也会重新生效
+  const [invFocus, setInvFocus] = useState<{ id: string; n: number } | null>(null);
+  const [invPreset, setInvPreset] = useState<{ filter: InvFilter; n: number } | null>(null);
 
   const changeView = useCallback((next: View) => {
     setView(next);
@@ -54,6 +57,19 @@ export default function App() {
       );
     }
   }, []);
+
+  const locate = useCallback((id: string) => {
+    setView('inv');
+    setInvFocus((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
+  }, []);
+
+  const goInventory = useCallback(
+    (filter: InvFilter) => {
+      changeView('inv');
+      setInvPreset((prev) => ({ filter, n: (prev?.n ?? 0) + 1 }));
+    },
+    [changeView],
+  );
 
   const toggleKind = useCallback((kind: Kind) => {
     setOpenKinds((prev) => {
@@ -113,11 +129,13 @@ export default function App() {
         <main className={view === 'dash' ? 'fit' : undefined}>
           {model ? (
             <>
-              <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} />
+              <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} onInventory={goInventory} onLocate={locate} />
               <Inventory
                 skills={model.skills}
                 categories={model.categories}
                 active={view === 'inv'}
+                focus={invFocus}
+                preset={invPreset}
                 onShowUsage={setUsageSkill}
               />
               <Governance
@@ -128,6 +146,9 @@ export default function App() {
                 onRun={runKind}
                 onHub={() => setHubMergeOpen(true)}
                 hubCount={model.skills.filter((s) => s.installCount > 1).length}
+                plans={model.plans}
+                skills={model.skills}
+                onLocate={locate}
               />
             </>
           ) : (

@@ -1,11 +1,16 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Kind } from '../../domain/kinds';
-import type { KindSummary } from '../../domain/model';
+import type { KindSummary, SkillView } from '../../domain/model';
+import type { WizardPlan } from '../../domain/plans';
 import { useI18n } from '../../i18n/I18nProvider';
-import { useToast } from '../common/Toast';
+import { sourceTailLabel } from '../../i18n/guides';
 import { cssVars } from '../common/cssVars';
+import { ChevronIcon } from '../common/Icons';
 import { loadHubPlan } from '../../api/hubPlanCache';
-import { IssueCard } from './IssueCard';
+import { IssueCard, type Affected } from './IssueCard';
+
+/** 每类问题展开后列出的涉及 skill 个数 */
+const SAMPLES = 5;
 
 interface Props {
   kinds: KindSummary[];
@@ -17,40 +22,79 @@ interface Props {
   onHub: () => void;
   /** 可收拢候选组数（install_count > 1 的 skill 数），>0 时显示入口卡 */
   hubCount: number;
+  plans: Partial<Record<Kind, WizardPlan>>;
+  skills: SkillView[];
+  onLocate: (id: string) => void;
 }
 
-/** 治理页：按风险排序的问题类别，每类可展开查看处理步骤；顶部是独立的「重复安装」收拢入口 */
-export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, hubCount }: Props) {
-  const { t } = useI18n();
-  const toast = useToast();
+/** 治理页：按风险排序的问题类别，每类可展开查看处理步骤和涉及的 skill；「多份安装」不是风险，放在最后、默认收起 */
+export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, hubCount, plans, skills, onLocate }: Props) {
+  const { lang, t } = useI18n();
+  const [hubOpen, setHubOpen] = useState(false);
+  const total = kinds.reduce((n, k) => n + k.count, 0);
 
   // 进入治理页就预热一次收拢候选：引擎侧有短 TTL 缓存，真正点开向导时往往已经命中，
-  // 不用再等一轮全量扫描（实测单次扫描要 10+ 秒）。静默请求，失败也不提示——向导自己会重试并报错。
+  // 不用再等一轮全量扫描。静默请求，失败也不提示——向导自己会重试并报错。
   useEffect(() => {
     if (active && hubCount > 0) {
       loadHubPlan().catch(() => undefined);
     }
   }, [active, hubCount]);
 
+  // 每类列出前几个涉及的 skill；同名的带上来源目录区分
+  const samples = useMemo(() => {
+    const byId = new Map(skills.map((s) => [s.id, s] as const));
+    const out: Partial<Record<Kind, Affected[]>> = {};
+    for (const k of kinds) {
+      const picked = (plans[k.kind]?.items ?? []).slice(0, SAMPLES);
+      const seen = new Map<string, number>();
+      for (const it of picked) seen.set(it.name, (seen.get(it.name) ?? 0) + 1);
+      out[k.kind] = picked.map((it) => {
+        const src = byId.get(it.skillId)?.source;
+        const dup = (seen.get(it.name) ?? 0) > 1 && src;
+        return { id: it.skillId, label: dup ? `${it.name} · ${sourceTailLabel(src, lang)}` : it.name };
+      });
+    }
+    return out;
+  }, [kinds, plans, skills, lang]);
+
   return (
     <section className={active ? 'view on' : 'view'} id="v-gov">
       <div className="gov-h">
         <h2>{t('gov.h')}</h2>
-        <p>{t('gov.lead', { kinds: kinds.length })}</p>
+        <p>{t('gov.lead', { kinds: kinds.length, n: total })}</p>
       </div>
+      {kinds.length === 0 && hubCount === 0 && <div className="empty">{t('gov.empty')}</div>}
+      {kinds.map((k, i) => (
+        <IssueCard
+          key={k.kind}
+          kind={k.kind}
+          tone={k.tone}
+          count={k.count}
+          index={i}
+          open={openKinds.has(k.kind)}
+          affected={samples[k.kind] ?? []}
+          more={Math.max(0, k.count - SAMPLES)}
+          onToggle={() => onToggle(k.kind)}
+          onRun={() => onRun(k.kind)}
+          onLocate={onLocate}
+        />
+      ))}
       {hubCount > 0 && (
-        <article className="iss t-lilac open" id="iss-hub" style={cssVars({ '--i': 0 })}>
-          <div className="ih">
+        <article className={`iss t-lilac${hubOpen ? ' open' : ''}`} id="iss-hub" style={cssVars({ '--i': kinds.length })}>
+          <button type="button" className="ih" onClick={() => setHubOpen((o) => !o)}>
             <span className="in">{hubCount}</span>
             <span className="it">
               <b>{t('hm.card.t')}</b>
               <em>{t('hm.card.d')}</em>
             </span>
-          </div>
+            <span className="ch">
+              <ChevronIcon />
+            </span>
+          </button>
           <div className="ib">
             <div className="ibi">
               <div className="pad">
-                <p className="wlead">{t('hm.card.lead')}</p>
                 <div className="cta">
                   <button type="button" className="b-p" onClick={onHub}>
                     {t('hm.h')}
@@ -60,23 +104,6 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
             </div>
           </div>
         </article>
-      )}
-      {kinds.length === 0 && hubCount === 0 ? (
-        <div className="empty">{t('gov.empty')}</div>
-      ) : (
-        kinds.map((k, i) => (
-          <IssueCard
-            key={k.kind}
-            kind={k.kind}
-            tone={k.tone}
-            count={k.count}
-            index={i}
-            open={openKinds.has(k.kind)}
-            onToggle={() => onToggle(k.kind)}
-            onRun={() => onRun(k.kind)}
-            onLater={() => toast(t('later.t'))}
-          />
-        ))
       )}
     </section>
   );

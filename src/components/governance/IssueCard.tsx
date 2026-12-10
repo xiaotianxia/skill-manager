@@ -6,19 +6,29 @@ import { cssVars } from '../common/cssVars';
 import { ChevronIcon } from '../common/Icons';
 import { Rich } from '../common/Rich';
 
+/** 这类问题涉及的一个 skill：点它跳到卡片 */
+export interface Affected {
+  id: string;
+  label: string;
+}
+
 interface Props {
   kind: Kind;
   tone: Tone;
   count: number;
   index: number;
   open: boolean;
+  /** 前几个涉及的 skill */
+  affected: Affected[];
+  /** 没列出来的还有几个 */
+  more: number;
   onToggle: () => void;
   onRun: () => void;
-  onLater: () => void;
+  onLocate: (id: string) => void;
 }
 
-/** 一类问题：折叠标题 + 三步处理说明 + 进入向导的按钮 */
-export function IssueCard({ kind, tone, count, index, open, onToggle, onRun, onLater }: Props) {
+/** 一类问题：折叠标题 + 三步处理说明 + 涉及的 skill + 进入向导的按钮 */
+export function IssueCard({ kind, tone, count, index, open, affected, more, onToggle, onRun, onLocate }: Props) {
   const { lang, t } = useI18n();
   const g = GUIDES[kind][lang];
 
@@ -46,15 +56,21 @@ export function IssueCard({ kind, tone, count, index, open, onToggle, onRun, onL
                 </li>
               ))}
             </ol>
+            {affected.length > 0 && (
+              <div className="aff">
+                <span>{t('gov.aff')}</span>
+                {affected.map((a, j) => (
+                  <button key={`${a.id}-${j}`} type="button" title={t('gov.affTip')} onClick={() => onLocate(a.id)}>
+                    {a.label}
+                  </button>
+                ))}
+                {more > 0 && <em>{t('gov.affMore', { n: more })}</em>}
+              </div>
+            )}
             <div className="cta">
               <button type="button" className="b-p" onClick={onRun}>
                 {format(g.cta, { n: count })}
               </button>
-              {kind === 'sec' && (
-                <button type="button" className="b-g" onClick={onLater}>
-                  {t('later')}
-                </button>
-              )}
             </div>
           </div>
         </div>

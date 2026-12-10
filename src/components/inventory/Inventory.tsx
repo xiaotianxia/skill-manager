@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n/I18nProvider';
 import { SearchIcon } from '../common/Icons';
 import { CategorySection, type AlsoItem } from './CategorySection';
 
-type Filter = 'all' | SkillStatus;
+export type Filter = 'all' | SkillStatus;
 const FILTERS: Filter[] = ['all', 'ok', 'warn', 'bad'];
 
 /** 搜索/筛选命中不超过这个数，就自动展开所有命中的分组；超过了仍按用户手动展开的来 */
@@ -17,6 +17,8 @@ interface Props {
   active: boolean;
   /** 从别处跳进来要定位的 skill */
   focus?: { id: string; n: number } | null;
+  /** 从概览的指标卡跳进来时带的状态筛选；n 递增，同一个筛选再点一次也生效 */
+  preset?: { filter: Filter; n: number } | null;
   onShowUsage: (skill: SkillView) => void;
 }
 
@@ -29,7 +31,7 @@ function initialExpanded(skills: SkillView[], categories: Category[]): Set<strin
 }
 
 /** 总览页：搜索 + 状态筛选 + 按来源分组。分组默认只展开最需要关注的两个，卡片分页渲染。 */
-export function Inventory({ skills, categories, active, focus, onShowUsage }: Props) {
+export function Inventory({ skills, categories, active, focus, preset, onShowUsage }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -48,6 +50,17 @@ export function Inventory({ skills, categories, active, focus, onShowUsage }: Pr
 
   // 预先把名称和描述转成小写，搜索时不用每次对几千条重复 toLowerCase
   const haystack = useMemo(() => skills.map((s) => `${s.name}\n${s.description}`.toLowerCase()), [skills]);
+
+  // 筛选按钮上的数：按当前搜索词算，切换筛选时数字不跟着变
+  const statusCounts = useMemo(() => {
+    const c: Record<Filter, number> = { all: 0, ok: 0, warn: 0, bad: 0 };
+    skills.forEach((s, i) => {
+      if (q && !haystack[i].includes(q)) return;
+      c.all += 1;
+      c[s.status] += 1;
+    });
+    return c;
+  }, [skills, haystack, q]);
 
   // 一次遍历按来源分桶；以前是每个分组各自把全部 skill 过滤一遍（分组数 × 总条数）
   const { groups, matched } = useMemo(() => {
@@ -78,7 +91,9 @@ export function Inventory({ skills, categories, active, focus, onShowUsage }: Pr
           category,
           skills: bySource.get(category.key) ?? [],
           also: alsoBy.get(category.key) ?? [],
-        })),
+        }))
+        // 自己一个都没有、只是「另有 N 个在其他分组」的目录排到最后
+        .sort((a, b) => Number(a.skills.length === 0) - Number(b.skills.length === 0)),
       matched: count,
     };
   }, [skills, haystack, categories, q, filter]);
@@ -122,6 +137,12 @@ export function Inventory({ skills, categories, active, focus, onShowUsage }: Pr
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focus]);
 
+  useEffect(() => {
+    if (!preset) return;
+    setQuery('');
+    setFilter(preset.filter);
+  }, [preset]);
+
   const allOpen = groups.length > 0 && groups.every((g) => isOpen(g.category.key));
 
   const toggle = (key: string) => {
@@ -157,10 +178,11 @@ export function Inventory({ skills, categories, active, focus, onShowUsage }: Pr
             <button key={f} type="button" className={`chip ${f}${filter === f ? ' on' : ''}`} onClick={() => setFilter(f)}>
               {f !== 'all' && <i />}
               {t(`f.${f}`)}
+              <span className="n">{statusCounts[f]}</span>
             </button>
           ))}
         </div>
-        <button type="button" className="chip x" onClick={toggleAll}>
+        <button type="button" className="xall" onClick={toggleAll}>
           {t(allOpen ? 'xall.c' : 'xall.o')}
         </button>
       </div>

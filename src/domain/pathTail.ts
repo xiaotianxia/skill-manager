@@ -8,7 +8,8 @@ export function splitPathTail(text: string, n = 2): [string, string] | null {
   let idx = text.length;
   for (let k = 0; k < n; k++) {
     idx = text.lastIndexOf('/', idx - 1);
-    if (idx <= 0) return null;
+    // 头部只剩「~」这样一个字符时不切：否则头部的最小宽度会在「~」和后半段之间撑出一道空隙
+    if (idx <= 1) return null;
   }
   return [text.slice(0, idx), text.slice(idx)];
 }

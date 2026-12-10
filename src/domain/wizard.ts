@@ -5,7 +5,15 @@ import type { PlanItem, WizardPlan } from './plans';
 export const LINK_RULES = ['broken-symlink', 'double-hop-symlink'] as const;
 
 export const fixRules = (kind: Kind): string[] | undefined =>
-  kind === 'brk' ? [...LINK_RULES] : kind === 'dup' ? ['duplicate-description'] : kind === 'hid' ? ['hidden-behavior'] : undefined;
+  kind === 'brk'
+    ? [...LINK_RULES]
+    : kind === 'dup'
+      ? ['duplicate-description']
+      : kind === 'name'
+        ? ['same-name', 'version-conflict']
+        : kind === 'hid'
+          ? ['hidden-behavior']
+          : undefined;
 
 /** 治理向导的纯逻辑：默认选择、统计、要提交给引擎的 skill。不碰 DOM，方便单测。 */
 
