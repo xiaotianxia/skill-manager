@@ -29,6 +29,11 @@ export function FitStage({ children }: { children: ReactNode }) {
     };
   }, []);
 
+  // 缩放比写到根元素上：macOS 红绿灯是原生控件，不跟着页面缩放，顶栏左侧给它让的位置要按缩放比反算回去
+  useLayoutEffect(() => {
+    document.documentElement.style.setProperty('--fit-s', String(box.s));
+  }, [box.s]);
+
   return (
     <div className="fit-stage">
       <div className="fit-inner" style={{ width: box.w, height: box.h, transform: box.s < 1 ? `scale(${box.s})` : undefined }}>

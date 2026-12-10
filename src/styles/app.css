@@ -842,7 +842,7 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 /* ===== macOS：去掉原生标题栏，顶栏 52px 顶到窗口上沿，红绿灯在顶栏中线（位置见 src-tauri/src/main.rs）。
    左侧 86px 给红绿灯让位；全屏时红绿灯隐藏，留白收回。Windows / Linux 没有 data-chrome，样式不变 ===== */
 @media(min-width:901px){
-[data-chrome=overlay] .top{height:52px;flex-wrap:nowrap;margin:-14px -28px 0;padding:0 18px 0 86px}
+[data-chrome=overlay] .top{height:52px;flex-wrap:nowrap;margin:-14px -28px 0;padding:0 18px 0 calc(86px / var(--fit-s, 1))}
 [data-chrome=overlay][data-fs] .top{padding-left:28px}
 [data-chrome=overlay] .brand{gap:9px}
 [data-chrome=overlay] .brand img{width:30px;height:30px}
