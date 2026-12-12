@@ -74,7 +74,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
               <button
                 key={label}
                 type="button"
-                className={j === last ? 'skp' : ''}
+                className={`${j === 0 ? 'on' : ''}${j === last ? ' skp' : ''}`.trim()}
                 onClick={() => batchChoose(j)}
                 title={`${t('w.batchAll')}${label}`}
               >
