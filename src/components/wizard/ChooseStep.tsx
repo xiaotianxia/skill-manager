@@ -37,10 +37,56 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
   const last = actions.length - 1;
   // 从头截取，前 N 项的下标不变，choices[i] 仍然对得上
   const { shown, rest, more } = useProgressive(plan.items, 30);
+
+  // 批量操作：对所有非锁定项应用指定动作
+  const batchChoose = (option: number) => {
+    plan.items.forEach((it, i) => {
+      if (!it.locked || option === last) {
+        onChoose(i, option);
+      }
+    });
+  };
+
+  // 批量切换忽略：所有项统一设为忽略或取消忽略
+  const batchIgnore = () => {
+    const allIgnored = plan.items.every((_, i) => ignored.has(i));
+    plan.items.forEach((_, i) => {
+      if (allIgnored && ignored.has(i)) {
+        onIgnore(i); // 取消忽略
+      } else if (!allIgnored && !ignored.has(i)) {
+        onIgnore(i); // 设为忽略
+      }
+    });
+  };
+
+  const allIgnored = plan.items.length > 0 && plan.items.every((_, i) => ignored.has(i));
   return (
     <>
       <Rich as="p" className="wlead" html={lead} />
       <div className="dry">{t('w.dry')}</div>
+      <div className="wbat">
+        <div className="wseg">
+          {actions.map((label, j) => (
+            <button
+              key={label}
+              type="button"
+              className={j === last ? 'skp' : ''}
+              onClick={() => batchChoose(j)}
+              title={`${t('w.batchAll')}${label}`}
+            >
+              {t('w.batchAll')}{label}
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          className={`wig${allIgnored ? ' on' : ''}`}
+          onClick={batchIgnore}
+          title={allIgnored ? t('w.batchClearIgnore') : t('w.batchIgnoreAll')}
+        >
+          {allIgnored ? t('w.batchClearIgnore') : t('w.batchIgnoreAll')}
+        </button>
+      </div>
       {shown.map((it, i) => {
         const choice = choices[i] ?? 0;
         const labels = actionLabels(it, actions, (n) => t('w.keepN', { n }));
