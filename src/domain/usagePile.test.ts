@@ -74,6 +74,22 @@ describe('buildUsagePile', () => {
   });
 
   it('空列表不报错', () => {
-    expect(buildUsagePile([], [], NOW)).toEqual({ stones: [], total: 0, usedN: 0, riskN: 0 });
+    expect(buildUsagePile([], [], NOW)).toEqual({ stones: [], total: 0, usedN: 0, olderN: 0, noRecN: 0, riskN: 0 });
+  });
+
+  it('三态计数：在用 / 更早用过 / 没有调用记录，加起来等于总数', () => {
+    // 2 个 30 天内触发、1 个只有 45 天前的记录（更早用过）、2 个完全没有记录
+    const p = buildUsagePile(
+      [skill(0, { daysAgo: [1] }), skill(1, { daysAgo: [2, 3] }), skill(2, { daysAgo: [45] }), skill(3), skill(4)],
+      [],
+      NOW,
+    );
+    expect(p.usedN).toBe(2);
+    expect(p.olderN).toBe(1);
+    expect(p.noRecN).toBe(2);
+    expect(p.usedN + p.olderN + p.noRecN).toBe(p.total);
+    // 石头也带上 hasRec：更早用过的描边，没记录的不描
+    expect(p.stones.find((s) => s.id === 's2')?.hasRec).toBe(true);
+    expect(p.stones.find((s) => s.id === 's3')?.hasRec).toBe(false);
   });
 });

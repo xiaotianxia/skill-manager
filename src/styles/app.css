@@ -686,6 +686,7 @@ html,body{height:100%;overflow:hidden}
 .pr.on{background:var(--slate-s);border-radius:14px}
 .ub-legend .l1{background:conic-gradient(#2F6BFF,#8B6BFF,#14C99A,#FFC83D,#FF8A3D,#2F6BFF)}
 .ub-legend .l2{background:var(--slate-s);box-shadow:inset 0 0 0 1.5px var(--tick)}
+.ub-legend .l4{background:var(--slate-s)}
 
 /* 禁止鼠标划选文本；输入类控件除外，否则没法编辑 */
 html,body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}

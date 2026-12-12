@@ -15,6 +15,8 @@ interface Props {
   priority: PriorityItem[];
   /** 正在悬浮的「优先处理」项（id）：与它有关的石头亮起 */
   activePriority: string | null;
+  /** 「从没用过」问题条数（KPI 卡同口径）：图例「无调用记录」的悬浮说明引用它，和问题分布对得上 */
+  unusedN: number;
 }
 
 /** 画布宽度固定；填满卡片靠放大/缩小石头，而不是改画布宽度 */
@@ -52,7 +54,7 @@ interface Hover {
 }
 
 /** 使用情况：石堆。一块石头一个 skill，大小 = 近 30 天触发次数；悬浮看详情，与「优先处理」联动。 */
-export function UsageBoard({ skills, priority, activePriority }: Props) {
+export function UsageBoard({ skills, priority, activePriority, unusedN }: Props) {
   const { lang, t } = useI18n();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<Hover | null>(null);
@@ -187,7 +189,11 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
           </span>
           <span>
             <i className="l2" />
-            <span>{t('use.l2', { n: up.total - up.usedN })}</span>
+            <span>{t('use.l2', { n: up.olderN })}</span>
+          </span>
+          <span>
+            <i className="l4" />
+            <span title={t('use.l4.tip', { n: unusedN })}>{t('use.l4', { n: up.noRecN })}</span>
           </span>
           <span>
             <i className="l3" />
@@ -222,10 +228,15 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
                 const s = view.byId.get(sh.key);
                 if (!s) return null;
                 const tn = view.tone.get(s.source) ?? 'blue';
+                // 三态：在用=渐变实心；更早用过=浅底+来源色描边（空心观感）；没有调用记录=纯浅底
                 const cls = `pb${s.n > 0 ? ' u' : ''}${lit?.has(sh.key) ? ' lit' : ''}`;
                 return (
                   <g key={sh.key} data-id={sh.key} className={cls} style={{ animationDelay: `${Math.min(sh.order, MAX_DELAY_STEPS) * 16}ms` }}>
-                    <path d={sh.d} fill={s.n > 0 ? `url(#ub-g-${tn})` : `var(--${tn}-s)`} />
+                    <path
+                      d={sh.d}
+                      fill={s.n > 0 ? `url(#ub-g-${tn})` : `var(--${tn}-s)`}
+                      {...(s.n === 0 && s.hasRec ? { stroke: GRAD[tn][0], strokeWidth: 1.5, strokeLinejoin: 'round' } : {})}
+                    />
                     {sh.ringD && <path d={sh.ringD} fill="none" stroke="#FF5A4E" strokeWidth="2.5" strokeLinejoin="round" />}
                   </g>
                 );
@@ -242,7 +253,7 @@ export function UsageBoard({ skills, priority, activePriority }: Props) {
                 <label>{t('use.tip.srcL')}</label>
                 <em>{sourceLabel(tipStone.source, lang)}</em>
                 <label>{t('use.tip.hitL')}</label>
-                <em>{tipStone.n > 0 ? t('use.tip.times', { n: tipStone.n }) : t('use.tip.idle')}</em>
+                <em>{tipStone.n > 0 ? t('use.tip.times', { n: tipStone.n }) : tipStone.hasRec ? t('use.tip.old') : t('use.tip.idle')}</em>
                 {tipStone.last > 0 && (
                   <>
                     <label>{t('use.tip.lastL')}</label>

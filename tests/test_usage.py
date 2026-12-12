@@ -135,3 +135,95 @@ def test_collect_all_stable_across_cached_runs(tmp_path, monkeypatch):
     first = usage.collect_all(str(tmp_path))
     assert first["alpha"]["count"] == 2
     assert usage.collect_all(str(tmp_path)) == first
+
+
+def test_doubao_event_time_falls_back_to_assignment_created(tmp_path, monkeypatch):
+    """豆包 trajectory 事件没有时间字段：时间取同目录 assignment.md 的 Created。"""
+    sess = tmp_path / ".sessions" / "s1" / "agents" / "m_0c" / "system"
+    sess.mkdir(parents=True)
+    (sess / "assignment.md").write_text(
+        "# 任务\n\nCreated: 2026-12-04T13:38:27Z\n", encoding="utf-8"
+    )
+    (sess / "trajectory.jsonl").write_text(
+        json.dumps(
+            {
+                "role": "assistant",
+                "tool_calls": [
+                    {
+                        "function": {
+                            "name": "Read",
+                            "arguments": json.dumps(
+                                {"file_path": "/home/u/.doubao/skills/doubao-cron-scheduler/SKILL.md"}
+                            ),
+                        }
+                    }
+                ],
+            },
+            ensure_ascii=False,
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(usage, "doubao_sessions_dir", lambda home: tmp_path / ".sessions")
+    out = usage.collect_doubao(str(tmp_path))
+    e = out["doubao-cron-scheduler"]
+    assert e["count"] == 1
+    assert e["last_at"] == "2026-12-04T13:38:27Z"  # assignment.md 的 Created 兜底
+    assert e["history"][0]["at"] == "2026-12-04T13:38:27Z"
+
+
+def test_doubao_event_time_falls_back_to_mtime(tmp_path, monkeypatch):
+    """没有 assignment.md 时退到 trajectory.jsonl 的 mtime。"""
+    sess = tmp_path / ".sessions" / "s2" / "agents" / "m_0c" / "system"
+    sess.mkdir(parents=True)
+    import os
+
+    t = sess / "trajectory.jsonl"
+    t.write_text(
+        json.dumps(
+            {
+                "role": "assistant",
+                "tool_calls": [
+                    {"function": {"name": "Read", "arguments": json.dumps({"path": "/x/word/SKILL.md"})}}
+                ],
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    os.utime(t, (1780000000, 1780000000))
+    monkeypatch.setattr(usage, "doubao_sessions_dir", lambda home: tmp_path / ".sessions")
+    out = usage.collect_doubao(str(tmp_path))
+    assert out["word"]["last_at"] == "2026-05-28T20:26:40Z"  # mtime 兜底（epoch 1780000000）
+
+
+def test_cline_event_time_reads_ts_milliseconds(tmp_path, monkeypatch):
+    """cline 消息时间字段是 'ts'（epoch 毫秒）；_cline_file 之前只读 timestamp/at 会丢时间。"""
+    sess = tmp_path / "session_1791616860448_xx"
+    sess.mkdir(parents=True)
+    (sess / "session_1791616860448_xx.messages.json").write_text(
+        json.dumps(
+            {
+                "sessionId": "session_1791616860448_xx",
+                "messages": [
+                    {
+                        "role": "assistant",
+                        "ts": 1791616860448,
+                        "content": [
+                            {
+                                "type": "tool_use",
+                                "name": "read_files",
+                                "input": {"files": [{"path": "/home/u/.cline/skills/find-skills/SKILL.md"}]},
+                            }
+                        ],
+                    }
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(usage, "cline_sessions_dir", lambda home: tmp_path)
+    out = usage.collect_cline(str(tmp_path))
+    e = out["find-skills"]
+    assert e["count"] == 1
+    assert e["last_at"] == "2026-10-10T07:21:00Z"  # 1791616860448 ms

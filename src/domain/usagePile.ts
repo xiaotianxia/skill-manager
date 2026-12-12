@@ -23,6 +23,8 @@ export interface Stone {
   n: number;
   /** 最近一次调用（毫秒时间戳），没有记录是 0 */
   last: number;
+  /** 有调用记录吗（哪怕不在 30 天窗口内）：区分「更早用过」和「没有调用记录」 */
+  hasRec: boolean;
   risk: boolean;
 }
 
@@ -32,6 +34,10 @@ export interface UsagePile {
   total: number;
   /** 全部 skill 里 30 天内触发过的个数 */
   usedN: number;
+  /** 有调用记录、但近 30 天都没有触发的个数（「更早用过」） */
+  olderN: number;
+  /** 一条调用记录都没有的个数（含能读到历史的应用里「从没用过」的和读不到历史的应用的） */
+  noRecN: number;
   /** 全部 skill 里有安全风险的个数 */
   riskN: number;
 }
@@ -63,6 +69,7 @@ const toStone = ({ s, n, risk }: Row): Stone => ({
   source: s.source,
   n,
   last: lastOf(s),
+  hasRec: s.usage != null,
   risk,
 });
 
@@ -76,8 +83,10 @@ export function buildUsagePile(skills: SkillView[], pinIds: readonly string[] = 
   const rows: Row[] = skills.map((s) => ({ s, n: recentCount(s, since), risk: s.kinds.includes('sec') }));
   const total = rows.length;
   const usedN = rows.reduce((a, r) => a + (r.n > 0 ? 1 : 0), 0);
+  const olderN = rows.reduce((a, r) => a + (r.s.usage != null && r.n === 0 ? 1 : 0), 0);
+  const noRecN = rows.reduce((a, r) => a + (r.s.usage == null ? 1 : 0), 0);
   const riskN = rows.reduce((a, r) => a + (r.risk ? 1 : 0), 0);
-  if (total <= MAX_STONES) return { stones: rows.map(toStone), total, usedN, riskN };
+  if (total <= MAX_STONES) return { stones: rows.map(toStone), total, usedN, olderN, noRecN, riskN };
 
   const picked = new Map<string, Row>();
   const add = (r: Row) => {
@@ -111,5 +120,5 @@ export function buildUsagePile(skills: SkillView[], pinIds: readonly string[] = 
     .forEach(add);
   idle.filter((r) => !picked.has(r.s.id)).forEach(add);
 
-  return { stones: [...picked.values()].map(toStone), total, usedN, riskN };
+  return { stones: [...picked.values()].map(toStone), total, usedN, olderN, noRecN, riskN };
 }

@@ -65,6 +65,7 @@ import json
 import os
 import re
 import sqlite3
+import datetime
 from pathlib import Path
 from typing import Any, Optional
 
@@ -201,8 +202,45 @@ def _doubao_calls(home: str):
     return _cached_events('doubao', root.glob('*/agents/*/system/trajectory.jsonl'), lambda p: _doubao_file(p))
 
 
+def _ms_iso(v) -> str:
+    """epoch 毫秒（cline 的 'ts' 字段）转成 ISO；无效返回空串。"""
+    try:
+        n = int(v)
+    except (TypeError, ValueError):
+        return ''
+    if n <= 0:
+        return ''
+    try:
+        return datetime.datetime.utcfromtimestamp(n / 1000).strftime('%Y-%m-%dT%H:%M:%SZ')
+    except (OverflowError, OSError, ValueError):
+        return ''
+
+
+def _doubao_session_time(p: Path) -> str:
+    """豆包 trajectory.jsonl 的事件不带时间戳，30 天窗口全靠这里兜底。
+
+    优先取同目录 assignment.md 的 `Created:`（会话开始时间，ISO）。取不到再退到
+    trajectory.jsonl 自身的 mtime（会话最后写入）。两者都是近似——调用发生在会话中间——
+    但方向保守：assignment.md 的 Created 只会把调用算旧，不会把旧的算成新的。
+    """
+    am = p.with_name('assignment.md')
+    if am.is_file():
+        try:
+            m = re.search(r'Created:\s*(\S+)', am.read_text(encoding='utf-8', errors='replace'))
+            if m:
+                return m.group(1)
+        except OSError:
+            pass
+    try:
+        return datetime.datetime.utcfromtimestamp(p.stat().st_mtime).strftime('%Y-%m-%dT%H:%M:%SZ')
+    except OSError:
+        return ''
+
+
 def _doubao_file(p: Path):
     # 路径形如 .../.sessions/<session_id>/agents/<agent_id>/system/trajectory.jsonl
+    # 事件没有时间字段，用会话时间兜底（见 _doubao_session_time）
+    sess_at = _doubao_session_time(p)
     parts = p.parts
     session, agent = '', ''
     try:
@@ -233,7 +271,7 @@ def _doubao_file(p: Path):
             if not name:
                 continue
             yield name, {
-                'at': obj.get('timestamp') or obj.get('ts') or '',
+                'at': obj.get('timestamp') or obj.get('ts') or sess_at,
                 'project': session,
                 'entrypoint': agent,
             }
@@ -515,7 +553,7 @@ def _cline_file(p: Path):
         content = m.get('content')
         if not isinstance(content, list):
             continue
-        at = m.get('timestamp') or m.get('at') or ''
+        at = _ms_iso(m.get('ts')) or m.get('timestamp') or m.get('at') or ''
         for block in content:
             if not isinstance(block, dict) or block.get('type') != 'tool_use':
                 continue
