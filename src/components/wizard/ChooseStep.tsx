@@ -65,6 +65,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
       <Rich as="p" className="wlead" html={lead} />
       <div className="dry">{t('w.dry')}</div>
       <div className="wbat">
+        <span className="wbat-label">{t('w.batchAll')}</span>
         <div className="wseg">
           {actions.map((label, j) => (
             <button
@@ -74,7 +75,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
               onClick={() => batchChoose(j)}
               title={`${t('w.batchAll')}${label}`}
             >
-              {t('w.batchAll')}{label}
+              {label}
             </button>
           ))}
         </div>

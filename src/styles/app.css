@@ -250,11 +250,12 @@ button{font-family:inherit}
 .dotgrid i.risk{outline-width:2px;outline-offset:1.5px}
 .spec{height:10px;margin:12px 0 10px;gap:3px}
 .ilist{grid-template-columns:1fr;gap:4px}
-.ir{padding:8px 12px;border-radius:12px;gap:10px}
+.ir{padding:14px 12px;border-radius:12px;gap:10px}
 .ir .dc{width:8px;height:8px}
 .ir .cnt{font-size:15px}
-.ir .tx b{font-size:13.5px}
-.ir .tx em{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ir .tx{display:flex;align-items:baseline;gap:8px;min-width:0}
+.ir .tx b{display:inline;font-size:13.5px;white-space:nowrap}
+.ir .tx em{display:inline;margin:0;font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .plist{margin-top:2px}
 .pr{padding:8px 0;gap:12px}
 .pr .rk{font-size:24px;width:36px}
@@ -925,7 +926,8 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .wig{border:1px dashed var(--line);background:none;border-radius:99px;padding:7px 10px;font:600 12px var(--fb);color:var(--ink3);cursor:pointer;transition:color .2s,background .2s,border-color .2s}
 .wig:hover{color:var(--ink);border-color:var(--ink3)}
 .wig.on{background:var(--ink);color:var(--paper);border-style:solid;border-color:var(--ink)}
-.wbat{display:flex;justify-content:flex-end;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.wbat{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px}
+.wbat-label{font-size:12px;font-weight:600;color:var(--ink2);margin-right:2px}
 .wig-r{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:12px;color:var(--ink2)}
 .wig-r input{font:500 13px var(--fb);padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
 .ign{list-style:none;display:flex;flex-direction:column;gap:8px;margin:0;padding:0}
