@@ -86,7 +86,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
             onClick={batchIgnore}
             title={allIgnored ? t('w.batchClearIgnore') : t('w.batchIgnoreAll')}
           >
-            {allIgnored ? t('w.batchClearIgnore') : t('w.batchIgnoreAll')}
+            {t('w.ign')}
           </button>
         </div>
       </div>
