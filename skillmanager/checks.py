@@ -274,7 +274,26 @@ def check_hidden(skills: list[Skill]) -> list[Issue]:
     return out
 
 
+def check_unused(skills: list[Skill]) -> list[Issue]:
+    '''装了但从没被调用过。只看能读到调用历史的应用（usage 里有采集器的），别的应用没有历史，不能下结论；
+    整机一条调用记录都没有时（新机器、历史被清过）也不报。插件 / 内置等只读的不报，用户处理不了。'''
+    from .usage import TRACKED_AGENTS
+    if not any(s.usage for s in skills):
+        return []
+    out: list[Issue] = []
+    for s in skills:
+        if s.usage or s.link_broken or s.load_error:
+            continue
+        if (s.agent or s.source) not in TRACKED_AGENTS or config.protect_reason(s):
+            continue
+        out.append(Issue(
+            rule='unused', severity=INFO, message='没有找到任何调用记录',
+            skills=[s.name], skill_ids=[s.id],
+            suggestion='从没被调用过的 skill 只会占用上下文预算。确认不用后可以停用（先备份，可恢复）；刚装的可以过几天再看。'))
+    return out
+
+
 def run_extra(skills: list[Skill], issues: list[Issue]) -> list[Issue]:
     '''Analyzer 之外的规则，返回新增的问题（同时给已有的同名问题补上取舍建议）。'''
     enrich_same_name(skills, issues)
-    return check_symlinks(skills) + check_security(skills) + check_hidden(skills) + check_provenance(skills) + check_trigger(skills)
+    return check_symlinks(skills) + check_security(skills) + check_hidden(skills) + check_provenance(skills) + check_trigger(skills) + check_unused(skills)

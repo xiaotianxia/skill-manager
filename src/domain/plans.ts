@@ -34,6 +34,12 @@ const mainFileName = (path?: string): string => {
   return base.toLowerCase().endsWith(".md") ? base : "SKILL.md";
 };
 
+/** 这一项对应的引擎问题：标为「不是问题」时按它提交 */
+export interface IssueRef {
+  rule: string;
+  skill_ids: string[];
+}
+
 export interface PlanItem {
   skillId: string;
   name: string;
@@ -54,6 +60,8 @@ export interface PlanItem {
   strip?: DiffLine[];
   /** 这一项不可选的动作下标（比如有脚本命中，不能只删语句） */
   disabled?: number[];
+  /** 这一项包含的引擎问题（来源未知按 skill 合并时可能有多条） */
+  refs?: IssueRef[];
 }
 
 export interface WizardPlan {
@@ -76,6 +84,21 @@ const oneLine = (s: string, max: number): string => {
 
 const nameOf = (issue: ScanIssue): string => issue.skills.join(" ≈ ") || "?";
 
+const callsOf = (s?: ScanSkill): number => Number(asRecord(s?.usage).count) || 0;
+const labelOf = (s?: ScanSkill): string => (s ? `${s.name} · ${s.source}` : "?");
+
+/** 成对的两份用得不一样多：建议保留调用多的那份。只是建议，默认仍然都保留 */
+function usageHint(skills: Map<string, ScanSkill>, a?: string, b?: string): string {
+  const sa = a ? skills.get(a) : undefined;
+  const sb = b ? skills.get(b) : undefined;
+  const na = callsOf(sa);
+  const nb = callsOf(sb);
+  if (na === nb) return "";
+  const [hi, nh, lo, nl]: [ScanSkill | undefined, number, ScanSkill | undefined, number] =
+    na > nb ? [sa, na, sb, nb] : [sb, nb, sa, na];
+  return `；${labelOf(hi)} 调用过 ${nh} 次，${labelOf(lo)} ${nl ? `调用过 ${nl} 次` : "没有调用记录"}，建议保留 ${labelOf(hi)}`;
+}
+
 function baseItem(issue: ScanIssue): PlanItem {
   return {
     skillId: issue.skill_ids[0] ?? "",
@@ -85,6 +108,7 @@ function baseItem(issue: ScanIssue): PlanItem {
     defaultChoice: 0,
     fixable: false,
     locked: false,
+    refs: [{ rule: issue.rule, skill_ids: [...issue.skill_ids] }],
   };
 }
 
@@ -166,9 +190,15 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
       item.pair = { ids: [a, b], names: [label(sa), label(sb)] };
       item.fixable = true;
       if (issue.suggestion) item.evidence = `${issue.message}；${issue.suggestion}`;
+      item.evidence += usageHint(skills, a, b);
     } else {
       item.locked = true; // 三份以上同名，没法用「保留前者 / 后者」表达，只预览
     }
+  } else if (kind === "use") {
+    // 从没用过：引擎能停用（先备份，可恢复）；默认跳过，由用户点名
+    item.fixable = true;
+    item.defaultChoice = 1;
+    if (issue.suggestion) item.evidence = `${issue.message}；${issue.suggestion}`;
   } else if (kind === "dup") {
     item.defaultChoice = 2; // 都保留：重复判断有误报，默认不动
     const [a, b] = issue.skill_ids;
@@ -180,40 +210,12 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
       item.fixable = true;
       const reason = asText(data.reason);
       if (reason) item.evidence = `${issue.message}；${reason}`;
+      item.evidence += usageHint(skills, a, b);
     } else {
       item.locked = true; // 缺少成对的 skill 信息，没法让用户选保留哪个，只预览
     }
   }
   return item;
-}
-
-function unknownSourceItems(list: ScanIssue[], skills: Map<string, ScanSkill>): PlanItem[] {
-  const merged = new Map<string, { name: string; notes: string[]; fixable: boolean }>();
-  for (const issue of list) {
-    issue.skill_ids.forEach((id, idx) => {
-      const entry = merged.get(id) ?? { name: issue.skills[idx] ?? id, notes: [], fixable: false };
-      entry.notes.push(issue.message);
-      if (issue.rule === "missing-version") entry.fixable = true;
-      merged.set(id, entry);
-    });
-  }
-  return [...merged].map(([id, e]) => ({
-    skillId: id,
-    name: e.name,
-    evidence: e.notes.join("；"),
-    diff: e.fixable
-      ? [
-          {
-            sign: "+" as const,
-            text: "version: 0.1.0",
-            at: { anchor: "version" as const, label: "version", name: mainFileName(skills.get(id)?.path) },
-          },
-        ]
-      : [],
-    defaultChoice: e.fixable ? 0 : 1,
-    fixable: e.fixable,
-    locked: !e.fixable,
-  }));
 }
 
 export function buildPlans(
@@ -226,7 +228,7 @@ export function buildPlans(
     const list = issues.filter((i) => RULE_KIND[i.rule] === kind);
     if (!list.length) continue;
     const items =
-      kind === "unk" ? unknownSourceItems(list, byId) : list.map((i) => itemFor(kind, i, byId));
+      list.map((i) => itemFor(kind, i, byId));
     plans[kind] = { kind, items, writable: items.some((i) => i.fixable) };
   }
   return plans;

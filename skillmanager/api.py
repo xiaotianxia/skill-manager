@@ -24,7 +24,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
 from . import __version__, config, progress
-from . import backup as bk, history, hub
+from . import backup as bk, history, hub, ignores
 from .engine import analyze, build_sources
 from .catalog import build_meta
 from .fixer import RULE_ACTIONS, Fixer, validate_version
@@ -131,7 +131,7 @@ def _analyze(payload: dict[str, Any]):
 # 其中 raw / installs / real_path 等界面从不读取，却要每次传输、解析、建模。命令行和报告仍输出完整数据。
 from .installs import elsewhere as _elsewhere  # noqa: E402
 
-_SLIM_SKILL_KEYS = ("id", "name", "path", "source", "description", "version", "file_count", "origin", "usage")
+_SLIM_SKILL_KEYS = ("id", "name", "path", "source", "description", "version", "file_count", "origin", "usage", "fingerprint")
 _SLIM_DATA_KEYS = ("hits", "chain", "target", "keep", "drop", "confidence", "reason", "sim", "strip")
 
 
@@ -167,6 +167,10 @@ def _scan_result(skills, issues, slim: bool, payload: dict[str, Any]) -> dict[st
         "issues": [_slim_issue(i) if slim else i.to_dict() for i in issues],
         "skills": [_slim_skill(s) if slim else s.to_dict() for s in skills],
     }
+    try:  # 用户标为「不是问题」、现在还生效的条目：界面在待处理页列出，可以恢复
+        result["ignored"] = ignores.active(skills)
+    except (OSError, ValueError, TypeError):
+        result["ignored"] = []
     if payload.get("global") is True and not payload.get("sources"):
         try:
             result["history"] = history.record(skills, issues)
@@ -235,6 +239,19 @@ def _rescan_after_write(payload: dict[str, Any]) -> Optional[dict[str, Any]]:
         progress.end(ok)
 
 
+def _after_write(reason: Optional[str], payload: dict[str, Any], result: dict[str, Any]) -> None:
+    """收拢 / 恢复备份 / 取消忽略写盘后的统一收尾：作废收拢候选缓存 → 记下治理原因 → 界面要求时顺带全局扫描并带回 scan。
+
+    修复（/api/fix）走 _after_fix 就地更新，不在这里。
+    """
+    hub.invalidate_derive_cache()
+    if reason:
+        history.mark(reason)
+    scan = _rescan_after_write(payload)
+    if scan is not None:
+        result["scan"] = scan
+
+
 def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
     """执行一次扫描。payload: sources / use_defaults / include_bundled / dup_threshold。
 
@@ -288,6 +305,30 @@ def _trust_hidden(skills, issues, ids: list[str], dry_run: bool):
     return out
 
 
+def _ignore(skills, issues, specs: list[dict], reason: str, dry_run: bool):
+    """把指定的问题标为「不是问题」：只记在 Lynx 自己的数据目录，不动文件；涉及的 skill 内容一变就重新提示。"""
+    from .fixer import APPLIED, PLANNED, SKIPPED, FixResult
+    entries = None if dry_run else ignores.load()
+    out = []
+    for spec in specs:
+        want = set(spec["skill_ids"])
+        sid = spec["skill_ids"][0]
+        issue = next((i for i in issues if i.rule == spec["rule"] and set(i.skill_ids) == want), None)
+        if issue is None:
+            out.append(FixResult(sid, "ignore", SKIPPED, "这条问题现在已经不存在，不需要标记", sid))
+            continue
+        name = "、".join(issue.skills) or sid
+        if dry_run:
+            out.append(FixResult(name, "ignore", PLANNED, "将标为「不是问题」；内容一变会重新提示", sid))
+        elif ignores.add(entries, issue, skills, reason) is None:
+            out.append(FixResult(name, "ignore", SKIPPED, "找不到涉及的 skill，不处理", sid))
+        else:
+            out.append(FixResult(name, "ignore", APPLIED, "已标为「不是问题」；内容一变会重新提示，可在待处理页的「已忽略」里恢复", sid))
+    if entries is not None and any(r.applied for r in out):
+        ignores.save(entries)
+    return out
+
+
 def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
     """执行修复。payload: {dry_run(默认 true), version, ...扫描参数}。只扫描一次，结果直接交给 Fixer。"""
     dry_run = payload.get("dry_run", True)
@@ -327,11 +368,28 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
             raise ApiError(400, "strip_ids 必须是字符串数组")
         strip_ids = set(raw_strip) or None
 
+    raw_ign = payload.get("ignore")
+    ignore_specs: list[dict] = []
+    if raw_ign is not None:
+        ok = isinstance(raw_ign, list) and all(
+            isinstance(x, dict) and isinstance(x.get("rule"), str) and isinstance(x.get("skill_ids"), list)
+            and x["skill_ids"] and all(isinstance(y, str) for y in x["skill_ids"])
+            for x in raw_ign
+        )
+        if not ok:
+            raise ApiError(400, "ignore 必须是 {rule, skill_ids} 组成的数组")
+        ignore_specs = raw_ign
+    ignore_reason = payload.get("ignore_reason", "")
+    if not isinstance(ignore_reason, str):
+        raise ApiError(400, "ignore_reason 必须是字符串")
+
     skills, issues = _analyze(payload)
     fixer = Fixer(skills, issues)
     results = fixer.apply(version=version, dry_run=dry_run, skill_ids=skill_ids, rules=rules, strip_ids=strip_ids)
     if trust_ids:
         results = results + _trust_hidden(skills, issues, trust_ids, dry_run)
+    if ignore_specs:
+        results = results + _ignore(skills, issues, ignore_specs, ignore_reason, dry_run)
     if not dry_run:
         hub.invalidate_derive_cache()  # 修复写盘后，收拢候选必须重新扫描，否则 30 秒内还是修复前的样子
         if any(r.applied for r in results):
@@ -339,7 +397,7 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
     counts = count_statuses(results)
     out = {
         "dry_run": dry_run,
-        "backup_dir": str(fixer.backup_dir) if fixer.backup_dir and any(r.applied and r.action != "trust-hidden" for r in results) else None,
+        "backup_dir": str(fixer.backup_dir) if fixer.backup_dir and any(r.applied and r.action not in ("trust-hidden", "ignore") for r in results) else None,
         "counts": counts,
         "outcome": fix_outcome(counts, dry_run),
         "results": [
@@ -357,7 +415,10 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
     if not dry_run:
         # 治理后不再全盘重扫：按这次的修复结果就地更新刚才那次扫描，界面直接拿去刷新大盘，同时记一条健康度快照
         slim = payload.get("slim", False) is True
-        out["scan"] = _scan_result(*_after_fix(skills, issues, results, version), slim, payload)
+        sk, iss = _after_fix(skills, issues, results, version)
+        if ignore_specs:
+            iss = ignores.filter_issues(sk, iss)
+        out["scan"] = _scan_result(sk, iss, slim, payload)
     return out
 
 
@@ -537,10 +598,18 @@ def run_hub_apply(payload: dict[str, Any], roots: Optional[list[str]] = None) ->
             raise ApiError(403, "目标目录不在允许范围内")
     result = _hub_call(hub.apply_merge, names, hub=hub_path, dry_run=dry_run)
     if not dry_run:
-        history.mark("hub")  # 下一次全局扫描记成「收拢」
-        scan = _rescan_after_write(payload)
-        if scan is not None:
-            result["scan"] = scan
+        _after_write("hub", payload, result)  # 下一次全局扫描记成「收拢」
+    return result
+
+
+def run_ignores_restore(payload: dict[str, Any]) -> dict[str, Any]:
+    """取消「不是问题」：keys 来自扫描结果里的 ignored[].key。传 rescan=true 时同一请求里带回全局扫描结果。"""
+    keys = payload.get("keys")
+    if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):
+        raise ApiError(400, "keys 必须是非空字符串数组")
+    result: dict[str, Any] = {"restored": ignores.remove(keys)}
+    if result["restored"]:
+        _after_write(None, payload, result)
     return result
 
 
@@ -585,13 +654,8 @@ def run_backup_restore(payload: dict[str, Any], roots: Optional[list[str]] = Non
     ):
         raise ApiError(400, "indexes 必须是整数数组")
     result = _backup_call(bk.restore, bid, indexes=indexes, dry_run=dry_run, on_conflict=on_conflict, roots=roots)
-    if not dry_run:
-        hub.invalidate_derive_cache()  # 恢复也改了磁盘
-        history.mark("restore")
-        if any(r.get("applied") for r in result.get("results", [])):
-            scan = _rescan_after_write(payload)
-            if scan is not None:
-                result["scan"] = scan
+    if not dry_run and any(r.get("applied") for r in result.get("results", [])):
+        _after_write("restore", payload, result)
     return result
 
 
@@ -762,6 +826,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/backups/clear": run_backups_clear,
             "/api/hub/plan": run_hub_plan,
             "/api/hub/apply": lambda p: run_hub_apply(p, roots),
+            "/api/ignores/restore": run_ignores_restore,
         }
         fn = handlers.get(path)
         if fn is None:
@@ -803,11 +868,48 @@ def make_server(
     return server
 
 
+def _exit_with_parent() -> None:
+    """桌面壳拉起时（LYNX_EXIT_WITH_PARENT=1）：父进程一没（被杀、崩溃、退出），引擎跟着退出，不留孤儿进程。
+
+    冻结成单文件后进程是两层（PyInstaller 引导进程 → 真正的 Python 进程），壳只能杀掉外层，
+    里层要靠这里发现父进程变了（被 launchd 接管）自己退出。
+    """
+    if os.environ.get("LYNX_EXIT_WITH_PARENT") != "1":
+        return
+    import threading
+    import time
+
+    parent = os.getppid()
+    # 壳把自己的 pid 传进来：单文件引擎的里层进程，直接父进程是引导进程，壳崩溃时引导进程还活着，只看 getppid 发现不了
+    try:
+        shell = int(os.environ.get("LYNX_PARENT_PID", "0"))
+    except ValueError:
+        shell = 0
+
+    def alive(pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        return True
+
+    def watch() -> None:
+        while True:
+            time.sleep(1)
+            if os.getppid() != parent or (shell > 1 and not alive(shell)):
+                os._exit(0)
+
+    threading.Thread(target=watch, name="parent-watch", daemon=True).start()
+
+
 def serve(port: int = 8765, token: Optional[str] = None) -> None:
     # 环境变量设成空串时按未设置处理：否则 generated 判成 False，随机 token 不打印，壳等不到握手
     token = token or os.environ.get("SKILLMANAGER_TOKEN") or None
     generated = token is None
     server = make_server(port, token)
+    _exit_with_parent()
     print(f"skill-manager API listening on http://127.0.0.1:{server.server_address[1]}", flush=True)
     if generated:
         # 随机 token 只在启动时打印一次，供拉起进程（Tauri）读取；也可改用环境变量 SKILLMANAGER_TOKEN 注入

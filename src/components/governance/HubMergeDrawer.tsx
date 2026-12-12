@@ -113,7 +113,6 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
         selectedGroups.map((g) => g.name),
         { dryRun: false, hub },
       );
-      invalidateHubPlan();
       setResult(r);
       setPhase('done');
       onApplied(r.scan);

@@ -52,7 +52,7 @@ python3 -m venv .venv
 # 预览安全修复计划（不落盘）
 ./.venv/bin/python cli.py --fix-dry-run
 
-# 执行安全修复（当前只补缺失的 version 字段）
+# 执行修复（默认只补 version；软链等用 --fix-rules 指定）
 ./.venv/bin/python cli.py --fix --version 1.0.0
 
 # 运行测试
@@ -65,48 +65,67 @@ python3 -m venv .venv
 
 ## 诊断规则
 
-| 规则 | 严重度 | 说明 |
-|---|---|---|
-| `same-name` | 🔴 critical | 同名 skill 多个，调用冲突 |
-| `version-conflict` | 🔴 critical | 同一 skill 多版本并存 |
-| `missing-description` | 🟠 error | 无描述，无法被正确触发 |
-| `missing-dependency` | 🟠 error | 依赖了不存在的 skill |
-| `duplicate-description` | 🟡 warn | 描述相似度高，功能疑似重复 |
-| `missing-version` | 🟡 warn | 缺版本号，无法追踪升级 |
-| `vague-description` | 🔵 info | 描述过短，触发可能不准 |
-| `nonstandard-location` | 🔵 info | 目录不在标准位置 |
+规则分两类：**安全**（会伤害你，界面上的「有风险」只算这两类）和**可用性**（会让模型选错、触发不准、加载不了，显示为「需整理」）。
+
+| 规则 | 归类 | 严重度 | 说明 |
+|---|---|---|---|
+| `security-risk` | 安全风险 | critical / error | 读密钥、远程下载执行、未知外发、提权 |
+| `hidden-behavior` | 夹带行为 | error / warn | 隐形字符、伪装指令、预执行命令等 |
+| `invalid-frontmatter` | 无法解析 | error | SKILL.md frontmatter 损坏 |
+| `broken-symlink` / `double-hop-symlink` / `missing-dependency` | 断链 | error / warn | 软链断了或多跳；依赖了不存在的 skill |
+| `same-name` / `version-conflict` | 同名冲突 | critical | 同名、内容不同的多份 |
+| `vague-description` / `description-no-trigger` / `missing-description` | 描述过弱 | error / info | 太短、没写触发场景、或没有描述 |
+| `unused` | 从没用过 | info | 能读到调用历史的应用里，一次调用记录都没有 |
+| `outdated` | 版本落后 | warn / info | 上游有新内容（联网检查，默认关闭） |
+| `duplicate-description` | 功能撞车 | warn | 描述高度相似 |
+| `missing-version` / `unknown-source` / `sibling-overlap` / `nonstandard-location` | 只作提示 | info | 不进待处理、不扣分；版本由 Lynx 按内容指纹追踪 |
+
+健康度：每个 skill 按最严重的问题计分，可用性问题最多按 error 扣分。
+
+任何一条问题都可以标为「不是问题」：记在 `~/.skill-manager/ignores.json`，不改 skill 文件；涉及的 skill 内容一变就重新提示，CLI 和桌面端一起生效。
 
 ## 项目结构
 
 ```
 skill-manager/
-├── cli.py                  # CLI 入口
+├── cli.py                  # CLI 入口（和桌面端共用同一个引擎）
 ├── skillmanager/
-│   ├── __init__.py
-│   ├── models.py           # Skill / Issue 数据模型
-│   ├── scanner.py          # 扫描 + frontmatter 解析
-│   ├── analyzer.py         # 诊断规则引擎
-│   ├── fixer.py            # 半自动修复（安全改动才自动执行）
-│   ├── api.py              # HTTP JSON API（引擎服务化，供 GUI 调用）
-│   └── reporter.py         # 报告 + 索引输出
-├── frontend/
-│   └── api.js              # 前端 client（Tauri webview 可直接 import）
-├── tests/                  # pytest 测试
-├── report.md               # 生成的体检报告
-├── skills-index.json       # 生成的统一索引
-└── README.md
+│   ├── engine.py           # 扫描 → 来源 → 内容指纹 → 调用记录 → 规则 → 忽略过滤，CLI 和 API 共用
+│   ├── scanner.py / discovery.py                                       # 扫描与全局发现
+│   ├── analyzer.py / checks.py / security.py / hidden.py / outdated.py  # 诊断规则
+│   ├── provenance.py / fingerprints.py / usage.py                       # 来源、内容指纹、调用记录
+│   ├── fixer.py / hub.py / backup.py                                    # 治理写盘、收拢多份安装、备份与回滚
+│   ├── ignores.py / history.py                                          # 「不是问题」、健康度历史
+│   └── api.py              # 本地 HTTP API（桌面端调用）
+├── src/                    # 桌面端前端（React + Vite）
+├── src-tauri/              # 桌面端外壳（Tauri 2）
+├── tools/build_engine.sh   # 把引擎冻结成单文件 sidecar
+└── tests/                  # pytest
 ```
 
 ## 修复原则（重要）
 
-Fixer 只做**不会破坏任何东西**的安全修复，危险操作一律只给建议：
+默认只读；所有写操作先预览、逐项确认、写入前自动备份、随时可回滚。
 
-| 操作 | 是否自动执行 | 说明 |
-|---|---|---|
-| 补 `version` 字段 | ✅ 自动 | 缺失版本号，补上无副作用 |
-| 移动/统一目录 | ❌ 建议 | 有风险，需人工确认 |
-| 删除重复 skill | ❌ 建议 | 需判断留哪个 |
-| 补描述 | ❌ 建议 | 需语义理解，不自动写 |
+| 操作 | 方式 |
+|---|---|
+| 停用安全风险 / 夹带行为 / 从没用过的 skill | 向导里逐个确认，先备份再移走 |
+| 删除夹带的涉嫌语句、标记为信任 | 向导里逐个确认 |
+| 双跳软链改指真身、移除断链 | 向导里确认，幂等 |
+| 同名冲突 / 功能撞车选留一份 | 向导里选保留哪一份，另一份先备份再停用 |
+| 收拢多份安装 | 收拢向导 |
+| 标为「不是问题」 | 任意问题都可以，不改文件 |
+| 补 `version` | 不再作为问题；只在 `--fix` 时显式使用 |
+| 改写描述、合并内容 | 不自动做，只给建议 |
+
+## 打包
+
+```bash
+npm run build:engine   # PyInstaller 冻结引擎 → src-tauri/binaries/lynx-engine-<target>
+npm run release        # 冻结引擎 + tauri build，引擎作为 sidecar 打进安装包，用户不需要装 Python
+```
+
+桌面壳启动顺序：优先用 `LYNX_ENGINE` 指定的引擎 → 安装包里的 sidecar → 开发时的 `.venv`；握手后轮询 `/api/health`，就绪才打开界面。
 
 ## 产品化路线（对外发布 + 变现）
 

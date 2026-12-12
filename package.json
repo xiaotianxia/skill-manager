@@ -11,7 +11,9 @@
     "web": "vite",
     "build:web": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "build:engine": "bash tools/build_engine.sh",
+    "release": "npm run build:engine && tauri build --config src-tauri/tauri.release.conf.json"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.0",

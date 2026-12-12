@@ -49,6 +49,7 @@ RULE_ACTIONS = {
     "same-name": "disable-skill",
     "version-conflict": "disable-skill",
     "hidden-behavior": "disable-flagged",
+    "unused": "disable-flagged",  # 从没被调用过：同样只停用用户用 skill_ids 点名的
 }
 DEFAULT_RULES = frozenset({"missing-version"})
 LINK_ACTIONS = frozenset({"remove-link", "relink"})

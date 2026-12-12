@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { TREND_MAX_POINTS, TREND_MIN_GOV, dayKey, type Breakdown, type HealthTrend, type TrendEvent } from '../../domain/health';
-import { KINDS, KIND_TONE, type Kind } from '../../domain/kinds';
+import { KINDS, KIND_TONE, type Kind, SECURITY_KINDS } from '../../domain/kinds';
 import type { HealthLevel } from '../../domain/model';
 import { GUIDES } from '../../i18n/guides';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -125,6 +125,9 @@ export function HealthRing({ health, level, active, breakdown, trend }: Props) {
   // 满 2 次治理才显示趋势；按次数画，每条记录一个点（最多近 20 次）
   const points = trend && trend.govCount >= TREND_MIN_GOV && trend.points.length >= 2 ? trend.points : null;
 
+  // 安全类扣的分：处理完它们能到多少分，让分数指向下一步，而不只是一个数字
+  const goal = health + breakdown.deductions.filter((d) => SECURITY_KINDS.has(d.kind)).reduce((n, d) => n + d.points, 0);
+
   const ringTip = (
     <>
       <div className="hr-th">{t('ring.bd.h')}</div>
@@ -142,6 +145,7 @@ export function HealthRing({ health, level, active, breakdown, trend }: Props) {
           </div>
         ))
       )}
+      {goal > health && <div className="hr-note">{t('ring.bd.goal', { n: goal })}</div>}
     </>
   );
 

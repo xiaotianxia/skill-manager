@@ -13,7 +13,7 @@ const item = (over: Partial<PlanItem>): PlanItem => ({
   ...over,
 });
 
-const plan = (items: PlanItem[]): WizardPlan => ({ kind: 'unk', items, writable: items.some((i) => i.fixable) });
+const plan = (items: PlanItem[]): WizardPlan => ({ kind: 'weak', items, writable: items.some((i) => i.fixable) });
 
 describe('wizard logic', () => {
   it('默认选择取自方案', () => {

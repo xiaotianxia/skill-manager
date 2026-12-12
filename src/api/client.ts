@@ -71,7 +71,15 @@ export const lynxApi = {
   progress: () => request<ScanProgressInfo>("/api/progress", {}, T_PROGRESS),
   /** 真正写盘：dry_run 必须显式关闭；skillIds 限定只处理这些 skill；rules 不传时引擎只补 version */
   /** trustIds：夹带行为里标记为信任的 skill，不动文件，只记内容哈希 */
-  fix: (skillIds: string[], rules?: string[], trustIds?: string[], stripIds?: string[]) =>
+  /** ignore：标为「不是问题」的问题（不动文件，内容一变会重新提示），ignoreReason 是用户写的原因 */
+  fix: (
+    skillIds: string[],
+    rules?: string[],
+    trustIds?: string[],
+    stripIds?: string[],
+    ignore?: { rule: string; skill_ids: string[] }[],
+    ignoreReason?: string,
+  ) =>
     request<FixResult>("/api/fix", {
       dry_run: false,
       skill_ids: skillIds,
@@ -80,6 +88,7 @@ export const lynxApi = {
       ...(rules ? { rules } : {}),
       ...(trustIds?.length ? { trust_ids: trustIds } : {}),
       ...(stripIds?.length ? { strip_ids: stripIds } : {}),
+      ...(ignore?.length ? { ignore, ignore_reason: ignoreReason ?? "" } : {}),
     }),
   /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
   openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }, T_OPEN),
@@ -110,6 +119,9 @@ export const lynxApi = {
   openBackupFolder: () => request<{ opened: string }>("/api/backups/open", {}),
   /** 清空历史数据：删除全部备份包（含置顶的） */
   clearBackups: () => request<{ deleted: number }>("/api/backups/clear", {}),
+  /** 取消「不是问题」：引擎顺带全局扫描并带回结果 */
+  restoreIgnores: (keys: string[]) =>
+    request<{ restored: number; scan?: ScanResult }>("/api/ignores/restore", { keys, rescan: true }),
   /** 重复安装收拢候选（只读）；hub 可选覆盖默认共享目录 */
   hubPlan: (hub?: string) => request<HubPlan>("/api/hub/plan", hub ? { hub } : {}),
   /** 执行收拢；dryRun 默认 true 只预览 */

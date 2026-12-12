@@ -1,5 +1,5 @@
 import type { HealthReason, HealthSnapshot, ScanResult } from '../api/types';
-import { KINDS, RULE_KIND, SEVERITY_RANK, type Kind } from './kinds';
+import { KINDS, RULE_KIND, SECURITY_KINDS, SEVERITY_RANK, type Kind } from './kinds';
 
 /** 健康度的唯一算法：当前扫描和历史快照都走这里，保证分数、扣分构成、趋势口径一致。纯函数。 */
 
@@ -87,7 +87,8 @@ function worstOf(pairs: Array<[string, string]>): { rank: number; kind: Kind } |
   for (const [rule, sev] of pairs) {
     const kind = RULE_KIND[rule];
     if (!kind) continue;
-    const rank = rankOf(sev);
+    // 可用性问题最多按 error 扣分：同名冲突再严重，也不该和读密钥、远程执行扣得一样多
+    const rank = SECURITY_KINDS.has(kind) ? rankOf(sev) : Math.max(1, rankOf(sev));
     if (!best || rank < best.rank || (rank === best.rank && KINDS.indexOf(kind) < KINDS.indexOf(best.kind))) {
       best = { rank, kind };
     }

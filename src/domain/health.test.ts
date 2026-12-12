@@ -6,14 +6,14 @@ describe('scoreSigs', () => {
   it('分数和扣分构成：各项相加等于 100 减分数，不在 6 类里的规则不扣分', () => {
     const sigs: Sig[] = [
       [[['security-risk', 'critical']], 3],
-      [[['duplicate-description', 'info'], ['missing-version', 'warn']], 5],
+      [[['duplicate-description', 'info'], ['description-no-trigger', 'warn']], 5],
       [[['sibling-overlap', 'info']], 2],
     ];
     const b = scoreSigs(sigs, 20);
     expect(b.health).toBe(75);
     expect(b.deductions).toEqual([
       { kind: 'sec', points: 15, skills: 3 },
-      { kind: 'unk', points: 10, skills: 5 },
+      { kind: 'weak', points: 10, skills: 5 },
     ]);
   });
 

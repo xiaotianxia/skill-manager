@@ -153,7 +153,7 @@ const TONE_VAR: Record<Kind, [string, string]> = {
   name: ['var(--indigo)', 'var(--indigo-s)'],
   brk: ['var(--orange)', 'var(--orange-s)'],
   weak: ['var(--blue)', 'var(--blue-s)'],
-  unk: ['var(--slate)', 'var(--slate-s)'],
+  use: ['var(--sand)', 'var(--sand-s)'],
   out: ['var(--sun)', 'var(--sun-s)'],
   dup: ['var(--lilac)', 'var(--lilac-s)'],
 };

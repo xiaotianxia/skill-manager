@@ -25,7 +25,7 @@ const issue = (rule: string, id: string): ScanIssue => ({
 describe('软链方案', () => {
   it('只有软链类方案才带 rules，其他方案不带（引擎只补 version）', () => {
     expect(fixRules('brk')).toEqual(['broken-symlink', 'double-hop-symlink']);
-    expect(fixRules('unk')).toBeUndefined();
+    expect(fixRules('weak')).toBeUndefined();
     expect(fixRules('sec')).toBeUndefined();
   });
 

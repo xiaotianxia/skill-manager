@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { Kind } from '../../domain/kinds';
-import type { KindSummary, SkillView } from '../../domain/model';
+import type { IgnoredView, KindSummary, SkillView } from '../../domain/model';
 import type { WizardPlan } from '../../domain/plans';
 import { useI18n } from '../../i18n/I18nProvider';
-import { sourceTailLabel } from '../../i18n/guides';
+import { GUIDES, sourceTailLabel } from '../../i18n/guides';
 import { cssVars } from '../common/cssVars';
 import { ChevronIcon } from '../common/Icons';
 import { loadHubPlan } from '../../api/hubPlanCache';
@@ -25,12 +25,16 @@ interface Props {
   plans: Partial<Record<Kind, WizardPlan>>;
   skills: SkillView[];
   onLocate: (id: string) => void;
+  /** 标为「不是问题」的条目，最下面列出，可以恢复 */
+  ignored: IgnoredView[];
+  onRestoreIgnore: (keys: string[]) => void;
 }
 
 /** 治理页：按风险排序的问题类别，每类可展开查看处理步骤和涉及的 skill；「多份安装」不是风险，放在最后、默认收起 */
-export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, hubCount, plans, skills, onLocate }: Props) {
+export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, hubCount, plans, skills, onLocate, ignored, onRestoreIgnore }: Props) {
   const { lang, t } = useI18n();
   const [hubOpen, setHubOpen] = useState(false);
+  const [ignOpen, setIgnOpen] = useState(false);
   const total = kinds.reduce((n, k) => n + k.count, 0);
 
   // 进入治理页就预热一次收拢候选：引擎侧有短 TTL 缓存，真正点开向导时往往已经命中，
@@ -63,6 +67,7 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
       <div className="gov-h">
         <h2>{t('gov.h')}</h2>
         <p>{t('gov.lead', { kinds: kinds.length, n: total })}</p>
+        {ignored.length > 0 && <p>{t('gov.ign.lead', { n: ignored.length })}</p>}
       </div>
       {kinds.length === 0 && hubCount === 0 && <div className="empty">{t('gov.empty')}</div>}
       {kinds.map((k, i) => (
@@ -98,6 +103,43 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
                 <div className="cta">
                   <button type="button" className="b-p" onClick={onHub}>
                     {t('hm.h')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </article>
+      )}
+      {ignored.length > 0 && (
+        <article className={`iss t-slate${ignOpen ? ' open' : ''}`} id="iss-ign" style={cssVars({ '--i': kinds.length + 1 })}>
+          <button type="button" className="ih" onClick={() => setIgnOpen((o) => !o)}>
+            <span className="in">{ignored.length}</span>
+            <span className="it">
+              <b>{t('gov.ign.t')}</b>
+              <em>{t('gov.ign.d')}</em>
+            </span>
+            <span className="ch">
+              <ChevronIcon />
+            </span>
+          </button>
+          <div className="ib">
+            <div className="ibi">
+              <div className="pad">
+                <ul className="ign">
+                  {ignored.map((g) => (
+                    <li key={g.key}>
+                      <span className="ign-k">{g.kind ? GUIDES[g.kind][lang].title : g.rule}</span>
+                      <b>{g.skills.join(' ≈ ')}</b>
+                      {g.reason && <em>{g.reason}</em>}
+                      <button type="button" className="b-g" onClick={() => onRestoreIgnore([g.key])}>
+                        {t('gov.ign.restore')}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <div className="cta">
+                  <button type="button" className="b-p" onClick={() => onRestoreIgnore(ignored.map((g) => g.key))}>
+                    {t('gov.ign.all')}
                   </button>
                 </div>
               </div>

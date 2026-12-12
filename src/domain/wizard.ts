@@ -13,7 +13,9 @@ export const fixRules = (kind: Kind): string[] | undefined =>
         ? ['same-name', 'version-conflict']
         : kind === 'hid'
           ? ['hidden-behavior']
-          : undefined;
+          : kind === 'use'
+            ? ['unused']
+            : undefined;
 
 /** 治理向导的纯逻辑：默认选择、统计、要提交给引擎的 skill。不碰 DOM，方便单测。 */
 

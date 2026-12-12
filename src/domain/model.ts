@@ -1,5 +1,5 @@
 import type { ScanResult } from "../api/types";
-import { KINDS, KIND_TONE, RULE_KIND, SEVERITY_RANK, type Kind, type Tone } from "./kinds";
+import { KINDS, KIND_TONE, RULE_KIND, SECURITY_KINDS, SEVERITY_RANK, type Kind, type Tone } from "./kinds";
 import { buildTrend, scoreSigs, sigsOfScan, type Breakdown, type HealthTrend } from "./health";
 import { buildPlans, type WizardPlan } from "./plans";
 
@@ -96,6 +96,17 @@ export interface Stats {
   unknownSource: number;
 }
 
+export interface IgnoredView {
+  key: string;
+  rule: string;
+  /** 归在哪一类；不在治理类别里的规则为 null */
+  kind: Kind | null;
+  skillIds: string[];
+  skills: string[];
+  reason: string;
+  at: number | null;
+}
+
 export interface Model {
   skills: SkillView[];
   categories: Category[];
@@ -109,6 +120,8 @@ export interface Model {
   /** 环比与近 30 天趋势；没有历史时为 null */
   trend: HealthTrend | null;
   plans: Partial<Record<Kind, WizardPlan>>;
+  /** 用户标为「不是问题」、还生效的条目 */
+  ignored: IgnoredView[];
 }
 
 const CATEGORY_TONES: Tone[] = ["blue", "lilac", "sun", "mint"];
@@ -141,12 +154,15 @@ export function buildModel(scan: ScanResult): Model {
   const issues = scan.issues.filter((i) => i.rule in RULE_KIND);
 
   const worst = new Map<string, number>();
+  // 安全类问题单独记：只有安全风险 / 夹带行为（error 及以上）才算「有风险」，同名冲突再严重也只是「需整理」
+  const secWorst = new Map<string, number>();
   const kindsOf = new Map<string, Set<Kind>>();
   for (const issue of issues) {
     const kind = RULE_KIND[issue.rule];
     const rank = SEVERITY_RANK[issue.severity] ?? 3;
     for (const id of issue.skill_ids) {
       worst.set(id, Math.min(worst.get(id) ?? 9, rank));
+      if (SECURITY_KINDS.has(kind)) secWorst.set(id, Math.min(secWorst.get(id) ?? 9, rank));
       const set = kindsOf.get(id) ?? new Set<Kind>();
       set.add(kind);
       kindsOf.set(id, set);
@@ -157,7 +173,7 @@ export function buildModel(scan: ScanResult): Model {
     const rank = worst.get(s.id) ?? 9;
     const kinds = KINDS.filter((k) => kindsOf.get(s.id)?.has(k));
     const status: SkillStatus =
-      rank <= 1 ? "bad" : rank === 2 || kinds.includes("weak") ? "warn" : "ok";
+      (secWorst.get(s.id) ?? 9) <= 1 ? "bad" : rank <= 2 || kinds.includes("weak") ? "warn" : "ok";
     return {
       id: s.id,
       name: s.name,
@@ -203,11 +219,17 @@ export function buildModel(scan: ScanResult): Model {
     count: plans[kind]?.items.length ?? issues.filter((i) => RULE_KIND[i.rule] === kind).length,
   })).filter((k) => k.count > 0);
 
+  // 描述过弱、而且从没被调用过（很可能正是因为描述不行才触发不了）：排序时提到「警告」一档
+  const usedIds = new Set(scan.skills.filter((s) => s.usage && Object.keys(s.usage).length > 0).map((s) => s.id));
+  const priorityRank = (x: { issue: ScanResult["issues"][number]; kind: Kind }): number => {
+    const r = SEVERITY_RANK[x.issue.severity] ?? 3;
+    return x.kind === "weak" && !x.issue.skill_ids.some((id) => usedIds.has(id)) ? Math.min(r, 2) : r;
+  };
   const ranked = issues
     .map((issue) => ({ issue, kind: RULE_KIND[issue.rule] }))
     .sort(
       (a, b) =>
-        SEVERITY_RANK[a.issue.severity] - SEVERITY_RANK[b.issue.severity] ||
+        priorityRank(a) - priorityRank(b) ||
         KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind),
     );
   const srcOf = new Map(scan.skills.map((s) => [s.id, s.source] as const));
@@ -252,12 +274,22 @@ export function buildModel(scan: ScanResult): Model {
       flagged: skills.filter((s) => s.kinds.length > 0).length,
       risky: skills.filter((s) => s.kinds.includes("sec")).length,
       ok: skills.filter((s) => s.status === "ok").length,
-      unknownSource: kinds.find((k) => k.kind === "unk")?.count ?? 0,
+      // 来源未知只作提示，不进待处理：按原始问题数 skill
+      unknownSource: new Set(scan.issues.filter((i) => i.rule === "unknown-source").flatMap((i) => i.skill_ids)).size,
     },
     health,
     level: levelOf(health),
     breakdown,
     trend: buildTrend(scan.history),
     plans,
+    ignored: (scan.ignored ?? []).map((e) => ({
+      key: e.key,
+      rule: e.rule,
+      kind: RULE_KIND[e.rule] ?? null,
+      skillIds: e.skill_ids,
+      skills: e.skills,
+      reason: e.reason,
+      at: e.at,
+    })),
   };
 }

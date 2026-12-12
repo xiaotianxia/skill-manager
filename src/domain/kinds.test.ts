@@ -26,6 +26,9 @@ describe('同名冲突 / 无法解析两类', () => {
       ['name', 1],
     ]);
     expect(m.stats.findings).toBe(2);
+    // 同名冲突是 critical，但属于可用性问题：标「需整理」，不算「有风险」
+    expect(m.skills.find((s) => s.id === 'a:tool')?.status).toBe('warn');
+    expect(m.stats.risky).toBe(0);
   });
 
   it('同名冲突是可选保留哪份的成对项，默认都保留', () => {

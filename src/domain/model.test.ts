@@ -26,7 +26,6 @@ describe("buildModel", () => {
     expect(model.kinds.map((k) => [k.kind, k.count])).toEqual([
       ["sec", 1],
       ["weak", 1],
-      ["unk", 2],
     ]);
   });
 
@@ -44,7 +43,7 @@ describe("buildModel", () => {
 
   it("counts roots, risky and unknown-source skills", () => {
     // 来源不明 = 来源未知这一类要处理的 skill 数（缺 version 的 risky + 无来源登记的 thin），与问题分布、向导一致
-    expect(model.stats).toMatchObject({ total: 4, roots: 2, risky: 1, unknownSource: 2, clean: 2, flagged: 2, ok: 2 });
+    expect(model.stats).toMatchObject({ total: 4, roots: 2, risky: 1, unknownSource: 1, clean: 2, flagged: 2, ok: 2 });
   });
 
   it("findings is the sum of the kind counts shown in the UI", () => {
@@ -52,12 +51,15 @@ describe("buildModel", () => {
   });
 
 
-  it("only the missing-version item of the unknown-source plan is writable", () => {
-    const plan = model.plans.unk;
-    expect(plan?.writable).toBe(true);
-    expect(plan?.items.find((i) => i.skillId === "a:risky")?.fixable).toBe(true);
-    expect(plan?.items.find((i) => i.skillId === "b:thin")?.locked).toBe(true);
+  it("missing-version and unknown-source are only hints: no plan, not counted", () => {
+    expect(Object.keys(model.plans).sort()).toEqual(["sec", "weak"]);
+    expect(model.stats.unknownSource).toBe(1);
     expect(model.plans.sec?.writable).toBe(false);
+  });
+
+  it("carries ignored entries through", () => {
+    const m = buildModel({ ...scan, ignored: [{ key: "k", rule: "vague-description", skill_ids: ["b:thin"], skills: ["thin"], reason: "r", at: 1 }] });
+    expect(m.ignored).toEqual([{ key: "k", rule: "vague-description", kind: "weak", skillIds: ["b:thin"], skills: ["thin"], reason: "r", at: 1 }]);
   });
 
   it("defaults critical security findings to disable", () => {

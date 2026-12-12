@@ -10,6 +10,7 @@ import { ScanOverlay } from './components/common/ScanOverlay';
 import { Wizard } from './components/wizard/Wizard';
 import { BackupPanel } from './components/backup/BackupPanel';
 import { HubMergeDrawer } from './components/governance/HubMergeDrawer';
+import { lynxApi } from './api/client';
 import type { ScanResult } from './api/types';
 import type { Kind } from './domain/kinds';
 import type { SkillView } from './domain/model';
@@ -106,13 +107,26 @@ export default function App() {
     return () => window.removeEventListener('lynx:rescan', onTray);
   }, [rescan, scanning]);
 
-  /** 写盘之后：治理向导会带回引擎就地更新的结果，直接用；收拢、恢复备份等没带结果的才全盘重扫 */
+  /** 所有写盘接口（修复、收拢、恢复备份、取消忽略）都会带回最新扫描结果，统一走 applyScan；只有引擎顺带扫描失败、没带回时才全盘重扫 */
   const afterApply = useCallback(
     (scan?: ScanResult) => {
       if (scan) applyScan(scan);
       else refresh().catch(() => undefined);
     },
     [applyScan, refresh],
+  );
+
+  const restoreIgnore = useCallback(
+    async (keys: string[]) => {
+      try {
+        const r = await lynxApi.restoreIgnores(keys);
+        afterApply(r.scan);
+        toast(t('gov.ign.done', { n: r.restored }));
+      } catch {
+        toast(t('offline'));
+      }
+    },
+    [afterApply, toast, t],
   );
 
   return (
@@ -149,6 +163,8 @@ export default function App() {
                 plans={model.plans}
                 skills={model.skills}
                 onLocate={locate}
+                ignored={model.ignored}
+                onRestoreIgnore={restoreIgnore}
               />
             </>
           ) : (

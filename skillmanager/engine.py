@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from typing import Optional
 
-from . import checks, config, discovery, installs, outdated, progress, provenance, usage
+from . import checks, config, discovery, fingerprints, ignores, installs, outdated, progress, provenance, usage
 from .analyzer import Analyzer
 from .models import Issue, Skill
 from .scanner import scan_sources
@@ -72,6 +72,7 @@ def analyze(
     if meta:
         skills = installs.merge_installs(skills)   # 全局模式：同内容的多处安装归并成一条
     provenance.annotate(skills)
+    fingerprints.annotate(skills)   # Lynx 自己记内容指纹追踪变化，不依赖 frontmatter 里不可信的 version
     usage.annotate_usage(skills, config.home())
     progress.stage('rules')
     live = [s for s in skills if not s.link_broken]
@@ -79,5 +80,6 @@ def analyze(
     issues.extend(checks.check_duplicates(live, dup_threshold))   # 内部上报 dups 阶段；安全扫描在 run_extra 里上报 security 阶段
     issues.extend(checks.run_extra(skills, issues))
     issues.extend(outdated.check_outdated(skills, network=check_updates))
+    issues = ignores.filter_issues(skills, issues)   # 用户标为「不是问题」的：CLI 和界面一起过滤，内容一变自动失效
     issues.sort(key=lambda i: (i.severity, -len(i.skills)))
     return skills, issues

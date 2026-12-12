@@ -573,6 +573,8 @@ _ADAPTERS: dict[str, Any] = {
     'hermes': collect_hermes,
     'cline': collect_cline,
 }
+# 能读到调用历史的应用：只有这些应用里的 skill 才能判断「从没用过」
+TRACKED_AGENTS = frozenset(_ADAPTERS)
 
 
 def _merge(target: dict[str, dict[str, Any]], source: dict[str, dict[str, Any]], agent: str) -> None:

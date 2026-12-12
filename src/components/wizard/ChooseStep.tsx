@@ -14,6 +14,9 @@ interface Props {
   actions: readonly string[];
   lead: string;
   onChoose: (item: number, option: number) => void;
+  /** 标为「不是问题」的项（下标） */
+  ignored: ReadonlySet<number>;
+  onIgnore: (item: number) => void;
 }
 
 function previewLines(
@@ -29,7 +32,7 @@ function previewLines(
 }
 
 /** 第 2 步：每项选一个动作并实时预览 diff。引擎处理不了的项被锁定为「跳过」。 */
-export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
+export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, onIgnore }: Props) {
   const { t } = useI18n();
   const last = actions.length - 1;
   // 从头截取，前 N 项的下标不变，choices[i] 仍然对得上
@@ -41,8 +44,10 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
       {shown.map((it, i) => {
         const choice = choices[i] ?? 0;
         const labels = actionLabels(it, actions, (n) => t('w.keepN', { n }));
-        const lines: DiffLine[] =
-          it.pair && choice < 2
+        const ign = ignored.has(i);
+        const lines: DiffLine[] = ign
+          ? [{ sign: ' ', text: t('w.ignPrev') }]
+          : it.pair && choice < 2
             ? [
                 { sign: '-', text: t('w.disN', { n: it.pair.names[choice === 0 ? 1 : 0] }) },
                 { sign: ' ', text: labels[choice] ?? '' },
@@ -52,6 +57,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
           <div className="wi" key={`${i}-${it.skillId}`} style={cssVars({ '--i': i })}>
             <div className="r1">
               <b className="nm">{it.name}</b>
+              <div className="wact">
               <div className="wseg">
                 {labels.map((label, j) =>
                   it.locked && j !== last ? null : (
@@ -60,12 +66,16 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose }: Props) {
                     type="button"
                     disabled={(it.locked && j !== last) || !!it.disabled?.includes(j)}
                     title={it.disabled?.includes(j) ? t('w.optOff') : undefined}
-                    className={`${choice === j ? 'on' : ''}${j === last ? ' skp' : ''}`.trim()}
+                    className={`${choice === j && !ign ? 'on' : ''}${j === last ? ' skp' : ''}`.trim()}
                     onClick={() => onChoose(i, j)}
                   >
                     {label}
                   </button>
                 ))}
+              </div>
+              <button type="button" className={`wig${ign ? ' on' : ''}`} onClick={() => onIgnore(i)}>
+                {t('w.ign')}
+              </button>
               </div>
             </div>
             <DiffView lines={lines} skillId={it.skillId || undefined} />

@@ -65,9 +65,9 @@ RULES: dict[str, dict[str, str]] = {
     },
     "missing-version": {
         "title": "缺少版本号",
-        "impact": "没有版本号，无法追踪升级，也无法判断新旧。",
+        "impact": "只是提示：Lynx 用内容指纹追踪变化，不靠 version 判断新旧（version 多半是占位符）。",
         "fix_mode": FIX_AUTO,
-        "fix_hint": "一键修复会在 frontmatter 补上 version: {fix_version}，写入前自动备份。内置 skill 受保护，不会被修改。",
+        "fix_hint": "不需要处理。要对外发布时可用 --fix 在 frontmatter 补上 version: {fix_version}，写入前自动备份。内置 skill 受保护，不会被修改。",
     },
     "missing-description": {
         "title": "缺少描述",
@@ -92,6 +92,12 @@ RULES: dict[str, dict[str, str]] = {
         "impact": "skill 不在标准目录里，部分工具可能发现不了它。",
         "fix_mode": FIX_MANUAL,
         "fix_hint": "统一收口到 skills/<name>/SKILL.md 结构。",
+    },
+    "unused": {
+        "title": "从没用过",
+        "impact": "装了但没有任何调用记录，只会占用上下文预算。",
+        "fix_mode": FIX_MANUAL,
+        "fix_hint": "确认不用后在治理向导里停用（先备份，可恢复）；刚装的可以过几天再看，或标为「不是问题」。",
     },
 }
 

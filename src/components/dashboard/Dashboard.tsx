@@ -45,7 +45,7 @@ export function Dashboard({ model, active, scanning, onRescan, onGo, onInventory
         />
         <KpiCard tone="blue" icon={<BoxSolidIcon />} value={stats.total} label={t('k1')} delay={2} active={active} onClick={() => onInventory('all')} />
         <KpiCard tone="mint" icon={<ShieldCheckIcon />} value={stats.ok} label={t('k2')} delay={3} active={active} onClick={() => onInventory('ok')} />
-        <KpiCard tone="slate" icon={<MoonIcon />} value={count('unk')} label={t('k3')} delay={4} active={active} onClick={() => onGo('unk')} />
+        <KpiCard tone="sand" icon={<MoonIcon />} value={count('use')} label={t('k3')} delay={4} active={active} onClick={() => onGo('use')} />
         <KpiCard tone="coral" icon={<ShieldIcon />} value={count('sec')} label={t('k4')} delay={5} active={active} onClick={() => onGo('sec')} />
         <UsageBoard skills={model.skills} priority={model.priority} activePriority={activePriority} />
         <IssueSpread kinds={model.kinds} onGo={onGo} />

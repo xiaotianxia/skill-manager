@@ -45,15 +45,21 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const [choices, setChoices] = useState<number[]>(() => initialChoices(plan));
   const [result, setResult] = useState<{ applied: number; stripped: number; snapshot: string; backupId: string } | null>(null);
   const [rolled, setRolled] = useState(false);
+  // 标为「不是问题」的项：不改文件，只记在 Lynx 自己的配置里；勾上后这一项按「跳过」处理，不再提交写盘动作
+  const [ignored, setIgnored] = useState<ReadonlySet<number>>(() => new Set());
+  const [reason, setReason] = useState('');
 
   const busy = phase === 'run';
   // 只统计引擎真能写入的项；纯预览的方案（安全、断链等）不能显示成「将改动」
-  const ids = fixIds(plan, choices);
-  const trust = trustIds(plan, choices);
-  const strip = stripIds(plan, choices);
-  const changes = ids.length + trust.length + strip.length;
+  const eff = choices.map((c, i) => (ignored.has(i) ? actions.length - 1 : c));
+  const ids = fixIds(plan, eff);
+  const trust = trustIds(plan, eff);
+  const strip = stripIds(plan, eff);
+  const ignoreRefs = plan.items.flatMap((it, i) => (ignored.has(i) ? it.refs ?? [] : []));
+  const changes = ids.length + trust.length + strip.length + ignored.size;
   const skips = plan.items.length - changes;
-  const conflict = hasConflict(plan, choices);
+  const conflict = hasConflict(plan, eff);
+  const canWrite = plan.writable || ignored.size > 0;
 
   const close = useCallback(() => {
     if (!busy) onClose();
@@ -71,14 +77,27 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     return () => window.removeEventListener('keydown', onKey);
   }, [close]);
 
-  const choose = (item: number, option: number) =>
+  const choose = (item: number, option: number) => {
     setChoices((prev) => prev.map((c, i) => (i === item ? option : c)));
+    setIgnored((prev) => {
+      if (!prev.has(item)) return prev;
+      const next = new Set(prev);
+      next.delete(item);
+      return next;
+    });
+  };
+  const toggleIgnore = (item: number) =>
+    setIgnored((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(item)) next.add(item);
+      return next;
+    });
 
   const apply = async () => {
-    if (!plan.writable || changes === 0 || conflict) return;
+    if (!canWrite || changes === 0 || conflict) return;
     setPhase('run');
     try {
-      const r = await lynxApi.fix(ids, fixRules(plan.kind), trust, strip);
+      const r = await lynxApi.fix(ids, fixRules(plan.kind), trust, strip, ignoreRefs, reason);
       const applied = r.results.filter((x) => x.applied).length;
       const id = r.backup_dir ? r.backup_dir.split('/').pop()! : '';
       setResult({ applied, stripped: r.results.filter((x) => x.applied && x.action === 'strip-hidden').length, snapshot: id || '-', backupId: id });
@@ -115,17 +134,18 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const rows: Row[] = plan.items.map((it, i) => {
     const c = choices[i] ?? 0;
     // 引擎不能写、被锁定、或选了跳过，都不会改动：行状态要和汇总一致，不能显示成「将改动」
-    const writes = it.fixable && !it.locked && !isSkip(c, actions.length);
+    const ign = ignored.has(i);
+    const writes = ign || (it.fixable && !it.locked && !isSkip(c, actions.length));
     return {
       id: `${i}-${it.skillId}`,
       name: it.name,
-      action: actionLabels(it, actions, keepLabel)[c] ?? '',
+      action: ign ? t('w.ign') : actionLabels(it, actions, keepLabel)[c] ?? '',
       state: rowState(!writes),
     };
   });
 
   const current = phase === 'edit' ? step : phase === 'run' ? 2 : 3;
-  const note = plan.kind === 'unk' && (result?.applied ?? 0) > 0 ? t('w.res.unk') : (result?.stripped ?? 0) > 0 ? t('w.res.hidStrip') : undefined;
+  const note = (result?.stripped ?? 0) > 0 ? t('w.res.hidStrip') : undefined;
 
   let body: ReactNode;
   let footer: ReactNode;
@@ -177,7 +197,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       </>
     );
   } else if (step === 1) {
-    body = <ChooseStep plan={plan} choices={choices} actions={actions} lead={guide.steps[1][1]} onChoose={choose} />;
+    body = <ChooseStep plan={plan} choices={choices} actions={actions} lead={guide.steps[1][1]} onChoose={choose} ignored={ignored} onIgnore={toggleIgnore} />;
     footer = (
       <>
         <button type="button" className="b-g" onClick={() => setStep(0)}>
@@ -190,16 +210,26 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       </>
     );
   } else {
-    body = <ConfirmStep lead={guide.steps[2][1]} changes={changes} skips={skips} rows={rows} />;
+    body = (
+      <>
+        <ConfirmStep lead={guide.steps[2][1]} changes={changes} skips={skips} rows={rows} />
+        {ignored.size > 0 && (
+          <label className="wig-r">
+            {t('w.ignReason')}
+            <input value={reason} maxLength={200} placeholder={t('w.ignPh')} onChange={(e) => setReason(e.target.value)} />
+          </label>
+        )}
+      </>
+    );
     footer = (
       <>
         <button type="button" className="b-g" onClick={() => setStep(1)}>
           {t('w.back')}
         </button>
         <span className="ro">
-          {!plan.writable ? t('w.manual') : conflict ? t('w.conflict') : changes ? t('w.snap') : t('w.none')}
+          {!canWrite ? t('w.manual') : conflict ? t('w.conflict') : changes ? t('w.snap') : t('w.none')}
         </span>
-        <button type="button" className="b-p" disabled={!plan.writable || changes === 0 || conflict} onClick={apply}>
+        <button type="button" className="b-p" disabled={!canWrite || changes === 0 || conflict} onClick={apply}>
           {t('w.applyN', { n: changes })}
         </button>
       </>

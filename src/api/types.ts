@@ -16,6 +16,8 @@ export interface ScanSkill {
   origin?: Record<string, unknown>;
   /** 调用记录：count / last_at / history */
   usage?: Record<string, unknown>;
+  /** Lynx 记录的内容指纹：代替不可信的 frontmatter version */
+  fingerprint?: { hash: string; first_seen?: string; changed_at?: string };
   /** 卡片之外它还在哪些位置（软链、同内容副本）；只有一处时没有这个字段 */
   also?: Array<{ path: string; source: string; link?: boolean }>;
 }
@@ -44,6 +46,16 @@ export interface HealthSnapshot {
   sigs: [Array<[string, string]>, number][];
 }
 
+/** 用户标为「不是问题」、现在还生效的一条 */
+export interface IgnoredEntry {
+  key: string;
+  rule: string;
+  skill_ids: string[];
+  skills: string[];
+  reason: string;
+  at: number | null;
+}
+
 export interface ScanResult {
   total: number;
   issue_count: number;
@@ -51,6 +63,8 @@ export interface ScanResult {
   skills: ScanSkill[];
   /** 只有全局扫描才有：近 30 天的健康度快照（含窗口前最后一条，用来算环比） */
   history?: HealthSnapshot[];
+  /** 标为「不是问题」的条目（已从 issues 里去掉） */
+  ignored?: IgnoredEntry[];
 }
 
 export interface FixItem {

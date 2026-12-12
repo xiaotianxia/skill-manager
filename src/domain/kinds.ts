@@ -1,10 +1,13 @@
 import type { Severity } from "../api/types";
 
-/** 治理页的 9 类问题，顺序即展示顺序 */
-export const KINDS = ["sec", "hid", "fm", "brk", "name", "weak", "unk", "out", "dup"] as const;
+/** 治理页的 9 类问题，顺序即展示顺序。前两类是「安全」，其余是「可用性」 */
+export const KINDS = ["sec", "hid", "fm", "brk", "name", "weak", "use", "out", "dup"] as const;
 export type Kind = (typeof KINDS)[number];
 
-export type Tone = "coral" | "orange" | "blue" | "slate" | "sun" | "lilac" | "mint" | "rose" | "teal" | "indigo";
+/** 安全类问题：会伤害你。只有它们会把 skill 标成「有风险」，也只有它们按原严重度扣分；其余是可用性问题（会选错、触发不准、加载不了） */
+export const SECURITY_KINDS: ReadonlySet<Kind> = new Set<Kind>(["sec", "hid"]);
+
+export type Tone = "coral" | "orange" | "blue" | "slate" | "sun" | "lilac" | "mint" | "rose" | "teal" | "indigo" | "sand";
 
 export const KIND_TONE: Record<Kind, Tone> = {
   sec: "coral",
@@ -13,12 +16,12 @@ export const KIND_TONE: Record<Kind, Tone> = {
   brk: "orange",
   name: "indigo",
   weak: "blue",
-  unk: "slate",
+  use: "sand",
   out: "sun",
   dup: "lilac",
 };
 
-/** 引擎规则 ID -> 设计稿里的问题类别 */
+/** 引擎规则 ID -> 治理页的问题类别 */
 export const RULE_KIND: Record<string, Kind> = {
   "security-risk": "sec",
   "hidden-behavior": "hid",
@@ -27,14 +30,23 @@ export const RULE_KIND: Record<string, Kind> = {
   "version-conflict": "name",
   "broken-symlink": "brk",
   "double-hop-symlink": "brk",
+  "missing-dependency": "brk",
   "vague-description": "weak",
   "description-no-trigger": "weak",
-  "unknown-source": "unk",
-  "missing-version": "unk",
+  "missing-description": "weak",
+  unused: "use",
   outdated: "out",
   "duplicate-description": "dup",
-  // sibling-overlap（同套件描述相似）不是重复，不归入任何治理类别，只在扫描报告里作提示
 };
+
+/** 引擎会报、但不进待处理也不扣分的规则（只作提示，扫描报告和技能卡片上仍能看到）。
+ * tests/test_review_2026_12.py 校验引擎的每条规则要么归了类，要么列在这里 */
+export const UNCLASSIFIED_RULES = [
+  "sibling-overlap", // 同套件描述相似：不是重复
+  "missing-version", // version 多半是占位符，Lynx 用内容指纹追踪变化
+  "unknown-source", // 自己写的、手动拷来的 skill 本来就没有登记，大多数用户也处理不了
+  "nonstandard-location", // 只在自定义目录扫描时出现，全局发现模式下不适用
+] as const;
 
 export const SEVERITY_RANK: Record<Severity, number> = {
   critical: 0,
@@ -51,7 +63,7 @@ export const OPTION_COUNT: Record<Kind, number> = {
   brk: 2,
   name: 3,
   weak: 2,
-  unk: 2,
+  use: 2,
   out: 3,
   dup: 3,
 };

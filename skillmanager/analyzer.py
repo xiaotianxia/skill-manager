@@ -120,11 +120,11 @@ class Analyzer:
                 suggestion = (
                     f"{protected}，本工具不会修改；需由上游在新版本里补 version。"
                     if protected
-                    else "在 SKILL.md frontmatter 里补 version: x.y.z，便于追踪和升级（可用 --fix 自动补）。"
+                    else "Lynx 已按内容指纹追踪这个 skill 的变化，不需要为此改文件；要对外发布时再在 frontmatter 里补 version（也可用 --fix 补）。"
                 )
                 self.issues.append(Issue(
                     rule="missing-version",
-                    severity=WARN,
+                    severity=INFO,
                     message="缺少 version 字段",
                     skills=[s.name],
                     skill_ids=[s.id],

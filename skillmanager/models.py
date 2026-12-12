@@ -36,6 +36,7 @@ class Skill:
     agent: str = ""                                        # 属于哪个应用（全局发现模式才有）
     scope: str = ""                                        # 性质：user/project/plugin/builtin/runtime（全局发现模式才有）
     installs: list[dict[str, Any]] = field(default_factory=list)  # 同内容的多处安装（含自己）；只有一处则为空
+    fingerprint: dict[str, Any] = field(default_factory=dict)  # Lynx 记录的内容指纹 {hash, first_seen, changed_at}，代替不可信的 version
 
     def __post_init__(self) -> None:
         if not self.id:

@@ -109,30 +109,6 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       ],
     },
   },
-  unk: {
-    zh: {
-      title: `来源未知`,
-      desc: `无法确定上游，无法追踪更新`,
-      why: `无法追踪上游`,
-      cta: `预览 {n} 项`,
-      steps: [
-        [`内容指纹匹配`, `对公共 registry 做指纹比对，尝试找回上游。`],
-        [`补登记来源`, `匹配上的自动登记 <code>repo</code> / <code>version</code>，匹配不上的标为「本地定制」。`],
-        [`开启更新追踪`, `有来源的 skill 纳入落后检测，从此可追踪。`],
-      ],
-    },
-    en: {
-      title: `Unknown source`,
-      desc: `no upstream, no update tracking`,
-      why: `no upstream trail`,
-      cta: `Preview {n} items`,
-      steps: [
-        [`Fingerprint match`, `Compare against a public registry to recover the upstream.`],
-        [`Register provenance`, `Auto-fill <code>repo</code> / <code>version</code> on match; mark the rest as local fork.`],
-        [`Enable tracking`, `Skills with a source join outdated-detection from now on.`],
-      ],
-    },
-  },
   out: {
     zh: {
       title: `已落后`,
@@ -229,6 +205,30 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       ],
     },
   },
+  use: {
+    zh: {
+      title: `从没用过`,
+      desc: `装了但没有任何调用记录`,
+      why: `从没被调用`,
+      cta: `查看 {n} 个`,
+      steps: [
+        [`核对调用记录`, `Lynx 读了 Claude Code、Codex、豆包、Hermes、Cline、zcode 的历史，这些 skill 一次都没被调用过。读不到历史的应用不会出现在这里。`],
+        [`决定去留`, `确认不用的先停用：目录先备份再移走，随时可以在「备份」里恢复。刚装的可以先跳过，或标为「不是问题」。`],
+        [`确认应用`, `只停用你点名的那几个，其余不动。`],
+      ],
+    },
+    en: {
+      title: `Never used`,
+      desc: `installed, but no recorded calls`,
+      why: `never called`,
+      cta: `Review {n}`,
+      steps: [
+        [`Check the history`, `Lynx read the history of Claude Code, Codex, Doubao, Hermes, Cline and zcode; these skills were never called. Apps without readable history are left out.`],
+        [`Decide`, `Disable the ones you don't need: backed up first, restorable from Backups any time. Skip fresh installs, or mark them as not an issue.`],
+        [`Apply on confirm`, `Only the ones you pick are disabled.`],
+      ],
+    },
+  },
 };
 
 /** 向导里每类问题的可选动作；最后一个永远是「跳过 / 保留」，下标 0 是真正会写入的动作 */
@@ -237,7 +237,7 @@ export const WIZARD_ACTIONS: Record<Kind, Record<Lang, readonly string[]>> = {
   hid: { zh: [`禁用`, `删除涉嫌语句`, `标记为信任`, `跳过`], en: [`Disable`, `Remove flagged text`, `Trust`, `Skip`] },
   brk: { zh: [`改指真身 / 移除断链`, `跳过`], en: [`Relink / remove broken`, `Skip`] },
   weak: { zh: [`采用新描述`, `跳过`], en: [`Use new text`, `Skip`] },
-  unk: { zh: [`补 version`, `跳过`], en: [`Add version`, `Skip`] },
+  use: { zh: [`停用`, `跳过`], en: [`Disable`, `Skip`] },
   out: { zh: [`快进升级`, `保留本地`, `跳过`], en: [`Fast-forward`, `Keep local`, `Skip`] },
   dup: { zh: [`保留前者`, `保留后者`, `都保留`], en: [`Keep first`, `Keep second`, `Keep both`] },
   fm: { zh: [`手动修复`, `跳过`], en: [`Fix by hand`, `Skip`] },
