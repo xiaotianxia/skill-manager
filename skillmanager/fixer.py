@@ -399,15 +399,33 @@ class Fixer:
         if dry_run:
             return res(PLANNED, f"将删除 {n} 处涉嫌语句（先备份，可恢复）")
         where = self.backup_dir.name if self.backup_dir else "?"
-        for x in plans:
-            try:
+        # 两阶段写入：先把全部新内容写成临时文件（此阶段原文件一个都没动），
+        # 全部成功后再统一 os.replace 落盘。中途失败只清理临时文件，原文件保持原样。
+        tmps: list[tuple[str, str]] = []  # (临时文件, 目标文件)
+        try:
+            for x in plans:
                 fd, tmp = tempfile.mkstemp(dir=os.path.dirname(x["path"]), prefix=".lynx.", suffix=".tmp")
+                tmps.append((tmp, x["path"]))
                 with os.fdopen(fd, "wb") as f:
                     f.write(x["text"].encode("utf-8"))
                 shutil.copymode(x["path"], tmp)
-                os.replace(tmp, x["path"])
+        except OSError as e:
+            for tmp, _p in tmps:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+            return res(FAILED, f"写入失败: {e}，原文件未动（原内容在备份里：{where}，可恢复）")
+        for k, (tmp, p) in enumerate(tmps):
+            try:
+                os.replace(tmp, p)
             except OSError as e:
-                return res(FAILED, f"写入失败: {e}（原内容在备份里：{where}，可恢复）")
+                for rest, _p in tmps[k:]:  # 当前这个和还没换的临时文件一并清掉
+                    try:
+                        os.unlink(rest)
+                    except OSError:
+                        pass
+                return res(FAILED, f"替换失败: {e}（部分文件可能已更新，原内容在备份里：{where}，可恢复）")
         return res(APPLIED, f"已删除 {n} 处涉嫌语句（原内容已备份：{where}）；这个 skill 已和上游不一致，以后更新时可能被覆盖或冲突")
 
     def _fix_link(self, skill: Skill, action: str, dry_run: bool) -> FixResult:

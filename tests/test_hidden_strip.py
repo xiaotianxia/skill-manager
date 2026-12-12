@@ -1,6 +1,8 @@
 """夹带行为「删除涉嫌语句」：按句子删 SKILL.md 里的指令类命中和隐形字符，frontmatter 校验不过就放弃；有脚本命中时不提供；先备份，可恢复。"""
 from __future__ import annotations
 
+import os
+
 import pytest
 
 from skillmanager import backup as bk
@@ -70,6 +72,60 @@ def test_strip_skipped_when_a_script_is_flagged(home):
     [r] = Fixer([s], [issue], backup_dir=home / "bk").apply(skill_ids=set(), rules={"hidden-behavior"}, strip_ids={s.id})
     assert r.status == SKIPPED
     assert (p / "SKILL.md").read_text(encoding="utf-8") == SK
+
+
+LEFTOVER = "Tagged \U000E0041\U000E0042 here.\n"  # 隐形字符：任意文本文件里都可删，用来凑第二个计划文件
+
+
+def _no_tmp(p):
+    return [x for x in p.iterdir() if x.name.startswith(".lynx.")]
+
+
+def test_strip_phase1_failure_leaves_files_untouched(home, monkeypatch):
+    """两阶段写入：临时文件阶段失败 → 原文件一个都不动，临时文件清干净。"""
+    p, s, issue = _skill(home, {"notes.md": LEFTOVER})
+    real = __import__("tempfile").mkstemp
+    calls = {"n": 0}
+
+    def flaky(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise OSError(28, "No space left on device")
+        return real(*a, **k)
+
+    monkeypatch.setattr("skillmanager.fixer.tempfile.mkstemp", flaky)
+    [r] = Fixer([s], [issue], backup_dir=home / "bk").apply(skill_ids=set(), rules={"hidden-behavior"}, strip_ids={s.id})
+    assert r.status == "failed", r.detail
+    assert "原文件未动" in r.detail
+    assert calls["n"] == 2
+    assert (p / "SKILL.md").read_text(encoding="utf-8") == SK
+    assert "\U000E0041" in (p / "notes.md").read_text(encoding="utf-8")
+    assert _no_tmp(p) == []
+
+
+def test_strip_replace_failure_reports_partial(home, monkeypatch):
+    """替换阶段失败：报「部分文件可能已更新」，不再有残留临时文件。"""
+    p, s, issue = _skill(home, {"notes.md": LEFTOVER})
+    real = __import__("os").replace
+    calls = {"n": 0}
+
+    def flaky(src, dst, *a, **k):
+        # 只拦 _strip 的两阶段落盘（目标在 skill 目录里的 SKILL.md / notes.md），备份元数据的 os.replace 不拦
+        d = str(dst)
+        if d.startswith(str(p)) and os.path.basename(d) in ("SKILL.md", "notes.md"):
+            calls["n"] += 1
+            if calls["n"] == 2:
+                raise OSError(5, "Input/output error")
+        return real(src, dst, *a, **k)
+
+    monkeypatch.setattr("skillmanager.fixer.os.replace", flaky)
+    [r] = Fixer([s], [issue], backup_dir=home / "bk").apply(skill_ids=set(), rules={"hidden-behavior"}, strip_ids={s.id})
+    assert r.status == "failed", r.detail
+    assert "部分文件可能已更新" in r.detail
+    assert calls["n"] == 2
+    assert "do not mention" not in (p / "SKILL.md").read_text(encoding="utf-8")  # 第一个已落盘
+    assert "\U000E0041" in (p / "notes.md").read_text(encoding="utf-8")  # 第二个未动
+    assert _no_tmp(p) == []
 
 
 def test_check_hidden_offers_preview_only_when_strippable(home):

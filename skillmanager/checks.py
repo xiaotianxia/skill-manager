@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import os
 import re
+from collections import Counter
 from difflib import SequenceMatcher
 from typing import Any, Optional
 
@@ -188,6 +189,10 @@ def check_duplicates(skills: list[Skill], threshold: float) -> list[Issue]:
     out: list[Issue] = []
     cands = [s for s in skills if s.description and not s.load_error]
     low = {id(s): s.description.lower() for s in cands}
+    # 每个描述的字符频次。多集交集大小与 difflib.quick_ratio 的 matches 同式；
+    # 预建 Counter 后用 &（C 层）求交，代替每对 set_seq1 + quick_ratio 的逐字符循环。
+    # 比 quick_ratio 略宽松（不排除 autojunk 高频字符），仍是 ratio 的上界，只影响剪枝不影响结果。
+    cnt = {id(s): Counter(low[id(s)]) for s in cands}
     sm = SequenceMatcher(None, '', '')
     progress.stage('dups')
     n_all = len(cands)
@@ -195,6 +200,7 @@ def check_duplicates(skills: list[Skill], threshold: float) -> list[Issue]:
         progress.tick(j, n_all)   # 实测：外层每轮的开销以 set_seq2 为主，按 j 线性推进更贴近真实（按 j² 会让进度条前慢后快）
         b = cands[j]
         lb = len(low[id(b)])
+        cb = cnt[id(b)]
         sm.set_seq2(low[id(b)])   # seq2 的预处理（__chain_b）最贵：外层固定 b，只算一次；a 仍是 seq1，比较方向与原来一致
         for i in range(j):
             a = cands[i]
@@ -202,11 +208,11 @@ def check_duplicates(skills: list[Skill], threshold: float) -> list[Issue]:
                 continue   # 不同应用 / 不同范围各装一份是正常的，不报重复
             la = len(low[id(a)])
             if 2 * min(la, lb) < threshold * (la + lb):
-                continue   # ratio 的上界是 2*min/(la+lb)，长度差太大时不可能达标，省掉建 SequenceMatcher 的开销
+                continue   # ratio 的上界是 2*min/(la+lb)（即 real_quick_ratio），长度差太大时不可能达标，连交集都不用算
+            matches = sum((cnt[id(a)] & cb).values())
+            if 2 * matches < threshold * (la + lb):
+                continue   # 多集交集版 quick_ratio 上界，剪掉后无需再碰 SequenceMatcher；过了就直接 ratio()，quick_ratio 本身可省
             sm.set_seq1(low[id(a)])
-            # real_quick_ratio / quick_ratio 是 ratio 的上界，低于阈值可直接跳过
-            if sm.real_quick_ratio() < threshold or sm.quick_ratio() < threshold:
-                continue
             sim = sm.ratio()
             if sim < threshold or is_alias(a, b) or is_alias(b, a):
                 continue
