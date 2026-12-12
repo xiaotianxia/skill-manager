@@ -66,27 +66,29 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
       <div className="dry">{t('w.dry')}</div>
       <div className="wbat">
         <span className="wbat-label">{t('w.batchAll')}</span>
-        <div className="wseg">
-          {actions.map((label, j) => (
-            <button
-              key={label}
-              type="button"
-              className={j === last ? 'skp' : ''}
-              onClick={() => batchChoose(j)}
-              title={`${t('w.batchAll')}${label}`}
-            >
-              {label}
-            </button>
-          ))}
+        <div className="wact">
+          <div className="wseg">
+            {actions.map((label, j) => (
+              <button
+                key={label}
+                type="button"
+                className={j === last ? 'skp' : ''}
+                onClick={() => batchChoose(j)}
+                title={`${t('w.batchAll')}${label}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={`wig${allIgnored ? ' on' : ''}`}
+            onClick={batchIgnore}
+            title={allIgnored ? t('w.batchClearIgnore') : t('w.batchIgnoreAll')}
+          >
+            {allIgnored ? t('w.batchClearIgnore') : t('w.batchIgnoreAll')}
+          </button>
         </div>
-        <button
-          type="button"
-          className={`wig${allIgnored ? ' on' : ''}`}
-          onClick={batchIgnore}
-          title={allIgnored ? t('w.batchClearIgnore') : t('w.batchIgnoreAll')}
-        >
-          {allIgnored ? t('w.batchClearIgnore') : t('w.batchIgnoreAll')}
-        </button>
       </div>
       {shown.map((it, i) => {
         const choice = choices[i] ?? 0;

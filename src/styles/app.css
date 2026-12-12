@@ -926,8 +926,8 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .wig{border:1px dashed var(--line);background:none;border-radius:99px;padding:7px 10px;font:600 12px var(--fb);color:var(--ink3);cursor:pointer;transition:color .2s,background .2s,border-color .2s}
 .wig:hover{color:var(--ink);border-color:var(--ink3)}
 .wig.on{background:var(--ink);color:var(--paper);border-style:solid;border-color:var(--ink)}
-.wbat{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:0 0 10px}
-.wbat-label{font-size:12px;font-weight:600;color:var(--ink2);margin-right:2px}
+.wbat{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 10px}
+.wbat-label{font-size:12px;font-weight:600;color:var(--ink2)}
 .wig-r{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:12px;color:var(--ink2)}
 .wig-r input{font:500 13px var(--fb);padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
 .ign{list-style:none;display:flex;flex-direction:column;gap:8px;margin:0;padding:0}
