@@ -1,5 +1,6 @@
 import type { DiffLine, PlanItem, WizardPlan } from '../../domain/plans';
 import { actionLabels } from '../../domain/wizard';
+import { KIND_TONE } from '../../domain/kinds';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { UiKey } from '../../i18n/ui';
 import { useProgressive } from '../../hooks/useProgressive';
@@ -35,6 +36,7 @@ function previewLines(
 export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, onIgnore }: Props) {
   const { t } = useI18n();
   const last = actions.length - 1;
+  const tone = KIND_TONE[plan.kind];
   // 从头截取，前 N 项的下标不变，choices[i] 仍然对得上
   const { shown, rest, more } = useProgressive(plan.items, 30);
 
@@ -64,7 +66,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
     <>
       <Rich as="p" className="wlead" html={lead} />
       <div className="dry">{t('w.dry')}</div>
-      <div className="wbat">
+      <div className={`wbat t-${tone}`}>
         <span className="wbat-label">{t('w.batchAll')}</span>
         <div className="wact">
           <div className="wseg">
