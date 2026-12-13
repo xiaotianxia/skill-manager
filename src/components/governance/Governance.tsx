@@ -7,6 +7,7 @@ import { GUIDES, sourceTailLabel } from '../../i18n/guides';
 import { cssVars } from '../common/cssVars';
 import { ChevronIcon } from '../common/Icons';
 import { loadHubPlan } from '../../api/hubPlanCache';
+import { useRevealOnOpen } from '../common/useRevealOnOpen';
 import { IssueCard, type Affected } from './IssueCard';
 
 /** 每类问题展开后列出的涉及 skill 个数 */
@@ -35,6 +36,9 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
   const { lang, t } = useI18n();
   const [hubOpen, setHubOpen] = useState(false);
   const [ignOpen, setIgnOpen] = useState(false);
+  // 展开后卡片底部在可视区外时，自动往上滚一点，让用户看到内容已经展开
+  const hubRef = useRevealOnOpen<HTMLElement>(hubOpen);
+  const ignRef = useRevealOnOpen<HTMLElement>(ignOpen);
   const total = kinds.reduce((n, k) => n + k.count, 0);
 
   // 进入治理页就预热一次收拢候选：引擎侧有短 TTL 缓存，真正点开向导时往往已经命中，
@@ -86,7 +90,7 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
         />
       ))}
       {hubCount > 0 && (
-        <article className={`iss t-lilac${hubOpen ? ' open' : ''}`} id="iss-hub" style={cssVars({ '--i': kinds.length })}>
+        <article ref={hubRef} className={`iss t-lilac${hubOpen ? ' open' : ''}`} id="iss-hub" style={cssVars({ '--i': kinds.length })}>
           <button type="button" className="ih" onClick={() => setHubOpen((o) => !o)}>
             <span className="in">{hubCount}</span>
             <span className="it">
@@ -111,7 +115,7 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
         </article>
       )}
       {ignored.length > 0 && (
-        <article className={`iss t-slate${ignOpen ? ' open' : ''}`} id="iss-ign" style={cssVars({ '--i': kinds.length + 1 })}>
+        <article ref={ignRef} className={`iss t-slate${ignOpen ? ' open' : ''}`} id="iss-ign" style={cssVars({ '--i': kinds.length + 1 })}>
           <button type="button" className="ih" onClick={() => setIgnOpen((o) => !o)}>
             <span className="in">{ignored.length}</span>
             <span className="it">

@@ -5,6 +5,7 @@ import { format } from '../../i18n/ui';
 import { cssVars } from '../common/cssVars';
 import { ChevronIcon } from '../common/Icons';
 import { Rich } from '../common/Rich';
+import { useRevealOnOpen } from '../common/useRevealOnOpen';
 
 /** 这类问题涉及的一个 skill：点它跳到卡片 */
 export interface Affected {
@@ -31,9 +32,10 @@ interface Props {
 export function IssueCard({ kind, tone, count, index, open, affected, more, onToggle, onRun, onLocate }: Props) {
   const { lang, t } = useI18n();
   const g = GUIDES[kind][lang];
+  const ref = useRevealOnOpen<HTMLElement>(open);
 
   return (
-    <article className={`iss t-${tone}${open ? ' open' : ''}`} id={`iss-${kind}`} style={cssVars({ '--i': index })}>
+    <article ref={ref} className={`iss t-${tone}${open ? ' open' : ''}`} id={`iss-${kind}`} style={cssVars({ '--i': index })}>
       <button type="button" className="ih" onClick={onToggle}>
         <span className="in">{count}</span>
         <span className="it">
