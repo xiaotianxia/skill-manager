@@ -317,7 +317,7 @@ button{font-family:inherit}
 .toast{z-index:40}
 .scrim{position:fixed;inset:0;background:rgba(11,31,77,.38);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);opacity:0;pointer-events:none;transition:opacity .3s;z-index:30}
 .scrim.on{opacity:1;pointer-events:auto}
-.wiz{position:fixed;top:12px;right:12px;bottom:12px;width:min(580px,calc(100vw - 24px));display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:28px;box-shadow:0 40px 80px -30px rgba(11,31,77,.55);transform:translateX(calc(100% + 24px));transition:transform .5s cubic-bezier(.2,.8,.2,1);z-index:31;outline:0;overflow:hidden}
+.wiz{position:fixed;top:12px;right:12px;bottom:12px;width:min(720px,calc(100vw - 24px));display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:28px;box-shadow:0 40px 80px -30px rgba(11,31,77,.55);transform:translateX(calc(100% + 24px));transition:transform .5s cubic-bezier(.2,.8,.2,1);z-index:31;outline:0;overflow:hidden}
 .wiz.on{transform:none}
 .wh{display:flex;align-items:center;gap:12px;padding:18px 20px 12px}
 .wh .wd{flex:none;width:40px;height:40px;border-radius:13px;background:var(--c);color:#fff;display:grid;place-items:center;font:800 17px var(--fd)}
@@ -341,12 +341,13 @@ button{font-family:inherit}
 .wlead code,.wi code{font-family:var(--fm);font-size:11.5px;background:var(--code);padding:1px 6px;border-radius:6px;color:var(--ink)}
 .dry{display:inline-flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;color:var(--ink2);background:var(--slate-s);padding:4px 11px;border-radius:99px;margin-bottom:10px}
 .wi{border:1px solid var(--line);background:var(--paper);border-radius:18px;padding:12px 14px;margin-bottom:8px;animation:pop .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*45ms)}
-.wi .r1{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-.wi .nm{font:500 13.5px var(--fm);word-break:break-word;flex:1;min-width:0}
+.wi .r1{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:nowrap}
+.wi .nm{font:500 13.5px var(--fm);flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wi .r1>.wact{flex:none}
 .wi em{font-style:normal;font-size:12px;color:var(--ink2);display:block;margin-top:3px;word-break:break-word}
 .code{margin-top:8px;font:500 11.5px/1.55 var(--fm);background:var(--cs);color:var(--ink);padding:8px 10px;border-radius:10px;overflow-x:auto;white-space:pre}
 .wseg{display:flex;gap:3px;background:var(--slate-s);padding:3px;border-radius:99px;min-width:0}
-.wseg button{border:0;background:none;padding:5px 11px;border-radius:99px;font:600 12px var(--fb);color:var(--ink2);cursor:pointer;white-space:nowrap;transition:background .2s,color .2s;max-width:160px;overflow:hidden;text-overflow:ellipsis}
+.wseg button{border:0;background:none;padding:5px 11px;border-radius:99px;font:600 12px var(--fb);color:var(--ink2);cursor:pointer;white-space:nowrap;transition:background .2s,color .2s}
 .wseg button:hover{color:var(--ink)}
 .wseg button.on{background:var(--c);color:#fff}
 .t-sun .wseg button.on{color:#3A2A00}
@@ -926,8 +927,19 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .wig{border:1px dashed var(--line);background:none;border-radius:99px;padding:7px 10px;font:600 12px var(--fb);color:var(--ink3);cursor:pointer;transition:color .2s,background .2s,border-color .2s}
 .wig:hover{color:var(--ink);border-color:var(--ink3)}
 .wig.on{background:var(--ink);color:var(--paper);border-style:solid;border-color:var(--ink)}
-.wbat{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 10px}
+/* 批量行与 .wi 同盒模型（1px 边框 + 14px 内边距），两排按钮右边缘在同一条线上 */
+.wbat{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:0 0 10px;padding:0 14px;border:1px solid transparent}
+.wbat>.wact{flex:none}
 .wbat-label{font-size:12px;font-weight:600;color:var(--ink2)}
+.wbat-mix{font-style:normal;font-weight:500;color:var(--ink3)}
+/* 窄卡片兜底：按钮组换到名称下一行并占满，名称不会被挤成竖排 */
+.wi,.wbat{container-type:inline-size}
+@container (max-width:520px){
+.wi .r1{flex-wrap:wrap}
+.wi .r1>.wact,.wbat>.wact{flex:1 1 100%}
+.wi .r1>.wact>.wseg,.wbat>.wact>.wseg{flex:1}
+.wi .r1 .wseg button,.wbat .wseg button{flex:1}
+}
 .wig-r{display:flex;flex-direction:column;gap:6px;margin-top:12px;font-size:12px;color:var(--ink2)}
 .wig-r input{font:500 13px var(--fb);padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
 .ign{list-style:none;display:flex;flex-direction:column;gap:8px;margin:0;padding:0}

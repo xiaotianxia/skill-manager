@@ -1,5 +1,4 @@
 import type { DiffLine, PlanItem, WizardPlan } from '../../domain/plans';
-import { actionLabels } from '../../domain/wizard';
 import { KIND_TONE } from '../../domain/kinds';
 import { useI18n } from '../../i18n/I18nProvider';
 import type { UiKey } from '../../i18n/ui';
@@ -32,49 +31,86 @@ function previewLines(
   return [{ sign: '+', text: actions[choice] ?? '' }];
 }
 
-/** 第 2 步：每项选一个动作并实时预览 diff。引擎处理不了的项被锁定为「跳过」。 */
+/** 这一项能否选动作 j：锁定项只能「跳过」，disabled 里的动作不可选 */
+function canPick(item: PlanItem, j: number, last: number): boolean {
+  if (item.locked) return j === last;
+  return !item.disabled?.includes(j);
+}
+
+/**
+ * 第 2 步：每项选一个动作并实时预览 diff。
+ * 上下两排按钮共用同一组文案（基础动作名）、同一套类名；锁定项的按钮显示为禁用而不是隐藏，
+ * 按钮数量和位置因此上下一致。重复组的具体版本/路径放到下方预览区，不塞进按钮。
+ */
 export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, onIgnore }: Props) {
   const { t } = useI18n();
   const last = actions.length - 1;
   const tone = KIND_TONE[plan.kind];
   // 从头截取，前 N 项的下标不变，choices[i] 仍然对得上
   const { shown, rest, more } = useProgressive(plan.items, 30);
+  const pick = (i: number) => choices[i] ?? 0;
 
-  // 批量操作：对所有非锁定项应用指定动作
+  // 批量操作：只对能选这个动作的项生效
   const batchChoose = (option: number) => {
     plan.items.forEach((it, i) => {
-      if (!it.locked || option === last) {
-        onChoose(i, option);
-      }
+      if (canPick(it, option, last)) onChoose(i, option);
     });
   };
 
   // 批量切换忽略：所有项统一设为忽略或取消忽略
   const batchIgnore = () => {
-    const allIgnored = plan.items.every((_, i) => ignored.has(i));
+    const all = plan.items.every((_, i) => ignored.has(i));
     plan.items.forEach((_, i) => {
-      if (allIgnored && ignored.has(i)) {
-        onIgnore(i); // 取消忽略
-      } else if (!allIgnored && !ignored.has(i)) {
-        onIgnore(i); // 设为忽略
-      }
+      if (all === ignored.has(i)) onIgnore(i);
     });
   };
 
-  const allIgnored = plan.items.length > 0 && plan.items.every((_, i) => ignored.has(i));
+  // 批量行的选中态反映整体：未忽略的可操作项都选了同一个动作时，高亮那个动作
+  const active = plan.items.map((it, i) => ({ it, i })).filter(({ i }) => !ignored.has(i));
+  const open = active.filter(({ it }) => !it.locked);
+  const pool = open.length ? open : active;
+  const first = pool.length ? pick(pool[0].i) : -1;
+  const batchChoice = pool.length && pool.every(({ i }) => pick(i) === first) ? first : null;
+  const allIgnored = plan.items.length > 0 && active.length === 0;
+  const mixed =
+    plan.items.length > 0 && !allIgnored && (batchChoice === null || active.length < plan.items.length);
+
+  const pairLines = (it: PlanItem, choice: number): DiffLine[] | null => {
+    if (!it.pair) return null;
+    const [a, b] = it.pair.names;
+    if (choice === 0)
+      return [
+        { sign: '+', text: `A  ${t('w.keepN', { n: a })}` },
+        { sign: '-', text: `B  ${t('w.disN', { n: b })}` },
+      ];
+    if (choice === 1)
+      return [
+        { sign: '-', text: `A  ${t('w.disN', { n: a })}` },
+        { sign: '+', text: `B  ${t('w.keepN', { n: b })}` },
+      ];
+    return [
+      { sign: ' ', text: `A  ${a}` },
+      { sign: ' ', text: `B  ${b}` },
+    ];
+  };
+
   return (
     <>
       <Rich as="p" className="wlead" html={lead} />
       <div className="dry">{t('w.dry')}</div>
       <div className={`wbat t-${tone}`}>
-        <span className="wbat-label">{t('w.batchAll')}</span>
+        <span className="wbat-label">
+          {t('w.batchAll')}
+          {mixed && <i className="wbat-mix"> · {t('w.batchMixed')}</i>}
+        </span>
         <div className="wact">
           <div className="wseg">
             {actions.map((label, j) => (
               <button
                 key={label}
                 type="button"
-                className={j === last ? 'skp' : ''}
+                disabled={!plan.items.some((it) => canPick(it, j, last))}
+                className={`${batchChoice === j && !allIgnored ? 'on' : ''}${j === last ? ' skp' : ''}`.trim()}
                 onClick={() => batchChoose(j)}
                 title={`${t('w.batchAll')}${label}`}
               >
@@ -93,40 +129,35 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
         </div>
       </div>
       {shown.map((it, i) => {
-        const choice = choices[i] ?? 0;
-        const labels = actionLabels(it, actions, (n) => t('w.keepN', { n }));
+        const choice = pick(i);
         const ign = ignored.has(i);
         const lines: DiffLine[] = ign
           ? [{ sign: ' ', text: t('w.ignPrev') }]
-          : it.pair && choice < 2
-            ? [
-                { sign: '-', text: t('w.disN', { n: it.pair.names[choice === 0 ? 1 : 0] }) },
-                { sign: ' ', text: labels[choice] ?? '' },
-              ]
-            : previewLines(it, choice, actions, t);
+          : (pairLines(it, choice) ?? previewLines(it, choice, actions, t));
         return (
           <div className="wi" key={`${i}-${it.skillId}`} style={cssVars({ '--i': i })}>
             <div className="r1">
-              <b className="nm">{it.name}</b>
+              <b className="nm" title={it.name}>
+                {it.name}
+              </b>
               <div className="wact">
-              <div className="wseg">
-                {labels.map((label, j) =>
-                  it.locked && j !== last ? null : (
-                  <button
-                    key={label}
-                    type="button"
-                    disabled={(it.locked && j !== last) || !!it.disabled?.includes(j)}
-                    title={it.disabled?.includes(j) ? t('w.optOff') : undefined}
-                    className={`${choice === j && !ign ? 'on' : ''}${j === last ? ' skp' : ''}`.trim()}
-                    onClick={() => onChoose(i, j)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <button type="button" className={`wig${ign ? ' on' : ''}`} onClick={() => onIgnore(i)}>
-                {t('w.ign')}
-              </button>
+                <div className="wseg">
+                  {actions.map((label, j) => (
+                    <button
+                      key={label}
+                      type="button"
+                      disabled={!canPick(it, j, last)}
+                      title={it.disabled?.includes(j) ? t('w.optOff') : it.locked && j !== last ? t('w.unsupported') : undefined}
+                      className={`${choice === j && !ign ? 'on' : ''}${j === last ? ' skp' : ''}`.trim()}
+                      onClick={() => onChoose(i, j)}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" className={`wig${ign ? ' on' : ''}`} onClick={() => onIgnore(i)}>
+                  {t('w.ign')}
+                </button>
               </div>
             </div>
             <DiffView lines={lines} skillId={it.skillId || undefined} />
