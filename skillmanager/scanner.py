@@ -210,7 +210,12 @@ def _list_entries(dir_path: Path, recursive: bool) -> list[Path]:
         except OSError:
             return []
     found: list[Path] = []
-    for cur, dirs, _files in os.walk(dir_path):
+    for cur, dirs, files in os.walk(dir_path):
+        # 断开的软链在 os.walk 里出现在 files 而不是 dirs：单独收进来，交给 broken-symlink 规则
+        for f in sorted(files):
+            full = Path(cur) / f
+            if full.is_symlink() and not full.exists():
+                found.append(full)
         keep: list[str] = []
         for d in sorted(dirs):
             if d in _PRUNE or d.startswith(_PRUNE_PREFIX):

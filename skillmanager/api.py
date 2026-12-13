@@ -19,6 +19,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import threading
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
@@ -40,6 +41,18 @@ DEFAULT_ALLOWED_ORIGINS = {
     "http://localhost:1420",
     "http://127.0.0.1:1420",
 }
+
+
+# 写盘类请求同一时间只放行一个：双击「应用」、两个窗口同时操作时，第二个直接返回 409，不排队、不交错写
+_WRITE_LOCK = threading.Lock()
+_ALWAYS_WRITE = frozenset({"/api/backups/delete", "/api/backups/pin", "/api/backups/clear", "/api/ignores/restore"})
+_WRITE_UNLESS_DRY = frozenset({"/api/fix", "/api/hub/apply", "/api/backups/restore"})
+
+
+def _is_write(path: str, payload: dict) -> bool:
+    if path in _ALWAYS_WRITE:
+        return True
+    return path in _WRITE_UNLESS_DRY and payload.get("dry_run", True) is False
 
 
 class ApiError(Exception):
@@ -308,25 +321,26 @@ def _trust_hidden(skills, issues, ids: list[str], dry_run: bool):
 def _ignore(skills, issues, specs: list[dict], reason: str, dry_run: bool):
     """把指定的问题标为「不是问题」：只记在 Lynx 自己的数据目录，不动文件；涉及的 skill 内容一变就重新提示。"""
     from .fixer import APPLIED, PLANNED, SKIPPED, FixResult
-    entries = None if dry_run else ignores.load()
-    out = []
-    for spec in specs:
-        want = set(spec["skill_ids"])
-        sid = spec["skill_ids"][0]
-        issue = next((i for i in issues if i.rule == spec["rule"] and set(i.skill_ids) == want), None)
-        if issue is None:
-            out.append(FixResult(sid, "ignore", SKIPPED, "这条问题现在已经不存在，不需要标记", sid))
-            continue
-        name = "、".join(issue.skills) or sid
-        if dry_run:
-            out.append(FixResult(name, "ignore", PLANNED, "将标为「不是问题」；内容一变会重新提示", sid))
-        elif ignores.add(entries, issue, skills, reason) is None:
-            out.append(FixResult(name, "ignore", SKIPPED, "找不到涉及的 skill，不处理", sid))
-        else:
-            out.append(FixResult(name, "ignore", APPLIED, "已标为「不是问题」；内容一变会重新提示，可在待处理页的「已忽略」里恢复", sid))
-    if entries is not None and any(r.applied for r in out):
-        ignores.save(entries)
-    return out
+    def work(entries):
+        out = []
+        for spec in specs:
+            want = set(spec["skill_ids"])
+            sid = spec["skill_ids"][0]
+            issue = next((i for i in issues if i.rule == spec["rule"] and set(i.skill_ids) == want), None)
+            if issue is None:
+                out.append(FixResult(sid, "ignore", SKIPPED, "这条问题现在已经不存在，不需要标记", sid))
+                continue
+            name = "、".join(issue.skills) or sid
+            if dry_run:
+                out.append(FixResult(name, "ignore", PLANNED, "将标为「不是问题」；内容一变会重新提示", sid))
+            elif ignores.add(entries, issue, skills, reason) is None:
+                out.append(FixResult(name, "ignore", SKIPPED, "找不到涉及的 skill，不处理", sid))
+            else:
+                out.append(FixResult(name, "ignore", APPLIED, "已标为「不是问题」；内容一变会重新提示，可在待处理页的「已忽略」里恢复", sid))
+        return out
+
+    # 读改写在锁内完成：锁外先读再写，会把中间别人恢复的条目写回来
+    return work(None) if dry_run else ignores.update(work)
 
 
 def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
@@ -835,7 +849,16 @@ class Handler(BaseHTTPRequestHandler):
         try:
             payload = self._read_json()
             self._check_sources(payload)
-            self._send(200, fn(payload))
+            if _is_write(path, payload):
+                if not _WRITE_LOCK.acquire(blocking=False):
+                    raise ApiError(409, "另一项写操作正在进行，请等它完成后再试")
+                try:
+                    result = fn(payload)
+                finally:
+                    _WRITE_LOCK.release()
+            else:
+                result = fn(payload)
+            self._send(200, result)
         except ApiError as e:
             self._send(e.status, {"error": e.message})
         except ValueError as e:

@@ -87,6 +87,16 @@ class FixResult:
         return f"{mark} {self.action}  `{self.skill_name}`  {self.detail}"
 
 
+def _version_literal(version: str) -> str:
+    """YAML 会读成字符串的原样写；会被读成数字、布尔等的加双引号（validate_version 已保证不含引号和换行）。"""
+    import yaml
+    try:
+        loaded = yaml.safe_load(version)
+    except yaml.YAMLError:
+        loaded = None
+    return version if isinstance(loaded, str) and loaded == version else f'"{version}"'
+
+
 class Fixer:
     """自动修复只做几件可回滚的小事：补 version、双跳软链改指真身、移除断开的软链、停用用户选定的重复 skill。其他危险操作只给建议。"""
 
@@ -236,7 +246,8 @@ class Fixer:
         if not md.is_file():
             return res(FAILED, "SKILL.md 不存在")
         target = Path(os.path.realpath(md))  # 软链时改真实文件，不把软链替换成普通文件
-        reason = config.protect_reason_for_path(str(target))
+        # 真实文件必须在允许范围内：SKILL.md 软链到外部时，不能顺着软链去改外面的文件
+        reason = config.protect_reason_for_path(str(target)) or config.allowed_reason(str(target))
         if reason:
             return res(SKIPPED, f"受保护，不修改：{reason}")
 
@@ -258,12 +269,13 @@ class Fixer:
                 return res(SKIPPED, "version 字段存在但为空，请手动填写")
             return res(SKIPPED, "已有 version，跳过")
 
-        new_text = text[:span.insert_at] + f"version: {version}{span.newline}" + text[span.insert_at:]
+        # 1.10 / 010 这类写成裸值会被 YAML 读成数字（1.1、8），加引号保证读回来还是原样的字符串
+        new_text = text[:span.insert_at] + f"version: {_version_literal(version)}{span.newline}" + text[span.insert_at:]
 
         # 写盘前验证：除 version 外其他字段必须完全不变
         new_fm, _b, new_err = parse_frontmatter(new_text)
         got = {k: v for k, v in new_fm.items() if k != "version"}
-        if new_err or got != fm or str(new_fm.get("version")) != version:
+        if new_err or got != fm or new_fm.get("version") != version:
             return res(FAILED, "内部校验未通过（插入后 frontmatter 与预期不一致），已放弃写入")
 
         if dry_run:
@@ -332,7 +344,8 @@ class Fixer:
 
         is_link = os.path.islink(path)
         probe = dataclasses.replace(skill, real_path=path) if is_link else skill
-        reason = config.protect_reason(probe)
+        # 软链只移除软链本身，看它所在的目录；普通目录看它的真实位置
+        reason = config.protect_reason(probe) or config.allowed_reason(os.path.dirname(path) if is_link else path)
         if reason:
             return res(SKIPPED, f"受保护，不修改：{reason}")
         if not is_link and not os.path.isdir(path):
@@ -380,7 +393,7 @@ class Fixer:
         def res(status: str, detail: str) -> FixResult:
             return FixResult(skill.name, "strip-hidden", status, detail, skill.id, target)
 
-        reason = config.protect_reason(skill) or config.protect_reason_for_path(root)
+        reason = config.protect_reason(skill) or config.protect_reason_for_path(root) or config.allowed_reason(root)
         if reason:
             return res(SKIPPED, f"受保护，不修改：{reason}")
         if not os.path.isdir(root):

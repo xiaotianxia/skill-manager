@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 import tempfile
 from pathlib import Path
 from typing import Any, Optional
@@ -93,6 +94,60 @@ def scan_text(rel: str, text: str, is_script: bool) -> list[dict[str, Any]]:
     return hits
 
 
+MAX_DEPTH = 12  # 软链套软链时最多下钻几层
+
+
+def iter_files(root: str, exts: Optional[set] = TEXT_EXT, skip_dirs=SKIP_DIRS):
+    '''遍历 skill 目录里的文件，产出 (rel, full, st, linked)。按名字排序、先文件后子目录（和 os.walk 一致）。
+
+    跟随软链：目录软链会进去，文件软链读目标。恶意 skill 把脚本放在外部、目录里只留软链，
+    不跟的话安全扫描、夹带扫描整段看不见，内容哈希也感知不到外部脚本的变化。
+    - 按 (st_dev, st_ino) 记已进过的目录：软链成环、多处指向同一目录都只走一次
+    - 经过软链拿到的文件 linked=True；这类文件最多 MAX_FILES 个，防止软链指到主目录这种大目录
+    - 断链、没权限的跳过；st 是目标的 stat
+    '''
+    try:
+        rst = os.stat(root)
+    except OSError:
+        return
+    if not stat.S_ISDIR(rst.st_mode):
+        return
+    seen = {(rst.st_dev, rst.st_ino)}
+    budget = [MAX_FILES]
+
+    def walk(d: str, depth: int, via: bool):
+        try:
+            with os.scandir(d) as it:
+                ents = sorted(it, key=lambda e: e.name)
+        except OSError:
+            return
+        subdirs = []
+        for e in ents:
+            linked = via or e.is_symlink()
+            try:
+                st = os.stat(e.path)
+            except OSError:
+                continue
+            if stat.S_ISDIR(st.st_mode):
+                key = (st.st_dev, st.st_ino)
+                if e.name in skip_dirs or depth >= MAX_DEPTH or key in seen:
+                    continue
+                seen.add(key)
+                subdirs.append((e.path, linked))
+            elif stat.S_ISREG(st.st_mode):
+                if exts is not None and os.path.splitext(e.name)[1].lower() not in exts:
+                    continue
+                if linked:
+                    if budget[0] <= 0:
+                        continue
+                    budget[0] -= 1
+                yield os.path.relpath(e.path, root), e.path, st, linked
+        for sub, linked in subdirs:
+            yield from walk(sub, depth + 1, linked)
+
+    yield from walk(root, 0, False)
+
+
 def scan_skill(root: str) -> list[dict[str, Any]]:
     '''扫描一个 skill 目录，返回命中列表（已去重、限量）。目录不存在返回空列表。'''
     hits: list[dict[str, Any]] = []
@@ -100,29 +155,25 @@ def scan_skill(root: str) -> list[dict[str, Any]]:
         return hits
     seen: dict[tuple[str, str], int] = {}
     n_files = 0
-    for dirpath, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
-        for fn in sorted(files):
-            ext = os.path.splitext(fn)[1].lower()
-            if ext not in TEXT_EXT:
-                continue
-            full = os.path.join(dirpath, fn)
-            try:
-                if os.path.islink(full) or os.path.getsize(full) > MAX_FILE:
-                    continue
-                with open(full, 'r', encoding='utf-8', errors='ignore') as f:
-                    text = f.read()
-            except OSError:
-                continue
-            n_files += 1
-            if n_files > MAX_FILES:
-                return hits
-            rel = os.path.relpath(full, root)
-            for h in scan_text(rel, text, ext in SCRIPT_EXT):
-                key = (h['rule'], rel)
-                seen[key] = seen.get(key, 0) + 1
-                if seen[key] <= PER_RULE_FILE and len(hits) < MAX_HITS:
-                    hits.append(h)
+    for rel, full, st, linked in iter_files(root):
+        if st.st_size > MAX_FILE:
+            continue
+        try:
+            with open(full, 'r', encoding='utf-8', errors='ignore') as f:
+                text = f.read()
+        except OSError:
+            continue
+        n_files += 1
+        if n_files > MAX_FILES:
+            return hits
+        ext = os.path.splitext(full)[1].lower()
+        for h in scan_text(rel, text, ext in SCRIPT_EXT):
+            if linked:
+                h['linked'] = True  # 内容来自软链（可能在 skill 目录外），不能就地删改
+            key = (h['rule'], rel)
+            seen[key] = seen.get(key, 0) + 1
+            if seen[key] <= PER_RULE_FILE and len(hits) < MAX_HITS:
+                hits.append(h)
     return hits
 
 
@@ -135,21 +186,12 @@ def fingerprint_sized(root: str) -> tuple[str, int]:
     h = hashlib.sha1()
     n = 0
     size = 0
-    for dirpath, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
-        for fn in sorted(files):
-            if os.path.splitext(fn)[1].lower() not in TEXT_EXT:
-                continue
-            full = os.path.join(dirpath, fn)
-            try:
-                st = os.lstat(full)
-            except OSError:
-                continue
-            h.update(('%s|%d|%d\n' % (os.path.relpath(full, root), st.st_size, st.st_mtime_ns)).encode('utf-8', 'ignore'))
-            n += 1
-            size += st.st_size
-            if n > MAX_FILES + 1:
-                return h.hexdigest(), size
+    for rel, _full, st, _linked in iter_files(root):  # 软链取目标的大小和 mtime：外部脚本改了，指纹也变
+        h.update(('%s|%d|%d\n' % (rel, st.st_size, st.st_mtime_ns)).encode('utf-8', 'ignore'))
+        n += 1
+        size += st.st_size
+        if n > MAX_FILES + 1:
+            return h.hexdigest(), size
     return h.hexdigest(), size
 
 

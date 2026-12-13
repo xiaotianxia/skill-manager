@@ -6,6 +6,7 @@
 '''
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -143,9 +144,28 @@ def active(skills: list, entries: Optional[dict] = None) -> list[dict[str, Any]]
     return out
 
 
+@contextlib.contextmanager
+def locked():
+    '''读改写 ignores.json 时持有：线程锁 + 跨进程文件锁。'''
+    with _lock, config.file_lock(path()):
+        yield
+
+
+def update(fn):
+    '''锁内完成 load → fn(entries) → 有变化才 save，返回 fn 的结果。
+    不能在锁外先 load 再 save：中间别人恢复或标记的条目会被这份旧数据覆盖掉。'''
+    with locked():
+        entries = load()
+        before = json.dumps(entries, sort_keys=True, default=str)
+        out = fn(entries)
+        if json.dumps(entries, sort_keys=True, default=str) != before:
+            save(entries)
+        return out
+
+
 def remove(keys: Iterable[str]) -> int:
     '''恢复（取消忽略），返回实际删掉的条数。'''
-    with _lock:
+    with locked():
         entries = load()
         n = sum(1 for k in set(keys) if entries.pop(k, None) is not None)
         if n:

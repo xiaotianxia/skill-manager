@@ -62,6 +62,7 @@ usage 结构（挂在 Skill.usage 上，collect_all 的返回值）：
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import sqlite3
@@ -87,6 +88,9 @@ def claude_projects_dir(home: str) -> Path:
 # 解析出的事件，没变过的直接复用，只重新解析新增和被追加的文件。
 # Hermes 是 sqlite（写入可能只落在 -wal 文件里，主库 mtime 不一定变），本身也只要几毫秒，不走这个缓存。
 _FILE_CACHE: dict[str, dict[str, tuple[tuple[int, int], list]]] = {}
+_log = logging.getLogger('lynx.usage')
+# 最近一次 collect_all 里记录读不全的应用（某个文件解析失败、整个适配器出错）。这些应用不能下「从没用过」的结论
+_FAILED: set[str] = set()
 
 
 def _cached_events(kind: str, paths, parse) -> list:
@@ -110,6 +114,10 @@ def _cached_events(kind: str, paths, parse) -> list:
                 events = list(parse(p))
             except OSError:
                 continue
+            except Exception as e:  # 格式变了、有坏行：只跳过这一个文件（不缓存，下次重试），并记下这个应用的记录不完整
+                _FAILED.add(kind)
+                _log.warning('解析调用记录失败，已跳过：%s（%s: %s）', p, type(e).__name__, e)
+                continue
         new[key] = (sig, events)
         out.extend(events)
     _FILE_CACHE[kind] = new
@@ -123,9 +131,11 @@ def _jsonl_objs(p: Path, *needles: str):
             if not all(n in line for n in needles):
                 continue
             try:
-                yield json.loads(line)
+                obj = json.loads(line)
             except ValueError:
                 continue
+            if isinstance(obj, dict):  # 一行 `[1, "Skill"]` 这种不是对象的坏行直接跳过，不能让整个文件作废
+                yield obj
 
 
 def _skill_calls(home: str):
@@ -615,6 +625,11 @@ _ADAPTERS: dict[str, Any] = {
 TRACKED_AGENTS = frozenset(_ADAPTERS)
 
 
+def failed_agents() -> frozenset:
+    '''最近一次 collect_all 里调用记录读不全的应用。'''
+    return frozenset(_FAILED)
+
+
 def _merge(target: dict[str, dict[str, Any]], source: dict[str, dict[str, Any]], agent: str) -> None:
     for name, entry in source.items():
         dest = target.setdefault(
@@ -637,12 +652,16 @@ def _merge(target: dict[str, dict[str, Any]], source: dict[str, dict[str, Any]],
 
 def collect_all(home: str) -> dict[str, dict[str, Any]]:
     '''汇总所有 agent 的调用记录。每个适配器独立运行，单个解析失败（权限/格式变化等）
-    不影响其他来源——不能因为一个 agent 的历史格式变了就让全部调用记录消失。'''
+    不影响其他来源——不能因为一个 agent 的历史格式变了就让全部调用记录消失。
+    读不全的应用记进 _FAILED（见 failed_agents），对它们不下「从没用过」的结论。'''
     out: dict[str, dict[str, Any]] = {}
+    _FAILED.clear()
     for agent, fn in _ADAPTERS.items():
         try:
             _merge(out, fn(home), agent)
-        except Exception:
+        except Exception as e:
+            _FAILED.add(agent)
+            _log.warning('读取 %s 的调用记录失败，已跳过：%s: %s', agent, type(e).__name__, e)
             continue
     for entry in out.values():
         entry['history'].sort(key=lambda e: e.get('at') or '', reverse=True)

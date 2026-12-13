@@ -252,6 +252,12 @@ def decide_keep_many(group: list[Skill]) -> dict[str, Any]:
         if _RANK.get(r['confidence'], 0) < _RANK[conf]:
             conf = r['confidence']
         reasons.append(r['reason'])
+    # 复核：两两比较用的判据可能不同（有版本号的比版本，缺的比修改时间），会出现 A>B、B>C、C>A。
+    # 胜者必须对其余每一份都赢，否则结论取决于扫描顺序，不替用户决定
+    for s in group:
+        if s.id != best.id and decide_keep(best, s)['keep'] != best.id:
+            return {'keep': None, 'drop': None, 'confidence': 'none',
+                    'reason': '各份之间的比较结论互相矛盾（换个顺序比，胜出的会是另一份），请手动决定'}
     return {'keep': best.id, 'drop': [s.id for s in group if s.id != best.id], 'confidence': conf,
             'reason': '；'.join(dict.fromkeys(reasons))}
 
@@ -310,14 +316,16 @@ def check_hidden(skills: list[Skill]) -> list[Issue]:
 def check_unused(skills: list[Skill]) -> list[Issue]:
     '''装了但从没被调用过。只看能读到调用历史的应用（usage 里有采集器的），别的应用没有历史，不能下结论；
     整机一条调用记录都没有时（新机器、历史被清过）也不报。插件 / 内置等只读的不报，用户处理不了。'''
-    from .usage import TRACKED_AGENTS
+    from .usage import TRACKED_AGENTS, failed_agents
     if not any(s.usage for s in skills):
         return []
+    # 调用记录读不全的应用（有文件解析失败）不下结论：漏读的记录里可能就有这个 skill
+    tracked = TRACKED_AGENTS - failed_agents()
     out: list[Issue] = []
     for s in skills:
         if s.usage or s.link_broken or s.load_error:
             continue
-        if (s.agent or s.source) not in TRACKED_AGENTS or config.protect_reason(s):
+        if (s.agent or s.source) not in tracked or config.protect_reason(s):
             continue
         out.append(Issue(
             rule='unused', severity=INFO, message='没有找到任何调用记录',

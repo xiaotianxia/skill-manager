@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
-from .security import MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, SCRIPT_EXT, SKIP_DIRS, TEXT_EXT, ScanCache, _mask
+from .security import MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, SCRIPT_EXT, SKIP_DIRS, TEXT_EXT, ScanCache, _mask, iter_files
 
 CRIT, HIGH, WARN, INFO = 'critical', 'high', 'warn', 'info'
 LEVELS = (CRIT, HIGH, WARN, INFO)
@@ -283,28 +283,24 @@ def scan_skill(root: str) -> list[dict[str, Any]]:
 
     seen: dict[tuple[str, str], int] = {}
     n_files = 0
-    for dirpath, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
-        for fn in sorted(files):
-            if os.path.splitext(fn)[1].lower() not in TEXT_EXT:
-                continue
-            full = os.path.join(dirpath, fn)
-            try:
-                if os.path.islink(full) or os.path.getsize(full) > MAX_FILE:
-                    continue
-                with open(full, 'r', encoding='utf-8', errors='ignore') as f:
-                    text = f.read()
-            except OSError:
-                continue
-            n_files += 1
-            if n_files > MAX_FILES:
-                return hits
-            rel = os.path.relpath(full, root)
-            for h in scan_text(rel, text, declared):
-                key = (h['rule'], rel)
-                seen[key] = seen.get(key, 0) + 1
-                if seen[key] <= PER_RULE_FILE and len(hits) < MAX_HITS:
-                    hits.append(h)
+    for rel, full, st, linked in iter_files(root):  # 跟随软链，外部脚本也要扫
+        if st.st_size > MAX_FILE:
+            continue
+        try:
+            with open(full, 'r', encoding='utf-8', errors='ignore') as f:
+                text = f.read()
+        except OSError:
+            continue
+        n_files += 1
+        if n_files > MAX_FILES:
+            return hits
+        for h in scan_text(rel, text, declared):
+            if linked:
+                h['linked'] = True  # 内容来自软链（可能在 skill 目录外），不能就地删改
+            key = (h['rule'], rel)
+            seen[key] = seen.get(key, 0) + 1
+            if seen[key] <= PER_RULE_FILE and len(hits) < MAX_HITS:
+                hits.append(h)
     return hits
 
 
@@ -335,26 +331,22 @@ class HiddenCache(ScanCache):
 
 
 def content_hash(root: str) -> str:
-    '''skill 目录里被扫描的文本文件的内容哈希（相对路径 + 内容）。比目录指纹严格：只改 mtime 不算变，改了内容一定变。'''
+    '''skill 目录里被扫描的文本文件的内容哈希（相对路径 + 内容）。比目录指纹严格：只改 mtime 不算变，改了内容一定变。
+    跟随软链：软链指向的外部内容改了，哈希也变，「信任」和「不是问题」随之失效。'''
     h = hashlib.sha1()
     n = 0
-    for dirpath, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
-        for fn in sorted(files):
-            if os.path.splitext(fn)[1].lower() not in TEXT_EXT:
-                continue
-            full = os.path.join(dirpath, fn)
-            try:
-                if os.path.islink(full) or os.path.getsize(full) > MAX_FILE:
-                    continue
-                with open(full, 'rb') as f:
-                    data = f.read()
-            except OSError:
-                continue
-            h.update(os.path.relpath(full, root).encode('utf-8', 'ignore') + b'\0' + data + b'\0')
-            n += 1
-            if n > MAX_FILES:
-                return h.hexdigest()
+    for rel, full, st, _linked in iter_files(root):
+        if st.st_size > MAX_FILE:
+            continue
+        try:
+            with open(full, 'rb') as f:
+                data = f.read()
+        except OSError:
+            continue
+        h.update(rel.encode('utf-8', 'ignore') + b'\0' + data + b'\0')
+        n += 1
+        if n > MAX_FILES:
+            return h.hexdigest()
     return h.hexdigest()
 
 
@@ -420,7 +412,8 @@ def removable(h: dict[str, Any]) -> bool:
 def strippable(hits: list[dict[str, Any]]) -> bool:
     """所有非提示级命中都能安全删除，才提供「删除涉嫌语句」（删完这个问题就没了）。"""
     real = [h for h in hits if h.get('level') != INFO]
-    return bool(real) and all(removable(h) for h in real)
+    # 经软链来的命中可能在 skill 目录外：删除只改目录里的普通文件，这类命中删不掉，不提供
+    return bool(real) and all(removable(h) and not h.get('linked') for h in real)
 
 
 def _cut(text: str, h: dict[str, Any]) -> Optional[tuple[int, int]]:

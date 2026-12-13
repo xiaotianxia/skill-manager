@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from . import config
+from .security import iter_files
 
 FILENAME = 'fingerprints.json'
 SKIP_DIRS = frozenset({'.git', 'node_modules', '__pycache__', '.venv', 'venv'})
@@ -29,38 +30,32 @@ def path() -> Path:
 
 
 def _files(root: str):
+    '''(rel, full, st)。跟随软链（见 security.iter_files）：外部脚本改了，指纹也要跟着变。'''
     if os.path.isfile(root):
-        yield os.path.basename(root), root
+        try:
+            yield os.path.basename(root), root, os.stat(root)
+        except OSError:
+            pass
         return
-    for dirpath, dirs, files in os.walk(root):
-        dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
-        for fn in sorted(files):
-            full = os.path.join(dirpath, fn)
-            yield os.path.relpath(full, root), full
+    for rel, full, st, _linked in iter_files(root, exts=None, skip_dirs=SKIP_DIRS):
+        yield rel, full, st
 
 
 def stat_sig(root: str) -> str:
     h = hashlib.sha1()
-    for rel, full in _files(root):
-        try:
-            st = os.lstat(full)
-        except OSError:
-            continue
+    for rel, _full, st in _files(root):
         h.update(('%s|%d|%d\n' % (rel, st.st_size, st.st_mtime_ns)).encode('utf-8', 'ignore'))
     return h.hexdigest()
 
 
 def content_hash(root: str) -> str:
     h = hashlib.sha1()
-    for rel, full in _files(root):
-        if os.path.islink(full):
-            data = os.readlink(full).encode('utf-8', 'ignore')
-        else:
-            try:
-                with open(full, 'rb') as f:
-                    data = f.read()
-            except OSError:
-                continue
+    for rel, full, _st in _files(root):
+        try:
+            with open(full, 'rb') as f:
+                data = f.read()
+        except OSError:
+            continue
         h.update(rel.encode('utf-8', 'ignore') + b'\0' + data + b'\0')
     return h.hexdigest()
 

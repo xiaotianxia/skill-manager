@@ -74,6 +74,15 @@ def _derive(force: bool = False) -> list:
     return skills
 
 
+def _safe_name(name: Any) -> bool:
+    '''收拢目标 = hub/name，name 来自 frontmatter：只接受单段目录名，`../x`、绝对路径、带分隔符的一律不收拢。'''
+    if not isinstance(name, str) or name.strip() in ('', '.', '..') or '\x00' in name:
+        return False
+    if os.sep in name or (os.altsep and os.altsep in name):
+        return False
+    return os.path.basename(name) == name
+
+
 def _groups(skills, hub: str) -> list[dict[str, Any]]:
     '''从已归并的 skill 列表里挑出可收拢的候选组（>=2 处可写）。'''
     groups: list[dict[str, Any]] = []
@@ -83,6 +92,8 @@ def _groups(skills, hub: str) -> list[dict[str, Any]]:
             continue
         writable = [i for i in insts if _writable(i)]
         if len(writable) < 2:                       # 至少要两处可写，才有「收拢到一处」的意义
+            continue
+        if not _safe_name(s.name):                  # name 能跳出 hub 的不进候选
             continue
         readonly = [i for i in insts if i not in writable]
         canonical = next((i for i in writable if config.is_under(i['path'], hub)), writable[0])
@@ -111,8 +122,8 @@ def _validate_hub(hub: str) -> str:
         raise HubError('目标目录不能在 .app 应用包内（改动会破坏签名，升级时会被覆盖）')
     if config.is_under(hub, str(config.data_dir())) or config.is_under(str(config.data_dir()), hub):
         raise HubError('目标目录不能是引擎自己的数据目录（清缓存/卸载会连带删除）')
-    if not config.is_under(hub, config.home()):
-        raise HubError('目标目录必须在主目录下')
+    if not config.is_under(hub, config.home()) or not config.is_under(os.path.realpath(hub), os.path.realpath(config.home())):
+        raise HubError('目标目录必须在主目录下')   # 第二个判断防中间软链指到主目录外
     return hub
 
 
@@ -192,7 +203,10 @@ def _apply_group(g: dict[str, Any], hub: str, dry_run: bool) -> dict[str, Any]:
     to_link = [c for c in uniq if c not in at_target]
 
     skip_reason = None
-    if not at_target and os.path.lexists(target):
+    # 写盘前再核对一次：目标必须正好是 hub 下的一层目录，不能借 name 或软链跳到别处
+    if not _safe_name(name) or os.path.realpath(os.path.dirname(target)) != os.path.realpath(hub):
+        skip_reason = f'目标位置不在收拢目录里，已拒绝：{target}'
+    elif not at_target and os.path.lexists(target):
         skip_reason = f'目标位置已有内容（不是本组副本）：{target}'
 
     if dry_run:

@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import tempfile
 import threading
 from collections import Counter
 from datetime import datetime, timedelta
@@ -89,10 +90,19 @@ def _read() -> list[dict]:
 def _write(entries: list[dict]) -> None:
     p = path()
     p.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text("".join(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n" for e in entries), encoding="utf-8")
-    os.chmod(tmp, 0o600)
-    os.replace(tmp, p)
+    # 临时文件用随机名：固定的 .tmp 在两个写者同时写时会被对方改名走，另一个报 FileNotFoundError
+    fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=".history.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n" for e in entries))
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, p)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def window(entries: list[dict], now: datetime) -> list[dict]:
@@ -106,7 +116,7 @@ def record(skills: list[Any], issues: list[Any], now: Optional[datetime] = None)
     """记一条快照，返回界面要用的那段历史。"""
     global _pending
     now = now or datetime.now().astimezone()
-    with _lock:
+    with _lock, config.file_lock(path()):  # 读改写整段互斥，CLI 和界面同时扫描时不会互相覆盖快照
         reason = _pending or "scan"
         _pending = None
         entry = {

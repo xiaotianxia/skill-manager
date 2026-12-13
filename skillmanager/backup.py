@@ -17,6 +17,7 @@ import hashlib
 import json
 import os
 import shutil
+import tempfile
 import time
 import zipfile
 from pathlib import Path
@@ -110,8 +111,7 @@ def _ensure_root(root: Path) -> None:
 
 
 def _allowed_roots() -> list[str]:
-    env = os.environ.get('SKILLMANAGER_ALLOWED_ROOTS', '')
-    return [r for r in env.split(os.pathsep) if r] or [config.home()]
+    return config.allowed_roots()
 
 
 def _zip_path(bid: str, root=None) -> Path:
@@ -199,7 +199,10 @@ def create_backup(op: str, entries: list[dict[str, Any]], root=None, security: b
         n += 1
         name = f'{stamp}-{op}-{n}'
     final = base / f'{name}.zip'
-    tmp = base / f'.{name}.zip.tmp'
+    # 临时文件用随机名：同一秒内两次同类操作不会写进同一个临时文件
+    fd, tmp_s = tempfile.mkstemp(dir=str(base), prefix=f'.{name}.', suffix='.zip.tmp')
+    os.close(fd)
+    tmp = Path(tmp_s)
 
     items = []
     try:

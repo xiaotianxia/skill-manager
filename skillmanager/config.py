@@ -4,6 +4,7 @@
 """
 from __future__ import annotations
 
+import contextlib
 import os
 from pathlib import Path
 from typing import Optional
@@ -44,6 +45,42 @@ def is_under(path: str, base: str) -> bool:
     p = os.path.normpath(path)
     b = os.path.normpath(base)
     return p == b or p.startswith(b.rstrip(os.sep) + os.sep)
+
+
+def allowed_roots() -> list[str]:
+    """允许写盘的根目录：SKILLMANAGER_ALLOWED_ROOTS（os.pathsep 分隔），没设就是主目录。api / backup / fixer 共用这一个来源。"""
+    env = os.environ.get("SKILLMANAGER_ALLOWED_ROOTS", "")
+    return [r for r in env.split(os.pathsep) if r] or [home()]
+
+
+def allowed_reason(path: str, roots: Optional[list[str]] = None) -> Optional[str]:
+    """写盘闸门：path 解析软链后的真实位置不在允许的根目录下，返回原因；在范围内返回 None。
+
+    只看 path 本身会被软链骗过：SKILL.md 或 skill 目录是指向外部的软链时，真正被改的是外部文件。
+    """
+    real = os.path.realpath(path)
+    rs = [os.path.realpath(os.path.expanduser(r)) for r in (roots if roots is not None else allowed_roots())]
+    if any(is_under(real, r) for r in rs):
+        return None
+    return f"真实位置不在允许修改的范围内：{real}"
+
+
+@contextlib.contextmanager
+def file_lock(path):
+    """跨进程互斥：CLI 和界面引擎可能同时读改写同一个数据文件。锁文件是 <path>.lock；没有 fcntl 的平台不加锁。"""
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        import fcntl
+    except ImportError:
+        yield
+        return
+    with open(str(p) + ".lock", "a") as fh:
+        fcntl.flock(fh, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(fh, fcntl.LOCK_UN)
 
 
 def data_dir() -> Path:
