@@ -234,34 +234,8 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
                 </div>
               </div>
 
-              <div className="hm-selhd">
-                <h4 className="hm-sub">{t('hm.sel.h')}</h4>
-                <button type="button" className="hm-all" onClick={selectAll}>
-                  {t('hm.all')}
-                </button>
-              </div>
-              <p className="wlead">{t('hm.sel.lead')}</p>
-              <div className="hm-list">
-                {groups.map((g) => {
-                  const on = selected.has(g.name);
-                  return (
-                    <label key={g.name} className={`hm-g${on ? ' on' : ''}`}>
-                      <span className="hm-box">{on ? <CheckIcon /> : null}</span>
-                      <input type="checkbox" checked={on} onChange={() => toggle(g.name)} />
-                      <span className="hm-gi">
-                        <b>{g.name}</b>
-                        <span>
-                          {t('hm.copies', { n: g.writable.length + g.readonly.length })}
-                          {g.readonly.length > 0 && <em>{t('hm.ro')}</em>}
-                        </span>
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-
               <h4 className="hm-sub">{t('hm.target.h')}</h4>
-              <div className="hm-target">
+              <div className="hm-target hm-target-top">
                 <label className="hm-rad">
                   <input type="radio" checked={hubMode === 'default'} onChange={() => setHubMode('default')} />
                   <span>
@@ -305,10 +279,41 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
                   </p>
                 )}
               </div>
+
+              <div className="hm-selhd">
+                <h4 className="hm-sub">{t('hm.sel.h')}</h4>
+                <button type="button" className="hm-all" onClick={selectAll}>
+                  {t('hm.all')}
+                </button>
+              </div>
+              <p className="wlead">{t('hm.sel.lead')}</p>
+              <div className="hm-list">
+                {groups.map((g) => {
+                  const on = selected.has(g.name);
+                  return (
+                    <label key={g.name} className={`hm-g${on ? ' on' : ''}`}>
+                      <span className="hm-box">{on ? <CheckIcon /> : null}</span>
+                      <input type="checkbox" checked={on} onChange={() => toggle(g.name)} />
+                      <span className="hm-gi">
+                        <b>{g.name}</b>
+                        <span>
+                          {t('hm.copies', { n: g.writable.length + g.readonly.length })}
+                          {g.readonly.length > 0 && <em>{t('hm.ro')}</em>}
+                        </span>
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+
             </div>
           ) : (
             <div>
               <p className="wlead">{t('hm.confirm.lead')}</p>
+              <p className="hm-dest">
+                <b>{t('hm.dest')}</b>
+                <code>{hubMode === 'custom' ? customHub.trim() : plan.hub_default}</code>
+              </p>
               {selectedGroups.map((g) => (
                 <div key={g.name} className="hm-conf">
                   <div className="hm-ct">
