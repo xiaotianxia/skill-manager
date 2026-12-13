@@ -62,6 +62,21 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
   const [hubMode, setHubMode] = useState<'default' | 'custom'>('default');
   const [customHub, setCustomHub] = useState('');
   const [ack, setAck] = useState(false);
+  // 收拢原则默认收起，展开/收起记在本地，下次打开保持
+  const [prinOpen, setPrinOpen] = useState(() => {
+    try {
+      return localStorage.getItem('lynx.hm.prinOpen') === '1';
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem('lynx.hm.prinOpen', prinOpen ? '1' : '0');
+    } catch {
+      /* 存不了就只在本次生效 */
+    }
+  }, [prinOpen]);
   const [result, setResult] = useState<HubApplyResult | null>(null);
 
   const busy = phase === 'run';
@@ -219,20 +234,32 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
             <div className="hm-empty">{t('hm.empty')}</div>
           ) : step === 0 ? (
             <div>
-              <div className="hm-prin">
-                <div className="hm-p">
-                  <b>{t('hm.p1')}</b>
-                  <span>{t('hm.p1d')}</span>
+              <details
+                className="hm-prin-d"
+                open={prinOpen}
+                onToggle={(e) => setPrinOpen((e.currentTarget as HTMLDetailsElement).open)}
+              >
+                <summary>
+                  <b>{t('hm.prin.h')}</b>
+                  <span>
+                    {t('hm.p1')} · {t('hm.p2')} · {t('hm.p3')}
+                  </span>
+                </summary>
+                <div className="hm-prin">
+                  <div className="hm-p">
+                    <b>{t('hm.p1')}</b>
+                    <span>{t('hm.p1d')}</span>
+                  </div>
+                  <div className="hm-p">
+                    <b>{t('hm.p2')}</b>
+                    <span>{t('hm.p2d')}</span>
+                  </div>
+                  <div className="hm-p">
+                    <b>{t('hm.p3')}</b>
+                    <span>{t('hm.p3d')}</span>
+                  </div>
                 </div>
-                <div className="hm-p">
-                  <b>{t('hm.p2')}</b>
-                  <span>{t('hm.p2d')}</span>
-                </div>
-                <div className="hm-p">
-                  <b>{t('hm.p3')}</b>
-                  <span>{t('hm.p3d')}</span>
-                </div>
-              </div>
+              </details>
 
               <h4 className="hm-sub">{t('hm.target.h')}</h4>
               <div className="hm-target hm-target-top">

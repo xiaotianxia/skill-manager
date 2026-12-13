@@ -712,6 +712,17 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .hm-gi em{font-style:normal;font-size:11px;font-weight:600;color:var(--ink3);background:var(--slate-s);padding:2px 8px}
 .hm-target{display:flex;flex-direction:column;gap:8px}
 .hm-target-top{margin-bottom:6px}
+/* 收拢原则：可折叠，收起时一行列出三条标题 */
+.hm-prin-d{margin-bottom:14px;border:1px solid var(--line);background:var(--cs)}
+.hm-prin-d>summary{display:flex;align-items:center;gap:10px;padding:9px 12px;cursor:pointer;list-style:none;font-size:12px;color:var(--ink2);user-select:none}
+.hm-prin-d>summary::-webkit-details-marker{display:none}
+.hm-prin-d>summary::before{content:'';flex:none;width:6px;height:6px;border-right:1.5px solid var(--ink2);border-bottom:1.5px solid var(--ink2);transform:rotate(-45deg);transition:transform .2s}
+.hm-prin-d[open]>summary::before{transform:rotate(45deg)}
+.hm-prin-d>summary:hover b{color:var(--c)}
+.hm-prin-d>summary b{flex:none;font:700 12.5px var(--fb);color:var(--ink);transition:color .2s}
+.hm-prin-d>summary span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-prin-d[open]>summary span{display:none}
+.hm-prin-d .hm-prin{margin:0;padding:0 12px 12px}
 .hm-dest{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 12px;padding:9px 12px;border:1px solid var(--c);background:var(--slate-s);font-size:12.5px}
 .hm-dest b{flex:none;font:700 12.5px var(--fb);color:var(--ink)}
 .hm-dest code{font:500 12px var(--fm);color:var(--ink);word-break:break-all}
