@@ -314,7 +314,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
               <div className="hm-selhd">
                 <h4 className="hm-sub">{t('hm.sel.h')}</h4>
                 <span className="hm-selact">
-                  <em>{t('hm.selN', { n: selected.size, m: groups.length })}</em>
+                  <em>{t('hm.selOf', { n: selected.size, m: groups.length })}</em>
                   <button type="button" className="hm-all" onClick={invert}>
                     {t('hm.invert')}
                   </button>
