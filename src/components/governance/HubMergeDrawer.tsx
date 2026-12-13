@@ -145,7 +145,11 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
       return next;
     });
 
-  const selectAll = () => setSelected(new Set(groups.map((g) => g.name)));
+  const allSelected = groups.length > 0 && groups.every((g) => selected.has(g.name));
+  // 全选 / 取消全选：已全选时再点就清空
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(groups.map((g) => g.name)));
+  // 反选：选中的取消，没选的选上
+  const invert = () => setSelected(new Set(groups.filter((g) => !selected.has(g.name)).map((g) => g.name)));
 
   const apply = async () => {
     if (selectedGroups.length === 0) return;
@@ -309,9 +313,15 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
 
               <div className="hm-selhd">
                 <h4 className="hm-sub">{t('hm.sel.h')}</h4>
-                <button type="button" className="hm-all" onClick={selectAll}>
-                  {t('hm.all')}
-                </button>
+                <span className="hm-selact">
+                  <em>{t('hm.selN', { n: selected.size, m: groups.length })}</em>
+                  <button type="button" className="hm-all" onClick={invert}>
+                    {t('hm.invert')}
+                  </button>
+                  <button type="button" className="hm-all" onClick={toggleAll}>
+                    {allSelected ? t('hm.none') : t('hm.all')}
+                  </button>
+                </span>
               </div>
               <p className="wlead">{t('hm.sel.lead')}</p>
               <div className="hm-list">
