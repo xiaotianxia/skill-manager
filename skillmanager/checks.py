@@ -234,13 +234,40 @@ def check_duplicates(skills: list[Skill], threshold: float) -> list[Issue]:
     return out
 
 
+_RANK = {'high': 3, 'mid': 2, 'low': 1}
+
+
+def decide_keep_many(group: list[Skill]) -> dict[str, Any]:
+    '''N 份同名该留哪份：两两擂台，当前胜者和下一份比。任何一轮判断不了就不替用户决定；置信度取各轮最低。
+
+    drop 是列表（其余各份）；两份的情况仍走 decide_keep，drop 是单个 id，和旧数据兼容。'''
+    best = group[0]
+    conf = 'high'
+    reasons: list[str] = []
+    for s in group[1:]:
+        r = decide_keep(best, s)
+        if r['keep'] is None:
+            return {'keep': None, 'drop': None, 'confidence': 'none', 'reason': r['reason']}
+        best = best if r['keep'] == best.id else s
+        if _RANK.get(r['confidence'], 0) < _RANK[conf]:
+            conf = r['confidence']
+        reasons.append(r['reason'])
+    return {'keep': best.id, 'drop': [s.id for s in group if s.id != best.id], 'confidence': conf,
+            'reason': '；'.join(dict.fromkeys(reasons))}
+
+
 def enrich_same_name(skills: list[Skill], issues: list[Issue]) -> None:
     by_id = {s.id: s for s in skills}
     for i in issues:
-        if i.rule in ('same-name', 'version-conflict') and len(i.skill_ids) == 2:
-            a, b = by_id.get(i.skill_ids[0]), by_id.get(i.skill_ids[1])
-            if a and b:
-                i.data = {'class': 'same-name', **decide_keep(a, b)}
+        if i.rule not in ('same-name', 'version-conflict') or len(i.skill_ids) < 2:
+            continue
+        group = [by_id.get(x) for x in i.skill_ids]
+        if not all(group):
+            continue
+        if len(group) == 2:
+            i.data = {'class': 'same-name', **decide_keep(group[0], group[1])}
+        else:
+            i.data = {'class': 'same-name', **decide_keep_many(group)}
 
 
 def check_hidden(skills: list[Skill]) -> list[Issue]:

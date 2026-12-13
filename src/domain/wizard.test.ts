@@ -79,3 +79,34 @@ describe('重复组：选保留其一', () => {
     expect(labels).toEqual(['保留 a', '保留 b', '都保留']);
   });
 });
+
+describe('同名组：N 份选保留一份', () => {
+  const grp = (ids: string[], rec: number | null = null, over: Partial<PlanItem> = {}) =>
+    item({ skillId: ids[0], fixable: true, defaultChoice: 1, group: { ids, names: ids, rec }, ...over });
+  const named = (items: PlanItem[]): WizardPlan => ({ kind: 'name', items, writable: true });
+
+  it('保留一份停用其余，都保留不提交', () => {
+    const p = named([grp(['a', 'b', 'c']), grp(['d', 'e'])]);
+    expect(fixIds(p, [0, 1], [1, 0])).toEqual(['a', 'c']);
+  });
+
+  it('没点选时按推荐保留', () => {
+    const p = named([grp(['a', 'b', 'c'], 2)]);
+    expect(fixIds(p, [0])).toEqual(['a', 'b']);
+  });
+
+  it('默认都保留，什么都不提交', () => {
+    const p = named([grp(['a', 'b', 'c'])]);
+    expect(fixIds(p, initialChoices(p))).toEqual([]);
+  });
+
+  it('一组停用、另一组保留同一个 skill 算矛盾', () => {
+    const p = named([grp(['a', 'b', 'c']), grp(['b', 'd'])]);
+    expect(hasConflict(p, [0, 0], [0, 0])).toBe(true);
+    expect(hasConflict(p, [0, 0], [1, 0])).toBe(false);
+  });
+
+  it('确认页文案用保留的那份', () => {
+    expect(actionLabels(grp(['a', 'b', 'c']), ['保留一份', '都保留'], (n) => `保留 ${n}`, 2)).toEqual(['保留 c', '都保留']);
+  });
+});

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 
-from skillmanager.checks import check_duplicates, decide_keep, is_alias
+from skillmanager.checks import check_duplicates, decide_keep, decide_keep_many, is_alias
 from skillmanager.models import Skill
 from skillmanager.outdated import tree_hash
 
@@ -35,6 +35,23 @@ def test_builtin_is_never_decided(tmp_path):
     b = _mk(tmp_path, "foo", "b", source="s2")
     b.scope = "builtin"
     r = decide_keep(a, b)
+    assert r["keep"] is None and r["confidence"] == "none"
+
+
+def test_many_picks_newest_version(tmp_path):
+    a = _mk(tmp_path, "foo", "a", version="1.0.0", source="s1")
+    b = _mk(tmp_path, "foo", "b", version="1.2.0", source="s2")
+    c = _mk(tmp_path, "foo", "c", version="1.1.0", source="s3")
+    r = decide_keep_many([a, b, c])
+    assert r["keep"] == b.id and sorted(r["drop"]) == sorted([a.id, c.id]) and r["confidence"] == "mid"
+
+
+def test_many_undecidable_if_any_builtin(tmp_path):
+    a = _mk(tmp_path, "foo", "a", version="1.0.0", source="s1")
+    b = _mk(tmp_path, "foo", "b", version="1.2.0", source="s2")
+    c = _mk(tmp_path, "foo", "c", version="1.1.0", source="s3")
+    c.scope = "builtin"
+    r = decide_keep_many([a, b, c])
     assert r["keep"] is None and r["confidence"] == "none"
 
 

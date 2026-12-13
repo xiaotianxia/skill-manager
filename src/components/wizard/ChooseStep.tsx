@@ -17,7 +17,13 @@ interface Props {
   /** 标为「不是问题」的项（下标） */
   ignored: ReadonlySet<number>;
   onIgnore: (item: number) => void;
+  /** 同名组每项保留哪份（下标） */
+  keeps: readonly number[];
+  /** 点选同名组里要保留的那份（同时切到「保留一份」） */
+  onKeep: (item: number, k: number) => void;
 }
+
+const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 function previewLines(
   item: PlanItem,
@@ -42,7 +48,7 @@ function canPick(item: PlanItem, j: number, last: number): boolean {
  * 上下两排按钮共用同一组文案（基础动作名）、同一套类名；锁定项的按钮显示为禁用而不是隐藏，
  * 按钮数量和位置因此上下一致。重复组的具体版本/路径放到下方预览区，不塞进按钮。
  */
-export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, onIgnore }: Props) {
+export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, onIgnore, keeps, onKeep }: Props) {
   const { t } = useI18n();
   const last = actions.length - 1;
   const tone = KIND_TONE[plan.kind];
@@ -175,7 +181,37 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
                 </button>
               </div>
             </div>
-            <DiffView lines={lines} skillId={it.skillId || undefined} />
+            {(() => {
+              const g = it.locked || ign ? undefined : it.group;
+              if (!g) return <DiffView lines={lines} skillId={it.skillId || undefined} />;
+              // 同名组：列出各份，点选要保留的那份；选「保留一份」时保留的标 +，其余标 -
+              const one = choice === 0;
+              const kept = keeps[i] ?? g.rec ?? 0;
+              return (
+                <div className="diff wkeep" role="radiogroup" aria-label={t('w.pickKeep')}>
+                  {g.names.map((n, k) => {
+                    const on = one && k === kept;
+                    return (
+                      <button
+                        key={g.ids[k]}
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        className={one ? (on ? 'p' : 'm') : 'o'}
+                        title={t('w.pickKeep')}
+                        onClick={() => onKeep(i, k)}
+                      >
+                        <span className="wk-s">{one ? (on ? '+' : '-') : '\u00a0'}</span>
+                        <span className="wk-l">{LETTERS[k] ?? k + 1}</span>
+                        <span className="wk-n">{n}</span>
+                        {g.rec === k && <em className="wk-rec">{t('w.recTag')}</em>}
+                        {one && <em>{on ? t('w.keepTag') : t('w.dropTag')}</em>}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })()}
           </div>
         );
       })}

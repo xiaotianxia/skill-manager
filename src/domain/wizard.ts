@@ -34,13 +34,23 @@ export function tally(choices: readonly number[], optionCount: number): { change
   return { changes, skips };
 }
 
+/** 同名组保留的那份下标：用户点选过就用点选的，否则用推荐，都没有取第一份 */
+export const keepOf = (item: PlanItem, i: number, keeps?: readonly number[]): number =>
+  keeps?.[i] ?? item.group?.rec ?? 0;
+
 /** 只有引擎真能写入、且用户选了第一个动作的项才会提交；被锁定的项永远不提交 */
-export function fixIds(plan: WizardPlan, choices: readonly number[]): string[] {
+export function fixIds(plan: WizardPlan, choices: readonly number[], keeps?: readonly number[]): string[] {
   const ids: string[] = [];
   plan.items.forEach((item, i) => {
     if (!item.fixable || item.locked) return;
     const c = choices[i];
-    if (item.pair) {
+    if (item.group) {
+      // 同名组提交的是「要停用的那些」：选 0（保留一份）停用保留那份以外的全部；选 1 都保留
+      if (c === 0) {
+        const k = keepOf(item, i, keeps);
+        ids.push(...item.group.ids.filter((_, j) => j !== k));
+      }
+    } else if (item.pair) {
       // 重复组提交的是「要停用的那个」：选 0 保留前者、停用后者；选 1 反过来；选 2 都保留
       if (c === 0) ids.push(item.pair.ids[1]);
       else if (c === 1) ids.push(item.pair.ids[0]);
@@ -52,16 +62,26 @@ export function fixIds(plan: WizardPlan, choices: readonly number[]): string[] {
 }
 
 /** 重复组的矛盾选择：某个 skill 在一组里被保留、在另一组里又被停用。引擎会拒绝，界面提前拦下 */
-export function hasConflict(plan: WizardPlan, choices: readonly number[]): boolean {
-  const drop = new Set(fixIds(plan, choices));
-  return plan.items.some((item, i) => {
+export function hasConflict(plan: WizardPlan, choices: readonly number[], keeps?: readonly number[]): boolean {
+  const drop = new Set(fixIds(plan, choices, keeps));
+  const kept = plan.items.flatMap((item, i) => {
+    if (item.locked) return [];
     const c = choices[i] ?? 0;
-    return !!item.pair && !item.locked && c <= 1 && drop.has(item.pair.ids[c]);
+    if (item.group) return c === 0 ? [item.group.ids[keepOf(item, i, keeps)] ?? ''] : [];
+    if (item.pair) return c <= 1 ? [item.pair.ids[c]] : [];
+    return [];
   });
+  return kept.some((id) => drop.has(id));
 }
 
 /** 每项的动作文案：重复组把「保留前者/后者」换成具体的 skill 名 */
-export function actionLabels(item: PlanItem, base: readonly string[], keep: (name: string) => string): string[] {
+export function actionLabels(
+  item: PlanItem,
+  base: readonly string[],
+  keep: (name: string) => string,
+  keepIdx?: number,
+): string[] {
+  if (item.group) return [keep(item.group.names[keepIdx ?? item.group.rec ?? 0] ?? ''), ...base.slice(1)];
   if (!item.pair) return [...base];
   return [keep(item.pair.names[0]), keep(item.pair.names[1]), ...base.slice(2)];
 }

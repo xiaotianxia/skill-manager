@@ -936,6 +936,19 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .wbat>.wact{flex:none}
 .wbat-label{font-size:12px;font-weight:600;color:var(--ink2)}
 .wbat-mix{font-style:normal;font-weight:500;color:var(--ink3)}
+/* 同名组：各份可点选保留哪份 */
+.diff.wkeep{display:flex;flex-direction:column}
+.wkeep button{display:flex;align-items:center;gap:10px;width:100%;border:0;margin:0;padding:4px 10px;font:inherit;text-align:left;background:none;color:var(--ink2);cursor:pointer;transition:background .15s}
+.wkeep button:hover{background:var(--slate-s)}
+.wkeep button.p{background:var(--mint-s);color:#0A6B52}
+.wkeep button.m{background:var(--coral-s);color:#B3382D}
+[data-theme=dark] .wkeep button.p{color:#4EE3BC}[data-theme=dark] .wkeep button.m{color:#FF8A80}
+.wkeep button:focus-visible{outline:2px solid var(--c);outline-offset:-2px}
+.wkeep .wk-s{flex:none;width:8px}
+.wkeep .wk-l{flex:none;font-weight:700}
+.wkeep .wk-n{flex:1;min-width:0;white-space:pre-wrap;word-break:break-all}
+.wkeep em{flex:none;font:600 10.5px var(--fb);font-style:normal;padding:1px 7px;border-radius:99px;border:1px solid currentColor;opacity:.85}
+.wkeep .wk-rec{color:var(--c);border-color:var(--c);opacity:1}
 /* 窄卡片兜底：按钮组换到名称下一行并占满，名称不会被挤成竖排 */
 .wi,.wbat{container-type:inline-size}
 @container (max-width:520px){

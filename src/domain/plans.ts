@@ -56,6 +56,8 @@ export interface PlanItem {
   locked: boolean;
   /** 重复组：两个 skill 的 id 和名字。用户选保留其一，另一个由引擎停用 */
   pair?: { ids: [string, string]; names: [string, string] };
+  /** 同名组（≥2 份）：各份的 id 和名字；rec 是推荐保留的那份下标，判断不了为 null。用户选「保留一份」后点选保留哪份，其余由引擎停用 */
+  group?: { ids: string[]; names: string[]; rec: number | null };
   /** 夹带行为「删除涉嫌语句」的预览（引擎算好的删除前后对比） */
   strip?: DiffLine[];
   /** 这一项不可选的动作下标（比如有脚本命中，不能只删语句） */
@@ -86,6 +88,16 @@ const nameOf = (issue: ScanIssue): string => issue.skills.join(" ≈ ") || "?";
 
 const callsOf = (s?: ScanSkill): number => Number(asRecord(s?.usage).count) || 0;
 const labelOf = (s?: ScanSkill): string => (s ? `${s.name} · ${s.source}` : "?");
+
+/** 推荐保留哪份：引擎给了 keep 就用；否则按调用次数，最多的那份唯一时推荐它；都判断不了返回 null */
+function recommend(ids: string[], group: ScanSkill[], keep: string): number | null {
+  const k = keep ? ids.indexOf(keep) : -1;
+  if (k >= 0) return k;
+  const calls = group.map((s) => callsOf(s));
+  const max = Math.max(...calls);
+  if (max === 0 || calls.filter((c) => c === max).length > 1) return null;
+  return calls.indexOf(max);
+}
 
 /** 成对的两份用得不一样多：建议保留调用多的那份。只是建议，默认仍然都保留 */
 function usageHint(skills: Map<string, ScanSkill>, a?: string, b?: string): string {
@@ -179,20 +191,19 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
     const file = mainFileName(sk?.path);
     item.diff.push({ sign: "-", text: `${file}: ${issue.message}`, at: hitTarget(file, 1) });
   } else if (kind === "name") {
-    // 同名冲突 / 版本冲突：两份内容不同的同名 skill，选一份保留，另一份先备份再停用。默认都保留
-    item.defaultChoice = 2;
+    // 同名冲突 / 版本冲突：同名的 N 份（≥2）选一份保留，其余先备份再停用。动作是 [保留一份, 都保留]，默认都保留
+    item.defaultChoice = 1;
     item.name = issue.skills[0] ?? item.name;
-    const [a, b] = issue.skill_ids;
-    const sa = a ? skills.get(a) : undefined;
-    const sb = b ? skills.get(b) : undefined;
-    if (issue.skill_ids.length === 2 && a && b && sa && sb) {
+    const ids = [...issue.skill_ids];
+    const group = ids.map((id) => skills.get(id));
+    if (ids.length >= 2 && group.every((s): s is ScanSkill => !!s)) {
       const label = (s: ScanSkill) => `${s.name}${s.version ? ` v${s.version}` : ""} · ${s.source}`;
-      item.pair = { ids: [a, b], names: [label(sa), label(sb)] };
+      item.group = { ids, names: group.map(label), rec: recommend(ids, group, asText(data.keep)) };
       item.fixable = true;
       if (issue.suggestion) item.evidence = `${issue.message}；${issue.suggestion}`;
-      item.evidence += usageHint(skills, a, b);
+      if (ids.length === 2) item.evidence += usageHint(skills, ids[0], ids[1]);
     } else {
-      item.locked = true; // 三份以上同名，没法用「保留前者 / 后者」表达，只预览
+      item.locked = true; // 缺少某份的 skill 信息，没法让用户选保留哪份，只预览
     }
   } else if (kind === "use") {
     // 从没用过：引擎能停用（先备份，可恢复）；默认跳过，由用户点名

@@ -33,9 +33,9 @@ describe('同名冲突 / 无法解析两类', () => {
 
   it('同名冲突是可选保留哪份的成对项，默认都保留', () => {
     const [item] = m.plans.name!.items;
-    expect(item.pair?.ids).toEqual(['a:tool', 'b:tool']);
-    expect(item.pair?.names[1]).toContain('v2.0.0');
-    expect(item.defaultChoice).toBe(2);
+    expect(item.group?.ids).toEqual(['a:tool', 'b:tool']);
+    expect(item.group?.names[1]).toContain('v2.0.0');
+    expect(item.defaultChoice).toBe(1);
     expect(fixIds(m.plans.name!, [0])).toEqual(['b:tool']);
     expect(fixRules('name')).toEqual(['same-name', 'version-conflict']);
   });

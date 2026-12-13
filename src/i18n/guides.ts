@@ -188,9 +188,9 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       why: `版本不一 · 调错实现`,
       cta: `查看 {n} 组同名`,
       steps: [
-        [`看清两份的区别`, `每组列出两份的版本和所在目录，版本不同的是「版本冲突」。`],
-        [`决定留哪一份`, `通常保留版本更新、来源可追溯的那份。`],
-        [`停用另一份`, `另一份会先备份再停用，可在备份里恢复。两份都有用时，改掉其中一份的名字。`],
+        [`看清各份的区别`, `每组列出同名的各份及其版本和所在目录，版本不同的是「版本冲突」。`],
+        [`决定留哪一份`, `选「保留一份」后在下方点选要保留的那份，默认是推荐的那份；通常保留版本更新、来源可追溯的那份。`],
+        [`停用其余几份`, `其余几份会先备份再停用，可在备份里恢复。都有用时，改掉其中几份的名字。`],
       ],
     },
     en: {
@@ -199,9 +199,9 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
       why: `versions differ · wrong impl`,
       cta: `Review {n} groups`,
       steps: [
-        [`Compare the copies`, `Each group shows both copies' version and folder; differing versions are a version conflict.`],
-        [`Pick a keeper`, `Usually the newer one with a traceable source.`],
-        [`Disable the other`, `The other is backed up first, then disabled. Restore it any time. If both are needed, rename one.`],
+        [`Compare the copies`, `Each group lists every copy with its version and folder; differing versions are a version conflict.`],
+        [`Pick a keeper`, `Choose "Keep one", then click the copy to keep below (the recommended one is preselected). Usually the newer one with a traceable source.`],
+        [`Disable the rest`, `The others are backed up first, then disabled. Restore them any time. If all are needed, rename some.`],
       ],
     },
   },
@@ -241,7 +241,7 @@ export const WIZARD_ACTIONS: Record<Kind, Record<Lang, readonly string[]>> = {
   out: { zh: [`快进升级`, `保留本地`, `跳过`], en: [`Fast-forward`, `Keep local`, `Skip`] },
   dup: { zh: [`保留前者`, `保留后者`, `都保留`], en: [`Keep first`, `Keep second`, `Keep both`] },
   fm: { zh: [`手动修复`, `跳过`], en: [`Fix by hand`, `Skip`] },
-  name: { zh: [`保留前者`, `保留后者`, `都保留`], en: [`Keep first`, `Keep second`, `Keep both`] },
+  name: { zh: [`保留一份`, `都保留`], en: [`Keep one`, `Keep all`] },
 };
 
 const SOURCE_LABELS: Record<string, Record<Lang, string>> = {

@@ -43,6 +43,8 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const [step, setStep] = useState(0);
   const [phase, setPhase] = useState<Phase>('edit');
   const [choices, setChoices] = useState<number[]>(() => initialChoices(plan));
+  // 同名组每项保留哪份（下标），默认推荐的那份
+  const [keeps, setKeeps] = useState<number[]>(() => plan.items.map((it) => it.group?.rec ?? 0));
   const [result, setResult] = useState<{ applied: number; stripped: number; snapshot: string; backupId: string } | null>(null);
   const [rolled, setRolled] = useState(false);
   // 标为「不是问题」的项：不改文件，只记在 Lynx 自己的配置里；勾上后这一项按「跳过」处理，不再提交写盘动作
@@ -52,13 +54,13 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const busy = phase === 'run';
   // 只统计引擎真能写入的项；纯预览的方案（安全、断链等）不能显示成「将改动」
   const eff = choices.map((c, i) => (ignored.has(i) ? actions.length - 1 : c));
-  const ids = fixIds(plan, eff);
+  const ids = fixIds(plan, eff, keeps);
   const trust = trustIds(plan, eff);
   const strip = stripIds(plan, eff);
   const ignoreRefs = plan.items.flatMap((it, i) => (ignored.has(i) ? it.refs ?? [] : []));
   const changes = ids.length + trust.length + strip.length + ignored.size;
   const skips = plan.items.length - changes;
-  const conflict = hasConflict(plan, eff);
+  const conflict = hasConflict(plan, eff, keeps);
   const canWrite = plan.writable || ignored.size > 0;
 
   const close = useCallback(() => {
@@ -85,6 +87,11 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       next.delete(item);
       return next;
     });
+  };
+  // 同名组点选保留哪份：同时切到「保留一份」
+  const pickKeep = (item: number, k: number) => {
+    setKeeps((prev) => prev.map((v, i) => (i === item ? k : v)));
+    choose(item, 0);
   };
   const toggleIgnore = (item: number) =>
     setIgnored((prev) => {
@@ -139,7 +146,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     return {
       id: `${i}-${it.skillId}`,
       name: it.name,
-      action: ign ? t('w.ign') : actionLabels(it, actions, keepLabel)[c] ?? '',
+      action: ign ? t('w.ign') : actionLabels(it, actions, keepLabel, keeps[i])[c] ?? '',
       state: rowState(!writes),
     };
   });
@@ -197,7 +204,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       </>
     );
   } else if (step === 1) {
-    body = <ChooseStep plan={plan} choices={choices} actions={actions} lead={guide.steps[1][1]} onChoose={choose} ignored={ignored} onIgnore={toggleIgnore} />;
+    body = <ChooseStep plan={plan} choices={choices} actions={actions} lead={guide.steps[1][1]} onChoose={choose} ignored={ignored} onIgnore={toggleIgnore} keeps={keeps} onKeep={pickKeep} />;
     footer = (
       <>
         <button type="button" className="b-g" onClick={() => setStep(0)}>
