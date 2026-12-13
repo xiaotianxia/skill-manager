@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { isTauri } from '@tauri-apps/api/core';
+import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { lynxApi } from '../../api/client';
 import { invalidateHubPlan, loadHubPlan, peekHubPlan } from '../../api/hubPlanCache';
 import type { HubApplyResult, HubPlan, ScanResult } from '../../api/types';
@@ -22,11 +24,18 @@ interface Props {
 const tail = (path: string) => path.split('/').filter(Boolean).slice(-2).join('/');
 
 
-/** 客户端对自定义目录的软校验（引擎会再校验一次，这里只负责即时反馈） */
-function validateHub(path: string): UiKey | null {
+/** 从默认共享目录推出主目录（/Users/x 或 /home/x）；推不出来就不做主目录校验，交给引擎 */
+const homeOf = (path?: string) => path?.match(/^\/(?:Users|home)\/[^/]+/)?.[0] ?? null;
+
+/**
+ * 客户端对自定义目录的软校验（引擎会再校验一次，这里只负责即时反馈）。
+ * 空值不算错误：刚切到「自定义目录」时不该先冒红字，只是「下一步」不可点。
+ */
+function validateHub(path: string, home: string | null): UiKey | null {
   const p = path.trim();
-  if (!p) return 'hm.custom.badHome';
-  if (!p.startsWith('/') && !p.startsWith('~/')) return 'hm.custom.badHome';
+  if (!p) return null;
+  if (!p.startsWith('/') && !p.startsWith('~/')) return 'hm.custom.badAbs';
+  if (home && p.startsWith('/') && p !== home && !p.startsWith(`${home}/`)) return 'hm.custom.badHome';
   if (p.includes('.app/') || p.endsWith('.app')) return 'hm.custom.badApp';
   if (p.includes('.skill-manager')) return 'hm.custom.badData';
   return null;
@@ -93,7 +102,26 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
 
   const groups = plan?.groups ?? [];
   const selectedGroups = useMemo(() => groups.filter((g) => selected.has(g.name)), [groups, selected]);
-  const customError = hubMode === 'custom' ? validateHub(customHub) : null;
+  const home = homeOf(plan?.hub_default);
+  const customError = hubMode === 'custom' ? validateHub(customHub, home) : null;
+  const customEmpty = hubMode === 'custom' && !customHub.trim();
+  // 只有 Tauri 壳里才有系统对话框；纯网页模式（npm run web）只能手动输入
+  const canPick = isTauri();
+
+  const pickDir = async () => {
+    const cur = customHub.trim();
+    try {
+      const dir = await openDialog({
+        directory: true,
+        multiple: false,
+        title: t('hm.custom.pickTitle'),
+        defaultPath: cur.startsWith('/') ? cur : (home ?? undefined),
+      });
+      if (typeof dir === 'string') setCustomHub(dir);
+    } catch (err) {
+      toast(errorText(err, t));
+    }
+  };
 
   const toggle = (name: string) =>
     setSelected((prev) => {
@@ -246,14 +274,28 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
                   <span>
                     <b>{t('hm.target.custom')}</b>
                     {hubMode === 'custom' && (
-                      <input
-                        type="text"
-                        className="hm-input"
-                        value={customHub}
-                        placeholder={t('hm.custom.ph')}
-                        onChange={(e) => setCustomHub(e.target.value)}
-                        spellCheck={false}
-                      />
+                      <span className="hm-pick">
+                        <input
+                          type="text"
+                          className="hm-input"
+                          value={customHub}
+                          placeholder={t('hm.custom.ph')}
+                          onChange={(e) => setCustomHub(e.target.value)}
+                          spellCheck={false}
+                        />
+                        {canPick && (
+                          <button
+                            type="button"
+                            className="hm-pickb"
+                            onClick={(e) => {
+                              e.preventDefault();
+                              void pickDir();
+                            }}
+                          >
+                            {t('hm.custom.pick')}
+                          </button>
+                        )}
+                      </span>
                     )}
                   </span>
                 </label>
@@ -333,7 +375,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
               <button
                 type="button"
                 className="b-p"
-                disabled={selectedGroups.length === 0 || !!customError}
+                disabled={selectedGroups.length === 0 || !!customError || customEmpty}
                 onClick={() => {
                   setAck(false);
                   setStep(1);

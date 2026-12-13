@@ -74,7 +74,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
   const allIgnored = plan.items.length > 0 && active.length === 0;
   const mixed =
     plan.items.length > 0 && !allIgnored && (batchChoice === null || active.length < plan.items.length);
-  // 混合时列出各动作的项数，一眼看出是哪几项和别的不一样（可能在下方未展开的部分）
+  // 列出各动作的项数：统一时显示「禁用 N」，混合时显示「混合 · 禁用 5 / 隔离 2」
   const ignN = plan.items.length - active.length;
   const dist = [
     ...actions
@@ -110,10 +110,11 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
       <div className={`wbat t-${tone}`}>
         <span className="wbat-label">
           {t('w.batchAll')}
-          {mixed && (
+          {dist && (
             <i className="wbat-mix">
               {' · '}
-              {t('w.batchMixed')} · {dist}
+              {mixed ? `${t('w.batchMixed')} · ` : ''}
+              {dist}
             </i>
           )}
         </span>

@@ -161,6 +161,8 @@ fn sync_fullscreen(window: &tauri::Window) {
 
 fn main() {
     let app = tauri::Builder::default()
+        // 系统原生对话框：收拢向导里「自定义目录」的选择文件夹
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let (child, hs) = start_engine()?;
             app.manage(Engine(Mutex::new(Some(child))));
