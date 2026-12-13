@@ -1,9 +1,27 @@
 import { useEffect, useRef } from 'react';
 
+/** 滚动时长：比卡片展开动画（0.4s）略短，和展开同时进行 */
+const DURATION = 280;
+/** 滚完后卡片和可视区边缘留的空隙 */
+const GAP = 16;
+
+/** 找最近的可滚动祖先；找不到就是整个页面 */
+function scrollParent(el: HTMLElement): HTMLElement | null {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const oy = getComputedStyle(p).overflowY;
+    if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight) return p;
+  }
+  return null;
+}
+
+const easeOut = (x: number) => 1 - Math.pow(1 - x, 3);
+
 /**
- * 折叠卡片展开后，如果卡片底部在可视区外，就平滑滚动让整张卡露出来。
- * 卡片本来就完整可见时不滚；比视口还高时对齐到顶部（block: 'nearest' 的行为）。
- * 只在「收起 → 展开」时触发，首次渲染就是展开的不滚。
+ * 折叠卡片展开时，如果展开后的底部会超出可视区，就同步往上滚，让整张卡露出来。
+ * - 不等展开动画结束：一开始就算出展开后的高度，滚动和展开同时进行
+ * - 卡片本来就完整可见时不滚；比可视区还高时最多滚到卡片顶部贴边，标题不会被滚出去
+ * - 用户滚轮 / 触摸时立即停下，不跟用户抢
+ * - 只在「收起 → 展开」时触发
  */
 export function useRevealOnOpen<T extends HTMLElement>(open: boolean) {
   const ref = useRef<T>(null);
@@ -15,25 +33,46 @@ export function useRevealOnOpen<T extends HTMLElement>(open: boolean) {
     const el = ref.current;
     if (!opened || !el) return;
 
-    let done = false;
-    const reveal = () => {
-      if (done) return;
-      done = true;
-      const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-      el.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest' });
-    };
+    // 展开后要多出来的高度 = 内容实际高度 - 当前（动画起点）高度
+    const body = el.querySelector<HTMLElement>('.ib');
+    const inner = body?.firstElementChild as HTMLElement | null;
+    const extra = body && inner ? Math.max(0, inner.scrollHeight - body.getBoundingClientRect().height) : 0;
 
-    // 等展开动画结束再滚，这时高度才是最终高度；没有动画或事件没来时用兜底定时
-    const body = el.querySelector('.ib');
-    const onEnd = (e: Event) => {
-      if (e.target === body) reveal();
+    const box = scrollParent(el);
+    const view = box ? box.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const rect = el.getBoundingClientRect();
+    const need = rect.bottom + extra + GAP - view.bottom;
+    const room = rect.top - view.top - GAP;
+    const delta = Math.min(need, room);
+    if (delta <= 1) return;
+
+    const getY = () => (box ? box.scrollTop : window.scrollY);
+    const setY = (y: number) => (box ? (box.scrollTop = y) : window.scrollTo(0, y));
+    const from = getY();
+
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setY(from + delta);
+      return;
+    }
+
+    let raf = 0;
+    let start = 0;
+    const stop = () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('wheel', stop);
+      window.removeEventListener('touchstart', stop);
     };
-    body?.addEventListener('transitionend', onEnd);
-    const timer = window.setTimeout(reveal, 450);
-    return () => {
-      body?.removeEventListener('transitionend', onEnd);
-      window.clearTimeout(timer);
+    const step = (now: number) => {
+      if (!start) start = now;
+      const p = Math.min(1, (now - start) / DURATION);
+      setY(from + delta * easeOut(p));
+      if (p < 1) raf = requestAnimationFrame(step);
+      else stop();
     };
+    window.addEventListener('wheel', stop, { passive: true });
+    window.addEventListener('touchstart', stop, { passive: true });
+    raf = requestAnimationFrame(step);
+    return stop;
   }, [open]);
 
   return ref;
