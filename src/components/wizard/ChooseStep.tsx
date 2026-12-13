@@ -74,6 +74,15 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
   const allIgnored = plan.items.length > 0 && active.length === 0;
   const mixed =
     plan.items.length > 0 && !allIgnored && (batchChoice === null || active.length < plan.items.length);
+  // 混合时列出各动作的项数，一眼看出是哪几项和别的不一样（可能在下方未展开的部分）
+  const ignN = plan.items.length - active.length;
+  const dist = [
+    ...actions
+      .map((label, j) => ({ label, n: pool.filter(({ i }) => pick(i) === j).length }))
+      .filter((d) => d.n > 0)
+      .map((d) => `${d.label} ${d.n}`),
+    ...(ignN ? [`${t('w.ign')} ${ignN}`] : []),
+  ].join(' / ');
 
   const pairLines = (it: PlanItem, choice: number): DiffLine[] | null => {
     if (!it.pair) return null;
@@ -101,7 +110,12 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
       <div className={`wbat t-${tone}`}>
         <span className="wbat-label">
           {t('w.batchAll')}
-          {mixed && <i className="wbat-mix"> · {t('w.batchMixed')}</i>}
+          {mixed && (
+            <i className="wbat-mix">
+              {' · '}
+              {t('w.batchMixed')} · {dist}
+            </i>
+          )}
         </span>
         <div className="wact">
           <div className="wseg">
