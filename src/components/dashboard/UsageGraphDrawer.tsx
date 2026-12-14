@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useDialog } from '../../hooks/useDialog';
 import type { MouseEvent as ReactMouseEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { loadHubPlan, peekHubPlan } from '../../api/hubPlanCache';
@@ -175,9 +176,7 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
   const [hoverKey, setHoverKey] = useState<string | null>(null);
   const [tip, setTip] = useState<{ x: number; y: number; cluster: Cluster } | null>(null);
 
-  useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
-  }, []);
+  useDialog(panel, onClose);
 
   useEffect(() => {
     let alive = true;
@@ -193,13 +192,6 @@ export function UsageGraphDrawer({ skills, onClose }: Props) {
     };
   }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
 
   // tooltip 挂在 body 下，按实际尺寸定位：默认在鼠标右下，放不下就翻到左边/上移，不出屏
   useLayoutEffect(() => {

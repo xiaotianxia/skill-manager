@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { Dashboard } from './components/dashboard/Dashboard';
 import { useToast } from './components/common/Toast';
 import { Governance } from './components/governance/Governance';
@@ -33,6 +33,9 @@ export default function App() {
 
   const [view, setView] = useState<View>('dash');
   const [openKinds, setOpenKinds] = useState<ReadonlySet<Kind>>(() => new Set<Kind>(['sec']));
+  // goIssue 要知道卡片原来是否已展开：从收起到展开时 useRevealOnOpen 会负责滚动
+  const openRef = useRef(openKinds);
+  openRef.current = openKinds;
   const [wizard, setWizard] = useState<OpenWizard | null>(null);
   const [usageSkill, setUsageSkill] = useState<SkillView | null>(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
@@ -49,9 +52,11 @@ export default function App() {
   }, []);
 
   const goIssue = useCallback((kind?: Kind) => {
+    // 卡片本来收起：展开时 useRevealOnOpen 会滚到它，这里不再另滚一次，免得两段滚动互相抢
+    const wasOpen = !!kind && openRef.current.has(kind);
     if (kind) setOpenKinds((prev) => new Set(prev).add(kind));
     setView('gov');
-    if (kind) {
+    if (kind && wasOpen) {
       window.setTimeout(
         () => document.getElementById(`iss-${kind}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }),
         120,

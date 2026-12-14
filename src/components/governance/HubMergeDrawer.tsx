@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useDialog } from '../../hooks/useDialog';
 import { isTauri } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { lynxApi } from '../../api/client';
@@ -11,6 +12,7 @@ import type { UiKey } from '../../i18n/ui';
 import { useToast } from '../common/Toast';
 import { CheckIcon, UndoIcon } from '../common/Icons';
 import { WizardHeader } from '../wizard/WizardHeader';
+import { Stepper } from '../wizard/Stepper';
 
 interface Props {
   onClose: () => void;
@@ -96,24 +98,12 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
-  }, []);
-
   const close = useCallback(() => {
     if (!busy) onClose();
   }, [busy, onClose]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || busy) return;
-      if (phase === 'done') onClose();
-      else if (step > 0) setStep(step - 1);
-      else onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, phase, step, onClose]);
+  // 和治理向导一致：焦点留在抽屉里，Esc 统一是关闭（写盘中忽略），返回上一步用按钮
+  useDialog(panel, close);
 
   const groups = plan?.groups ?? [];
   const selectedGroups = useMemo(() => groups.filter((g) => selected.has(g.name)), [groups, selected]);
@@ -163,6 +153,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
       setResult(r);
       setPhase('done');
       onApplied(r.scan);
+      toast(t('hm.doneToast', { n: r.results.filter((x) => x.status === 'done').length }));
     } catch (err) {
       // 失败也可能已经写了一部分，缓存不能再信，主视图也要重新扫描
       invalidateHubPlan();
@@ -199,14 +190,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
       >
         <WizardHeader count={plan ? groups.length : null} title={t('hm.h')} desc={t('hm.sub')} onClose={close} titleId="hmT" />
 
-        <ol className="wst">
-          {steps.map(([title], i) => (
-            <li key={title} className={i < current ? 'done' : i === current ? 'on' : ''}>
-              <span className="n">{i < current ? <CheckIcon /> : i + 1}</span>
-              <b>{title}</b>
-            </li>
-          ))}
-        </ol>
+        <Stepper steps={steps} current={current} />
 
         <div className="wb" key={`${phase}-${step}`}>
           {!plan ? (

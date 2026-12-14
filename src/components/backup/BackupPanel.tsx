@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useDialog } from '../../hooks/useDialog';
 import { lynxApi } from '../../api/client';
 import type { BackupList, BackupRow, RestoreItem, ScanResult } from '../../api/types';
 import { useEntered } from '../../hooks/useEntered';
@@ -83,23 +84,12 @@ export function BackupPanel({ onClose, onRestored }: Props) {
     void load();
   }, [load]);
 
-  useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
-  }, []);
-
   const close = useCallback(() => {
     if (!busy) onClose();
   }, [busy, onClose]);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || busy) return;
-      if (detail) setDetail(null);
-      else onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [busy, detail, onClose]);
+  // 焦点留在抽屉里、关闭后还给打开它的按钮；Esc 统一是关闭（写盘中忽略），返回上一层用按钮
+  useDialog(panel, close);
 
   const guard = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -198,7 +188,7 @@ export function BackupPanel({ onClose, onRestored }: Props) {
    *  ready 还原（退掉改动）/conflict/refused=可能覆盖现有内容=删除；restored=刚被本包回滚过 */
   const diffTone = (it: RestoreItem): 'del' | 'add' | 'keep' => {
     if (it.status === 'unchanged' || it.status === 'restored') return 'keep';
-    if (it.detail.startsWith('原位置已不存在')) return 'add';
+    if (it.code === 'target-missing') return 'add';
     return 'del';
   };
 

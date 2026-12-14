@@ -285,7 +285,7 @@ def plan_restore(bid: str, indexes: Optional[list[int]] = None, root=None, roots
             if cur['kind'] == it['kind'] and cur['sha256'] == it['sha256']:
                 row.update(status='unchanged', detail='当前内容与备份一致，无需恢复')
             elif cur['kind'] == 'missing':
-                row.update(status='ready', detail='原位置已不存在，将写回')
+                row.update(status='ready', code='target-missing', detail='原位置已不存在，将写回')  # code 给界面判断用，不依赖文案
             elif a and a.get('kind') == cur['kind'] and a.get('sha256') == cur['sha256']:
                 row.update(status='ready', detail='当前仍是改动后的状态，将还原')
             else:

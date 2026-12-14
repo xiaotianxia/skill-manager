@@ -40,7 +40,17 @@ export interface IssueRef {
   skill_ids: string[];
 }
 
+/** 两份调用次数的对比：hi 用得多（nh 次），lo 用得少（nl 次，0 表示没有调用记录） */
+export interface UsageHint {
+  hi: string;
+  nh: number;
+  lo: string;
+  nl: number;
+}
+
 export interface PlanItem {
+  /** 调用次数对比，界面按当前语言拼成「建议保留调用多的那份」 */
+  hint?: UsageHint;
   skillId: string;
   name: string;
   evidence: string;
@@ -99,16 +109,16 @@ function recommend(ids: string[], group: ScanSkill[], keep: string): number | nu
   return calls.indexOf(max);
 }
 
-/** 成对的两份用得不一样多：建议保留调用多的那份。只是建议，默认仍然都保留 */
-function usageHint(skills: Map<string, ScanSkill>, a?: string, b?: string): string {
+/** 两份用得不一样多：建议保留调用多的那份。只给结构化数据，文案由界面按语言拼；只是建议，默认仍然都保留 */
+function usageHint(skills: Map<string, ScanSkill>, a?: string, b?: string): UsageHint | undefined {
   const sa = a ? skills.get(a) : undefined;
   const sb = b ? skills.get(b) : undefined;
   const na = callsOf(sa);
   const nb = callsOf(sb);
-  if (na === nb) return "";
+  if (na === nb) return undefined;
   const [hi, nh, lo, nl]: [ScanSkill | undefined, number, ScanSkill | undefined, number] =
     na > nb ? [sa, na, sb, nb] : [sb, nb, sa, na];
-  return `；${labelOf(hi)} 调用过 ${nh} 次，${labelOf(lo)} ${nl ? `调用过 ${nl} 次` : "没有调用记录"}，建议保留 ${labelOf(hi)}`;
+  return { hi: labelOf(hi), nh, lo: labelOf(lo), nl };
 }
 
 function baseItem(issue: ScanIssue): PlanItem {
@@ -201,7 +211,7 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
       item.group = { ids, names: group.map(label), rec: recommend(ids, group, asText(data.keep)) };
       item.fixable = true;
       if (issue.suggestion) item.evidence = `${issue.message}；${issue.suggestion}`;
-      if (ids.length === 2) item.evidence += usageHint(skills, ids[0], ids[1]);
+      if (ids.length === 2) item.hint = usageHint(skills, ids[0], ids[1]);
     } else {
       item.locked = true; // 缺少某份的 skill 信息，没法让用户选保留哪份，只预览
     }
@@ -221,7 +231,7 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
       item.fixable = true;
       const reason = asText(data.reason);
       if (reason) item.evidence = `${issue.message}；${reason}`;
-      item.evidence += usageHint(skills, a, b);
+      item.hint = usageHint(skills, a, b);
     } else {
       item.locked = true; // 缺少成对的 skill 信息，没法让用户选保留哪个，只预览
     }

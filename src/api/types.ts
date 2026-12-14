@@ -128,6 +128,8 @@ export interface RestoreItem {
   path: string;
   kind: string;
   status: RestoreStatus;
+  /** 机器可读的原因（如 target-missing：原位置已不存在），界面按它判断，不比对 detail 文案 */
+  code?: string;
   detail: string;
   /** 只在真正恢复后出现 */
   applied?: boolean;

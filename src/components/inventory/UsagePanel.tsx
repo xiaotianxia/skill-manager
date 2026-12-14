@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useRef } from 'react';
+import { useDialog } from '../../hooks/useDialog';
 import type { SkillView } from '../../domain/model';
 import { useEntered } from '../../hooks/useEntered';
 import { useProgressive } from '../../hooks/useProgressive';
@@ -18,17 +19,7 @@ export function UsagePanel({ skill, onClose }: Props) {
   const entered = useEntered();
   const panel = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+  useDialog(panel, onClose);
 
   const usage = skill.usage;
   const history = usage?.history ?? [];

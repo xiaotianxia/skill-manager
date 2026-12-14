@@ -43,8 +43,9 @@ export function useRevealOnOpen<T extends HTMLElement>(open: boolean) {
     const rect = el.getBoundingClientRect();
     const need = rect.bottom + extra + GAP - view.bottom;
     const room = rect.top - view.top - GAP;
-    const delta = Math.min(need, room);
-    if (delta <= 1) return;
+    // 卡片顶部在可视区上方（比如从概览跳过来）：往上滚到顶部露出；否则往下滚到底部露出，但标题不能被滚出去
+    const delta = room < 0 ? room : Math.min(need, room);
+    if (Math.abs(delta) <= 1) return;
 
     const getY = () => (box ? box.scrollTop : window.scrollY);
     const setY = (y: number) => (box ? (box.scrollTop = y) : window.scrollTo(0, y));

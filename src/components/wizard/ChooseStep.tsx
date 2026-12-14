@@ -7,6 +7,7 @@ import { cssVars } from '../common/cssVars';
 import { MoreButton } from '../common/MoreButton';
 import { Rich } from '../common/Rich';
 import { DiffView } from './DiffView';
+import { evidenceText } from './evidence';
 
 interface Props {
   plan: WizardPlan;
@@ -32,10 +33,10 @@ function previewLines(
   item: PlanItem,
   choice: number,
   actions: readonly string[],
-  t: (key: UiKey) => string,
+  t: (key: UiKey, vars?: Record<string, string | number>) => string,
 ): DiffLine[] {
   if (choice === 1 && item.strip) return item.strip;
-  if (choice === 0) return item.diff.length ? item.diff : [{ sign: ' ', text: item.evidence }];
+  if (choice === 0) return item.diff.length ? item.diff : [{ sign: ' ', text: evidenceText(item, t) }];
   if (choice === actions.length - 1) return [{ sign: ' ', text: item.locked ? t('w.unsupported') : t('w.nochg') }];
   return [{ sign: '+', text: actions[choice] ?? '' }];
 }

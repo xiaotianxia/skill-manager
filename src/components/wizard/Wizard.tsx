@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useDialog } from '../../hooks/useDialog';
 import { lynxApi } from '../../api/client';
 import type { ScanResult } from '../../api/types';
 import { KIND_TONE } from '../../domain/kinds';
@@ -71,17 +72,8 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     if (!busy && !rolling) onClose();
   }, [busy, rolling, onClose]);
 
-  useEffect(() => {
-    panel.current?.focus({ preventScroll: true });
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close();
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [close]);
+  // 焦点留在抽屉里、关闭后还给打开它的按钮；Esc 关闭（写盘、回滚中由 close 忽略）
+  useDialog(panel, close);
 
   const choose = (item: number, option: number) => {
     setChoices((prev) => prev.map((c, i) => (i === item ? option : c)));
