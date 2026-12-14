@@ -7,7 +7,7 @@ import { cssVars } from '../common/cssVars';
 import { MoreButton } from '../common/MoreButton';
 import { Rich } from '../common/Rich';
 import { DiffView } from './DiffView';
-import { LocOpen, Locs } from './Locs';
+import { LocInline, LocOpen, Locs } from './Locs';
 import { shortHome } from '../../utils/path';
 import { evidenceText } from './evidence';
 
@@ -161,9 +161,13 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
         return (
           <div className="wi" key={`${i}-${it.skillId}`} style={cssVars({ '--i': i })}>
             <div className="r1">
-              <b className="nm" title={it.name}>
-                {it.name}
-              </b>
+              <div className="wi-h">
+                <b className="nm" title={it.name}>
+                  {it.name}
+                </b>
+                {/* 同名组的目录放在下面每一份里，这里不重复 */}
+                {!g && it.locs?.length === 1 && <LocInline loc={it.locs[0]} />}
+              </div>
               <div className="wact">
                 <div className="wseg">
                   {actions.map((label, j) => (
@@ -184,7 +188,6 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
                 </button>
               </div>
             </div>
-            {/* 同名组的目录放在下面每一份里，这里不重复 */}
             {!g && <Locs locs={it.locs} />}
             {(() => {
               if (!g) return <DiffView lines={lines} skillId={it.skillId || undefined} />;

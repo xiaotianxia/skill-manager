@@ -1006,3 +1006,12 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .wkeep .wk-n{display:flex;flex-direction:column;overflow:hidden}
 .wkeep .wk-p{display:block;margin-top:1px;font:400 10.5px var(--fm);opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .wkeep .wk-row .wloc-o{margin-right:10px;color:inherit;opacity:.6}
+/* 目录跟在 skill 名称后面、同一行：名称优先完整显示（最多占六成宽），目录占剩下的空间；
+   放不下时只把中间的目录部分收成省略号，最后一段（skill 自己的目录名）和「打开」始终可见 */
+.wi .r1>.wi-h{flex:1 1 auto;min-width:0;display:flex;align-items:center;gap:10px}
+.wi .r1>.wi-h>.nm{flex:0 0 auto;max-width:60%}
+.wloc-in{flex:1 1 auto;min-width:0;gap:4px}
+.wloc-in .wloc-p{display:flex;min-width:0;overflow:hidden}
+.wloc-in .wloc-h{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wloc-in .wloc-t{flex:0 1 auto;min-width:2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wloc-in .wloc-o{margin-left:6px}

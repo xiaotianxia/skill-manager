@@ -38,15 +38,36 @@ export function LocOpen({ id }: { id: string }) {
   );
 }
 
-/** 抽屉里每项下面的目录位置：主目录缩成 ~，太长时中间省略，悬停看完整路径。涉及多份时按 A / B … 标出 */
+/** 把路径拆成「所在目录」和「最后一段」：放不下时只省略目录部分，skill 自己的目录名总是完整显示 */
+function splitPath(p: string): [string, string] {
+  const s = shortHome(p).replace(/[\\/]+$/, '');
+  const i = Math.max(s.lastIndexOf('/'), s.lastIndexOf('\\'));
+  return i < 0 ? ['', s] : [s.slice(0, i + 1), s.slice(i + 1)];
+}
+
+/** 跟在 skill 名称后面、同一行显示的目录位置。宽度不够时中间的目录部分用省略号收起，悬停看完整路径 */
+export function LocInline({ loc }: { loc: SkillLoc }) {
+  const [head, tail] = splitPath(loc.path);
+  return (
+    <span className="wloc wloc-in">
+      <FolderIcon />
+      <code className="wloc-p" title={loc.path}>
+        {head && <span className="wloc-h">{head}</span>}
+        <span className="wloc-t">{tail}</span>
+      </code>
+      {loc.open && <LocOpen id={loc.id} />}
+    </span>
+  );
+}
+
+/** 一项涉及多个 skill（功能重复）时，名称下面按 A / B … 列出各自的目录。只有一个时由 LocInline 放在名称后面 */
 export function Locs({ locs }: { locs?: SkillLoc[] }) {
-  if (!locs?.length) return null;
-  const many = locs.length > 1;
+  if (!locs || locs.length < 2) return null;
   return (
     <div className="wlocs">
       {locs.map((l, k) => (
         <div className="wloc" key={l.id}>
-          {many && <span className="wloc-l">{LETTERS[k] ?? k + 1}</span>}
+          <span className="wloc-l">{LETTERS[k] ?? k + 1}</span>
           <FolderIcon />
           <code className="wloc-p" title={l.path}>
             {midEllipsis(shortHome(l.path), 72)}
