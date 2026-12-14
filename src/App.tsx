@@ -32,6 +32,16 @@ export default function App() {
   const { model, status, scanning, refresh, applyScan } = useScan();
 
   const [view, setView] = useState<View>('dash');
+  // 只有打开应用时那一屏播入场动画；之后切换 tab（含从概览跳转）都不再播，避免视觉疲劳。
+  // 第一次切换后在根元素上打标记，CSS 据此关掉各视图里的入场动画
+  const firstView = useRef(true);
+  useEffect(() => {
+    if (firstView.current) {
+      firstView.current = false;
+      return;
+    }
+    document.documentElement.setAttribute('data-calm', '');
+  }, [view]);
   const [openKinds, setOpenKinds] = useState<ReadonlySet<Kind>>(() => new Set<Kind>(['sec']));
   // goIssue 要知道卡片原来是否已展开：从收起到展开时 useRevealOnOpen 会负责滚动
   const openRef = useRef(openKinds);

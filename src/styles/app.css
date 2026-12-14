@@ -45,6 +45,8 @@ button{font-family:inherit}
 [data-theme=dark] .rb .sun,[data-theme=light] .rb .moon{display:none}
 /* views */
 .view{display:none}.view.on{display:block}
+/* 切换过 tab 之后（data-calm）：视图重新显示时不再播入场动画，只有打开应用那一屏有 */
+[data-calm] .view :is(.c,.k,.sk,.iss,.dotgrid i,.spec i,.ub-pile .pb),[data-calm] .view .ir-fill::before,[data-calm] .view .ir-fill::after{animation:none}
 .bento{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
 .span3{grid-column:span 3}.span4{grid-column:span 4}.span5{grid-column:span 5}.span7{grid-column:span 7}.span8{grid-column:span 8}.span12{grid-column:span 12}
 .c,.k{animation:pop .65s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--d,0)*70ms)}
