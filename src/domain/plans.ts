@@ -51,6 +51,8 @@ export interface UsageHint {
 export interface PlanItem {
   /** 调用次数对比，界面按当前语言拼成「建议保留调用多的那份」 */
   hint?: UsageHint;
+  /** 引擎原文（只有中文），界面按语言换成对应文案；evidence 以它开头 */
+  msg?: { rule: string; message: string; suggestion?: string };
   skillId: string;
   name: string;
   evidence: string;
@@ -131,6 +133,7 @@ function baseItem(issue: ScanIssue): PlanItem {
     fixable: false,
     locked: false,
     refs: [{ rule: issue.rule, skill_ids: [...issue.skill_ids] }],
+    msg: { rule: issue.rule, message: issue.message, suggestion: issue.suggestion },
   };
 }
 

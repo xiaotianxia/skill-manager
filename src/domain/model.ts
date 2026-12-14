@@ -81,6 +81,8 @@ export interface PriorityItem {
   skillIds: string[];
   kind: Kind;
   tone: Tone;
+  /** 规则 id：界面按它把引擎的中文原文换成当前语言 */
+  rule: string;
   message: string;
 }
 
@@ -250,6 +252,7 @@ export function buildModel(scan: ScanResult): Model {
       skillIds: [...issue.skill_ids],
       kind,
       tone: KIND_TONE[kind],
+      rule: issue.rule,
       message: issue.message,
     });
   }

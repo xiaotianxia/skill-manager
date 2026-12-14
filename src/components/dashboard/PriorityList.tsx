@@ -1,6 +1,7 @@
 import type { PriorityItem } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
 import { sourceTailLabel } from '../../i18n/guides';
+import { issueMessage } from '../../i18n/issueText';
 import { cssVars } from '../common/cssVars';
 
 interface Props {
@@ -46,7 +47,7 @@ export function PriorityList({ items, active, onHover, onPick }: Props) {
                 {p.skillName}
                 {(names.get(p.skillName) ?? 0) > 1 && p.source && <small>{sourceTailLabel(p.source, lang)}</small>}
               </b>
-              <em>{p.message}</em>
+              <em>{issueMessage({ rule: p.rule, message: p.message }, t)}</em>
             </div>
             <span className="tg">{t(`tag.${p.kind}`)}</span>
           </li>
