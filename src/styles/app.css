@@ -1015,3 +1015,12 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .wloc-in .wloc-h{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wloc-in .wloc-t{flex:0 1 auto;min-width:2em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wloc-in .wloc-o{margin-left:6px}
+/* 「打开」做在路径前的文件夹图标上：平时就是一个浅色图标，悬停变蓝、带浅底，提示可以点 */
+.wloc-i{width:12px;height:12px}
+.wloc-o{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;margin:0 -3px;padding:0;border:0;border-radius:5px;background:none;color:var(--ink3);opacity:.75;cursor:pointer;text-decoration:none;transition:color .15s,background .15s,opacity .15s}
+.wloc-o .wloc-i{opacity:1}
+.wloc-o:hover,.wloc-o:focus-visible{color:var(--blue);background:var(--slate-s);opacity:1}
+.wloc-o:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.wloc-in .wloc-o{margin:0 -3px}
+.wkeep .wk-row .wloc-o{margin:0 8px 0 0;color:inherit;opacity:.6}
+.wkeep .wk-row .wloc-o:hover,.wkeep .wk-row .wloc-o:focus-visible{color:var(--blue);opacity:1}

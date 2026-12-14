@@ -20,7 +20,7 @@ function FolderIcon() {
   );
 }
 
-/** 「打开」按钮：路径由引擎按 skill id 自己解析，界面不传路径 */
+/** 「打开」做在文件夹图标上：路径由引擎按 skill id 自己解析，界面不传路径 */
 export function LocOpen({ id }: { id: string }) {
   const { t } = useI18n();
   const toast = useToast();
@@ -29,13 +29,19 @@ export function LocOpen({ id }: { id: string }) {
       type="button"
       className="wloc-o"
       title={t('w.openTip')}
+      aria-label={t('w.open')}
       onClick={() => {
         lynxApi.openSkill(id).catch(() => toast(t('sk.openFail')));
       }}
     >
-      {t('w.open')}
+      <FolderIcon />
     </button>
   );
+}
+
+/** 能打开时图标就是按钮；断开的软链目录不存在，只显示图标 */
+function LocIcon({ loc }: { loc: SkillLoc }) {
+  return loc.open ? <LocOpen id={loc.id} /> : <FolderIcon />;
 }
 
 /** 把路径拆成「所在目录」和「最后一段」：放不下时只省略目录部分，skill 自己的目录名总是完整显示 */
@@ -50,12 +56,11 @@ export function LocInline({ loc }: { loc: SkillLoc }) {
   const [head, tail] = splitPath(loc.path);
   return (
     <span className="wloc wloc-in">
-      <FolderIcon />
+      <LocIcon loc={loc} />
       <code className="wloc-p" title={loc.path}>
         {head && <span className="wloc-h">{head}</span>}
         <span className="wloc-t">{tail}</span>
       </code>
-      {loc.open && <LocOpen id={loc.id} />}
     </span>
   );
 }
@@ -68,11 +73,10 @@ export function Locs({ locs }: { locs?: SkillLoc[] }) {
       {locs.map((l, k) => (
         <div className="wloc" key={l.id}>
           <span className="wloc-l">{LETTERS[k] ?? k + 1}</span>
-          <FolderIcon />
+          <LocIcon loc={l} />
           <code className="wloc-p" title={l.path}>
             {midEllipsis(shortHome(l.path), 72)}
           </code>
-          {l.open && <LocOpen id={l.id} />}
         </div>
       ))}
     </div>
