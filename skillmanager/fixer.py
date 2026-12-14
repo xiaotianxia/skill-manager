@@ -377,7 +377,11 @@ class Fixer:
             if is_link:
                 os.unlink(path)
             else:
-                shutil.rmtree(path)
+                # 先在同一目录里改名移开（原子操作），改名失败就是原样未动。直接 rmtree 删到一半出错会留下半个目录，
+                # SKILL.md 可能还在，被当成残缺的 skill 继续加载。改名后再删，删不干净的残留也不会被扫到
+                trash = config.lynx_temp_path(path, "trash")
+                os.replace(path, trash)
+                shutil.rmtree(trash, ignore_errors=True)
         except OSError as e:
             return res(FAILED, f"停用失败: {e}（原内容在备份里：{where}，可恢复）")
         if os.path.lexists(path):

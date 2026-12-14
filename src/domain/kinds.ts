@@ -46,6 +46,7 @@ export const UNCLASSIFIED_RULES = [
   "missing-version", // version 多半是占位符，Lynx 用内容指纹追踪变化
   "unknown-source", // 自己写的、手动拷来的 skill 本来就没有登记，大多数用户也处理不了
   "nonstandard-location", // 只在自定义目录扫描时出现，全局发现模式下不适用
+  "scan-incomplete", // 文件太大或太多，有一部分没做安全扫描：只是说明，不是风险
 ] as const;
 
 export const SEVERITY_RANK: Record<Severity, number> = {

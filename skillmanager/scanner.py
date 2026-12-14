@@ -15,6 +15,16 @@ _BOM = "\ufeff"
 _SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache"}
 
 
+class _NoAliasLoader(yaml.SafeLoader):
+    """拒绝 YAML 别名（*name）。几百字节的「别名炸弹」能展开成几十 MB，扫描、转 JSON、比较时会 OOM 或卡死；
+    SKILL.md 的 frontmatter 用不到别名，遇到就当解析失败（锚点 &name 本身不影响）。"""
+
+    def compose_node(self, parent, index):
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.YAMLError("不支持 YAML 别名（*引用），出于安全不解析")
+        return super().compose_node(parent, index)
+
+
 @dataclass
 class FrontmatterSpan:
     """frontmatter 在原文里的位置，Scanner 解析、Fixer 插入共用。"""
@@ -52,7 +62,7 @@ def parse_frontmatter(text: str) -> tuple[dict[str, Any], str, Optional[str]]:
         return {}, text, "没有 frontmatter（文件开头不是 ---）"
     body = text[span.body_start:]
     try:
-        data = yaml.safe_load(span.raw) or {}
+        data = yaml.load(span.raw, Loader=_NoAliasLoader) or {}
     except yaml.YAMLError as e:
         first = (str(e).splitlines() or [""])[0]
         return {}, body, f"frontmatter YAML 解析失败：{first}"
@@ -151,6 +161,8 @@ def scan_skill_dir(
     entries = _list_entries(dir_path, recursive)
 
     for entry in entries:
+        if entry.name.startswith(_PRUNE_PREFIX):
+            continue  # Lynx 自己的临时目录（收拢、停用时留下的 .lynx-bak / .lynx-trash 等），不是 skill
         if entry.is_symlink() and not entry.exists():
             skills.append(_broken_link_skill(entry, source))
             continue

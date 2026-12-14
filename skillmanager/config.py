@@ -93,6 +93,19 @@ def backup_root() -> Path:
     return data_dir() / "backups"
 
 
+# Lynx 写盘时在原目录旁边留的临时目录（收拢改名的 .bak、复制中的副本、停用待删的目录）都以它开头；
+# 扫描时跳过（discovery._PRUNE_PREFIX），不会被当成多出来的 skill
+LYNX_TMP_PREFIX = ".lynx-"
+
+
+def lynx_temp_path(path: str, kind: str) -> str:
+    """path 同目录下的临时名：.lynx-<kind>-<pid>-<随机>-<原名>。放在同一目录，os.replace 才是原子改名。"""
+    import secrets
+
+    parent, name = os.path.split(os.path.normpath(path))
+    return os.path.join(parent, f"{LYNX_TMP_PREFIX}{kind}-{os.getpid()}-{secrets.token_hex(3)}-{name}")
+
+
 def protect_reason_for_path(path: str) -> Optional[str]:
     """路径在 .app 应用包内则受保护：写入会破坏签名，升级时也会被覆盖。"""
     for part in Path(path).parts:

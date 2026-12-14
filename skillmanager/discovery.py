@@ -99,7 +99,7 @@ _PRUNE = {
     'Pictures', 'Music', 'Movies', 'Applications',
     'scratch', 'backups', 'logs', 'worktrees', 'site-packages', 'archive-v0', 'uv',
 }
-_PRUNE_PREFIX = ('pytest-of-',)
+_PRUNE_PREFIX = ('pytest-of-', '.lynx-')  # .lynx-*：Lynx 写盘时留的临时目录（config.LYNX_TMP_PREFIX）
 _DOC_DIRS = {'docs', 'doc', 'documentation'}
 
 

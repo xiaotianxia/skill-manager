@@ -657,13 +657,13 @@ def _merge(target: dict[str, dict[str, Any]], source: dict[str, dict[str, Any]],
             ev['agent'] = agent
             ev['confidence'] = conf
             dest['history'].append(ev)
-        dest['sources'][agent] = {'count': entry['count'], 'confidence': conf}
+        dest['sources'][agent] = {'count': entry['count'], 'confidence': conf, 'last_at': entry.get('last_at')}
 
 
-def collect_all(home: str) -> dict[str, dict[str, Any]]:
-    '''汇总所有 agent 的调用记录。每个适配器独立运行，单个解析失败（权限/格式变化等）
-    不影响其他来源——不能因为一个 agent 的历史格式变了就让全部调用记录消失。
-    读不全的应用记进 _FAILED（见 failed_agents），对它们不下「从没用过」的结论。'''
+def _collect(home: str) -> dict[str, dict[str, Any]]:
+    '''汇总所有 agent 的调用记录，history 不做整体截断（每个应用各自最多 HISTORY_LIMIT 条）。
+    每个适配器独立运行，单个解析失败（权限/格式变化等）不影响其他来源——不能因为一个 agent 的历史格式变了
+    就让全部调用记录消失。读不全的应用记进 _FAILED（见 failed_agents），对它们不下「从没用过」的结论。'''
     out: dict[str, dict[str, Any]] = {}
     _FAILED.clear()
     for agent, fn in _ADAPTERS.items():
@@ -675,19 +675,70 @@ def collect_all(home: str) -> dict[str, dict[str, Any]]:
             continue
     for entry in out.values():
         entry['history'].sort(key=lambda e: e.get('at') or '', reverse=True)
+    return out
+
+
+def collect_all(home: str) -> dict[str, dict[str, Any]]:
+    '''汇总所有 agent 的调用记录，每个 skill 名最多保留 HISTORY_LIMIT 条最近的记录。'''
+    out = _collect(home)
+    for entry in out.values():
         del entry['history'][HISTORY_LIMIT:]
     return out
 
 
+def _skill_agents(s, home: str) -> set:
+    '''这个 skill 装在哪些应用里：卡片本身、归并掉的同内容副本、指向它的软链（按路径判断属于哪个应用）。'''
+    from .discovery import classify
+    agents = {s.agent or s.source}
+    links = list(getattr(s, 'alias_entries', None) or [])
+    for inst in getattr(s, 'installs', None) or []:
+        agents.add(inst.get('agent') or inst.get('source') or '')
+        links += inst.get('aliases') or []
+    for a in links:
+        if a.get('path'):
+            agents.add(classify(a['path'], home)[0])
+    return agents
+
+
+def _for_agents(entry: dict[str, Any], agents: set) -> Optional[dict[str, Any]]:
+    '''只留 agents 里这些应用的调用记录；一条都没有返回 None。'''
+    if not agents <= TRACKED_AGENTS:
+        # 有一处装在读不到调用历史的应用里（或几个应用共用的目录）：不知道记录是不是它的，照旧按名字算，
+        # 免得把实际在用的误判成「从没用过」
+        out = dict(entry)
+        out['history'] = entry['history'][:HISTORY_LIMIT]
+        return out
+    srcs = {a: v for a, v in (entry.get('sources') or {}).items() if a in agents}
+    if not srcs:
+        return None
+    lasts = [v['last_at'] for v in srcs.values() if v.get('last_at')]
+    return {
+        'count': sum(v['count'] for v in srcs.values()),
+        'last_at': max(lasts) if lasts else None,
+        'history': [e for e in entry['history'] if e.get('agent') in srcs][:HISTORY_LIMIT],
+        'confidence': CONFIRMED if any(v.get('confidence') == CONFIRMED for v in srcs.values()) else SUSPECTED,
+        'sources': srcs,
+    }
+
+
 def annotate_usage(skills: list, home: str) -> None:
-    '''把调用记录按名字匹配挂到 Skill 上。匹配键：frontmatter name 或目录名。'''
-    usage = collect_all(home)
+    '''把调用记录挂到 Skill 上：按 frontmatter name 或目录名匹配，而且只算这个 skill 所在应用的记录——
+    codex 里一个没用过的 pdf 不能挂上 Claude 里 pdf 的调用记录，否则永远不会被报「从没用过」。'''
+    usage = _collect(home)
     if not usage:
         return
     for s in skills:
         if s.link_broken:
             continue
         dirname = os.path.basename(s.path.rstrip('/'))
-        entry = usage.get(s.name) or usage.get(dirname)
-        if entry:
-            s.usage = entry
+        agents = None
+        for key in dict.fromkeys((s.name, dirname)):
+            entry = usage.get(key)
+            if not entry:
+                continue
+            if agents is None:
+                agents = _skill_agents(s, home)
+            entry = _for_agents(entry, agents)
+            if entry:
+                s.usage = entry
+                break

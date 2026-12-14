@@ -23,6 +23,7 @@ MAX_FILES = 300
 MAX_HITS = 30
 PER_RULE_FILE = 3
 CRIT, HIGH = 'critical', 'high'
+TRUNCATED = 'scan-truncated'  # 不是命中，是「这个目录没扫完」的记录
 
 _CRED_RE = re.compile(r'(?:~|\$HOME|\$\{HOME\}|/Users/[^/\s]+|/home/[^/\s]+)/\.(?:aws|ssh|gnupg|kube|netrc|npmrc|config/gcloud)\b')
 _NET_RE = re.compile(r'\b(?:curl|wget|nc|ncat|scp|rsync|sftp)\b')
@@ -97,6 +98,24 @@ def scan_text(rel: str, text: str, is_script: bool) -> list[dict[str, Any]]:
 MAX_DEPTH = 12  # 软链套软链时最多下钻几层
 
 
+def is_shebang(path: str) -> bool:
+    try:
+        with open(path, 'rb') as f:
+            return f.read(2) == b'#!'
+    except OSError:
+        return False
+
+
+def wanted_file(name: str, path: str, exts: Optional[set] = TEXT_EXT) -> bool:
+    """要不要扫这个文件：扩展名在 exts 里；或者没有扩展名、首行是 #! 的脚本（bin/install 这类）。exts=None 表示全要。"""
+    if exts is None:
+        return True
+    ext = os.path.splitext(name)[1].lower()
+    if ext in exts:
+        return True
+    return not ext and bool(exts & SCRIPT_EXT) and is_shebang(path)
+
+
 def iter_files(root: str, exts: Optional[set] = TEXT_EXT, skip_dirs=SKIP_DIRS):
     '''遍历 skill 目录里的文件，产出 (rel, full, st, linked)。按名字排序、先文件后子目录（和 os.walk 一致）。
 
@@ -135,7 +154,7 @@ def iter_files(root: str, exts: Optional[set] = TEXT_EXT, skip_dirs=SKIP_DIRS):
                 seen.add(key)
                 subdirs.append((e.path, linked))
             elif stat.S_ISREG(st.st_mode):
-                if exts is not None and os.path.splitext(e.name)[1].lower() not in exts:
+                if not wanted_file(e.name, e.path, exts):
                     continue
                 if linked:
                     if budget[0] <= 0:
@@ -155,8 +174,13 @@ def scan_skill(root: str) -> list[dict[str, Any]]:
         return hits
     seen: dict[tuple[str, str], int] = {}
     n_files = 0
+    big = more = 0
     for rel, full, st, linked in iter_files(root):
         if st.st_size > MAX_FILE:
+            big += 1
+            continue
+        if n_files >= MAX_FILES:
+            more += 1  # 超出数量上限的只数一下（iter_files 只 stat，不读内容）
             continue
         try:
             with open(full, 'r', encoding='utf-8', errors='ignore') as f:
@@ -164,16 +188,18 @@ def scan_skill(root: str) -> list[dict[str, Any]]:
         except OSError:
             continue
         n_files += 1
-        if n_files > MAX_FILES:
-            return hits
         ext = os.path.splitext(full)[1].lower()
-        for h in scan_text(rel, text, ext in SCRIPT_EXT):
+        for h in scan_text(rel, text, ext in SCRIPT_EXT or (not ext and text.startswith('#!'))):
             if linked:
                 h['linked'] = True  # 内容来自软链（可能在 skill 目录外），不能就地删改
             key = (h['rule'], rel)
             seen[key] = seen.get(key, 0) + 1
             if seen[key] <= PER_RULE_FILE and len(hits) < MAX_HITS:
                 hits.append(h)
+    if big or more:
+        # 不是风险命中：check_security 会把它拆出来单独报 scan-incomplete，不让界面在没扫完时显示「无问题」
+        hits.append({'file': '', 'line': 0, 'rule': TRUNCATED, 'level': 'info', 'label': '没扫完',
+                     'snippet': '', 'big': big, 'more': more})
     return hits
 
 
@@ -190,8 +216,6 @@ def fingerprint_sized(root: str) -> tuple[str, int]:
         h.update(('%s|%d|%d\n' % (rel, st.st_size, st.st_mtime_ns)).encode('utf-8', 'ignore'))
         n += 1
         size += st.st_size
-        if n > MAX_FILES + 1:
-            return h.hexdigest(), size
     return h.hexdigest(), size
 
 
@@ -199,7 +223,7 @@ def fingerprint_sized(root: str) -> tuple[str, int]:
 _RULES_SIG = hashlib.sha1(repr((
     [(r, rx.pattern) for r, _l, rx in _SECRETS],
     [(r, lv, rx.pattern) for r, lv, _l, rx in _CMDS],
-    _CRED_RE.pattern, _NET_RE.pattern, _READ_RE.pattern, MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE,
+    _CRED_RE.pattern, _NET_RE.pattern, _READ_RE.pattern, MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, 'scan-rev-2',
 )).encode('utf-8')).hexdigest()
 
 

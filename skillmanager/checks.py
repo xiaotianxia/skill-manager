@@ -19,7 +19,7 @@ from typing import Any, Optional
 
 from . import config, outdated, progress
 from .models import CRITICAL, ERROR, INFO, WARN, Issue, Skill
-from .security import CRIT, scan_skill
+from .security import CRIT, TRUNCATED, scan_skill
 
 _TRIGGER_RE = re.compile(
     r'use when|use this|use for|use it|use to |use if|when (?:the )?user|when to use|triggers? (?:on|when)'
@@ -75,6 +75,16 @@ def check_security(skills: list[Skill]) -> list[Issue]:
         if pre[2] is None:
             done += pre[1] + 4096
             progress.tick(done, work)
+        cut = [h for h in hits if h.get('rule') == TRUNCATED]
+        hits = [h for h in hits if h.get('rule') != TRUNCATED]
+        if cut:
+            big, more = int(cut[0].get('big') or 0), int(cut[0].get('more') or 0)
+            out.append(Issue(
+                rule='scan-incomplete', severity=WARN,
+                message='有 %d 个文件没做安全扫描（%d 个超过 256KB，%d 个超出每个 skill 300 个文件的上限）' % (big + more, big, more),
+                skills=[s.name], skill_ids=[s.id],
+                suggestion='这些文件里有没有风险不知道：没扫到不等于没问题。文件多或大的 skill 请自己看一下有没有可疑的脚本。',
+                data={'big': big, 'more': more}))
         if not hits:
             continue
         crit = any(h['level'] == CRIT for h in hits)

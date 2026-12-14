@@ -2,7 +2,7 @@
 
 安全模型沿用 fixer / backup 的约定：
 - plan_merge 只读，返回候选组；只读副本（plugin/builtin/runtime、.app 内）只展示、绝不动作
-- apply_merge 先 create_backup 打包所有可写副本，校验通过才动手；每个副本改名 .bak → 建软链 → 复验，任何一步失败即回退
+- apply_merge 先 create_backup 打包所有可写副本，校验通过才动手；每个副本改名 .lynx-bak → 建软链 → 复验；任何一步失败，整组已经改掉的副本按逆序撤回
 - 目标 hub 必须是中立目录：拒绝 .app 内路径与引擎数据目录（~/.skill-manager）
 - 只动 user / project 层；内容不同的同名 skill 不会进候选（交给 same-name 规则处理）
 
@@ -130,23 +130,39 @@ def _validate_hub(hub: str) -> str:
 # ---------- 执行 ----------
 
 def _copy_verify(src: str, dst: str, expected_sha: str) -> None:
+    '''把 src 复制到 dst。先复制到同目录下的 .lynx-copy-* 临时目录，校验通过再改名到位：复制到一半出错或进程被杀，
+    dst 不会留下半截目录（半截目录会让这一组以后一直被判成「目标位置已有内容」）。'''
     if os.path.lexists(dst):
         raise HubError(f'目标位置已有内容：{dst}')
-    shutil.copytree(src, dst, symlinks=True)
-    if _sha_skillmd(dst) != expected_sha:
-        shutil.rmtree(dst, ignore_errors=True)
-        raise HubError(f'复制后内容校验不一致：{dst}')
+    tmp = config.lynx_temp_path(dst, 'copy')
+    try:
+        shutil.copytree(src, tmp, symlinks=True)
+        if _sha_skillmd(tmp) != expected_sha:
+            raise HubError(f'复制后内容校验不一致：{dst}')
+        os.rename(tmp, dst)
+    except BaseException:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
 
 
-def _replace_with_symlink(path: str, target_real: str) -> None:
-    '''把一个副本替换成指向 target_real 的软链。目录用「改名 .bak → 建软链 → 复验」保证原子与可回退。'''
+def _replace_with_symlink(path: str, target_real: str) -> tuple[str, str]:
+    '''把一个副本替换成指向 target_real 的软链，这一步失败时这一份原样恢复。返回撤回时要用的信息：
+    ('link', 原来的软链目标) 或 ('dir', 改名后的 .lynx-bak 目录)。.bak 由调用方在整组成功后再删，
+    这样后面某一份失败时，前面已经换掉的也能改回去。'''
     if os.path.islink(path):
+        old = os.readlink(path)
         os.unlink(path)
-        os.symlink(target_real, path)
-        if os.path.realpath(path) != target_real:
-            raise HubError(f'软链校验未通过：{path}')
-        return
-    bak = f'{path}.lynx-bak-{os.getpid()}'
+        try:
+            os.symlink(target_real, path)
+            if os.path.realpath(path) != target_real:
+                raise HubError(f'软链校验未通过：{path}')
+        except BaseException:
+            if os.path.lexists(path):
+                os.unlink(path)
+            os.symlink(old, path)
+            raise
+        return 'link', old
+    bak = config.lynx_temp_path(path, 'bak')
     os.replace(path, bak)                          # 原子改名：目录瞬间消失，不留在半截状态
     try:
         os.symlink(target_real, path)
@@ -157,7 +173,25 @@ def _replace_with_symlink(path: str, target_real: str) -> None:
             os.unlink(path)
         os.replace(bak, path)                      # 回退：把 .bak 改回原位置
         raise
-    shutil.rmtree(bak, ignore_errors=True)         # 内容已进备份包，这里清掉 .bak 不留残余
+    return 'dir', bak
+
+
+def _undo(swapped: list[tuple[str, str, str]], made_target: Optional[str]) -> list[str]:
+    '''按逆序把已经换成软链的副本恢复原样，返回没能恢复的路径。全部恢复了才删掉这次复制出来的目标目录。'''
+    left: list[str] = []
+    for path, kind, saved in reversed(swapped):
+        try:
+            if os.path.islink(path):
+                os.unlink(path)
+            if kind == 'dir':
+                os.replace(saved, path)
+            else:
+                os.symlink(saved, path)
+        except OSError:
+            left.append(path)
+    if made_target and not left:
+        shutil.rmtree(made_target, ignore_errors=True)
+    return left
 
 
 def apply_merge(names: list[str], hub: Optional[str] = None, dry_run: bool = True) -> dict[str, Any]:
@@ -223,20 +257,36 @@ def _apply_group(g: dict[str, Any], hub: str, dry_run: bool) -> dict[str, Any]:
         backup = bk.create_backup(OP, entries)
     except bk.BackupError as e:
         return {'name': name, 'status': 'failed', 'detail': f'备份失败，已放弃：{e}', 'links': 0}
+    # 动手前就置顶：之后不管成功、失败还是进程被杀，原内容所在的这个包都不会被列进「建议清理」
+    try:
+        bk.pin_backup(backup.stem, True)
+    except (bk.BackupError, OSError):
+        pass
 
+    swapped: list[tuple[str, str, str]] = []
+    made_target: Optional[str] = None
     try:
         if not at_target:
             _copy_verify(source, target, g['content_hash'])
+            made_target = target
         for c in to_link:
-            _replace_with_symlink(c['path'], target_real)
+            kind, saved = _replace_with_symlink(c['path'], target_real)
+            swapped.append((c['path'], kind, saved))
     except (HubError, OSError) as e:
-        return {'name': name, 'status': 'failed', 'detail': f'收拢失败（原内容在备份里，可回滚）：{e}',
-                'backup': backup.stem, 'links': 0}
+        left = _undo(swapped, made_target)
+        if left:
+            detail = f'收拢失败：{e}。有 {len(left)} 处没能撤回（' + '、'.join(left) + '），原内容在备份里，可以恢复'
+        else:
+            detail = f'收拢失败，这一组的改动已全部撤回，原样未动：{e}'
+        return {'name': name, 'status': 'failed', 'detail': detail, 'backup': backup.stem, 'links': 0}
 
-    bk.seal(backup)
+    # 整组都成功才清掉改名留下的 .bak（内容已在备份包里）
+    for _path, kind, saved in swapped:
+        if kind == 'dir':
+            shutil.rmtree(saved, ignore_errors=True)
     try:
-        bk.pin_backup(backup.stem, True)           # 收拢会移走副本，置顶这个包，避免被「建议清理」
-    except bk.BackupError:
-        pass
+        bk.seal(backup)
+    except (bk.BackupError, OSError):
+        pass  # 封存只记录改动后的状态，失败不影响已经完成的收拢
     return {'name': name, 'status': 'done', 'detail': f'已收拢到 {target}，建立 {len(to_link)} 条软链',
             'backup': backup.stem, 'links': len(to_link)}

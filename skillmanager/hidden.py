@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
 
-from .security import MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, SCRIPT_EXT, SKIP_DIRS, TEXT_EXT, ScanCache, _mask, iter_files
+from .security import MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, SCRIPT_EXT, SKIP_DIRS, TEXT_EXT, ScanCache, _mask, iter_files, wanted_file
 
 CRIT, HIGH, WARN, INFO = 'critical', 'high', 'warn', 'info'
 LEVELS = (CRIT, HIGH, WARN, INFO)
@@ -173,6 +173,8 @@ def _lines(text: str, ext: str):
 def scan_text(rel: str, text: str, declared: Callable[[str], bool] = _never) -> list[dict[str, Any]]:
     '''扫一个文件。rel 是相对 skill 根目录的路径；declared(rule) 表示 SKILL.md 有没有写明这类行为。'''
     ext = os.path.splitext(rel)[1].lower()
+    if not ext and text.startswith('#!'):
+        ext = '.sh'  # 没有扩展名的 shebang 脚本按脚本看
     md = ext in MD_EXT
     is_skill = rel == 'SKILL.md'
     low = text.lower()
@@ -316,7 +318,7 @@ RULES_SIG = hashlib.sha1(repr((
     [(r, lv, rx.pattern) for r, lv, _l, rx in _CODE + _ANY],
     [rx.pattern for rx in (_MDIMG, _PREEXEC, _NETCMD, _NETW, *_CONCEAL, *_SILENT, _NEG, _IGNPREV, *_REMOTE, *_SHADOW,
                            _AFF, _AUTH, _SENS, _HTMLC, _HTMLCMD, _TOKEN, _ASK, _OPTOUT)],
-    sorted(_DECL.items()), sorted(SCRIPT_EXT), sorted(TEXT_EXT), MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE,
+    sorted(_DECL.items()), sorted(SCRIPT_EXT), sorted(TEXT_EXT), MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, 'scan-rev-2',
 )).encode('utf-8')).hexdigest()
 
 
@@ -537,9 +539,9 @@ def strip_skill(root: str) -> list[dict[str, Any]]:
     for dirpath, dirs, files in os.walk(root):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_DIRS)
         for fn in sorted(files):
-            if os.path.splitext(fn)[1].lower() not in TEXT_EXT:
-                continue
             full = os.path.join(dirpath, fn)
+            if not wanted_file(fn, full):
+                continue
             if os.path.islink(full) or os.path.getsize(full) > MAX_FILE:
                 continue
             with open(full, 'rb') as f:

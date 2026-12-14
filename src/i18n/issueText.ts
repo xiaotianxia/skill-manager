@@ -50,6 +50,10 @@ function vars(issue: IssueMsg, t: T): Record<string, string | number> | null {
       const l = labels(m, t);
       return n && l ? { n: n[0], labels: l } : null;
     }
+    case 'scan-incomplete': {
+      const x = grab(m, /有 (\d+) 个文件没做安全扫描（(\d+) 个超过 256KB，(\d+) 个超出/);
+      return x ? { n: x[0], big: x[1], more: x[2] } : null;
+    }
     case 'double-hop-symlink': {
       const n = grab(m, /解析 (\d+) 次/);
       return n ? { n: n[0] } : null;
