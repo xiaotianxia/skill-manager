@@ -2,10 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { lynxApi } from '../../api/client';
 import type { ScanResult } from '../../api/types';
 import { KIND_TONE } from '../../domain/kinds';
-import { stripIds, trustIds } from '../../domain/wizard';
 import { errorText } from '../../utils/errorText';
 import type { WizardPlan } from '../../domain/plans';
-import { actionLabels, fixIds, fixRules, hasConflict, initialChoices, isSkip } from '../../domain/wizard';
+import { actionLabels, fixIds, fixRules, hasConflict, initialChoices, stripIds, summarize, trustIds } from '../../domain/wizard';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
 import { GUIDES, WIZARD_ACTIONS } from '../../i18n/guides';
@@ -45,8 +44,13 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const [choices, setChoices] = useState<number[]>(() => initialChoices(plan));
   // 同名组每项保留哪份（下标），默认推荐的那份
   const [keeps, setKeeps] = useState<number[]>(() => plan.items.map((it) => it.group?.rec ?? 0));
-  const [result, setResult] = useState<{ applied: number; stripped: number; snapshot: string; backupId: string } | null>(null);
+  const [result, setResult] = useState<{ applied: number; changed: number; stripped: number; snapshot: string; backupId: string } | null>(null);
   const [rolled, setRolled] = useState(false);
+  // 回滚进行中：按钮禁用、抽屉不能关。ref 挡住同一帧里的连点（state 要等下一次渲染才生效）
+  const [rolling, setRolling] = useState(false);
+  const inFlight = useRef(false);
+  // 写盘失败：可能已经写了一部分，定格的方案不再可信，只能关掉重开
+  const [stale, setStale] = useState(false);
   // 标为「不是问题」的项：不改文件，只记在 Lynx 自己的配置里；勾上后这一项按「跳过」处理，不再提交写盘动作
   const [ignored, setIgnored] = useState<ReadonlySet<number>>(() => new Set());
   const [reason, setReason] = useState('');
@@ -58,14 +62,14 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const trust = trustIds(plan, eff);
   const strip = stripIds(plan, eff);
   const ignoreRefs = plan.items.flatMap((it, i) => (ignored.has(i) ? it.refs ?? [] : []));
-  const changes = ids.length + trust.length + strip.length + ignored.size;
-  const skips = plan.items.length - changes;
+  // 按项计数：同名组「保留一份」会停用 N-1 个 skill，但只算 1 项；和下面每行的状态用同一个判定
+  const { changes, skips, changed } = summarize(plan, eff, keeps, ignored);
   const conflict = hasConflict(plan, eff, keeps);
   const canWrite = plan.writable || ignored.size > 0;
 
   const close = useCallback(() => {
-    if (!busy) onClose();
-  }, [busy, onClose]);
+    if (!busy && !rolling) onClose();
+  }, [busy, rolling, onClose]);
 
   useEffect(() => {
     panel.current?.focus({ preventScroll: true });
@@ -100,26 +104,55 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       return next;
     });
 
+  // 批量：一次 setState 设好所有项。逐项调用 choose 在 5000 项时是 O(N²)，点一下会卡
+  const chooseMany = (items: number[], option: number) => {
+    const set = new Set(items);
+    setChoices((prev) => prev.map((c, i) => (set.has(i) ? option : c)));
+    setIgnored((prev) => {
+      if (!items.some((i) => prev.has(i))) return prev;
+      const next = new Set(prev);
+      for (const i of items) next.delete(i);
+      return next;
+    });
+  };
+  const ignoreMany = (items: number[], on: boolean) =>
+    setIgnored((prev) => {
+      const next = new Set(prev);
+      for (const i of items) {
+        if (on) next.add(i);
+        else next.delete(i);
+      }
+      return next;
+    });
+
   const apply = async () => {
-    if (!canWrite || changes === 0 || conflict) return;
+    if (!canWrite || changes === 0 || conflict || stale || inFlight.current) return;
+    inFlight.current = true;
     setPhase('run');
     try {
       const r = await lynxApi.fix(ids, fixRules(plan.kind), trust, strip, ignoreRefs, reason);
       const applied = r.results.filter((x) => x.applied).length;
       const id = r.backup_dir ? r.backup_dir.split('/').pop()! : '';
-      setResult({ applied, stripped: r.results.filter((x) => x.applied && x.action === 'strip-hidden').length, snapshot: id || '-', backupId: id });
+      setResult({ applied, changed: changes, stripped: r.results.filter((x) => x.applied && x.action === 'strip-hidden').length, snapshot: id || '-', backupId: id });
       setPhase('done');
       onApplied(r.scan);
     } catch (err) {
+      // 失败也可能已经写了一部分：主视图重新扫描，向导锁住应用按钮，提示关掉重开
+      setStale(true);
       setPhase('edit');
       setStep(2);
+      onApplied();
       toast(errorText(err, t));
+    } finally {
+      inFlight.current = false;
     }
   };
 
   /** 完成页回滚：用刚才那次写入的备份包把文件退回去。走与备份抽屉相同的恢复接口。 */
   const rollback = async () => {
-    if (!result?.backupId) return;
+    if (!result?.backupId || inFlight.current) return;
+    inFlight.current = true;
+    setRolling(true);
     try {
       const r = await lynxApi.restoreBackup(result.backupId, { dryRun: false, overwrite: true });
       const n = r.results.filter((x) => x.applied).length;
@@ -128,6 +161,9 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       toast(t('bk.rolledToast', { n }));
     } catch (err) {
       toast(errorText(err, t));
+    } finally {
+      inFlight.current = false;
+      setRolling(false);
     }
   };
 
@@ -142,7 +178,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     const c = choices[i] ?? 0;
     // 引擎不能写、被锁定、或选了跳过，都不会改动：行状态要和汇总一致，不能显示成「将改动」
     const ign = ignored.has(i);
-    const writes = ign || (it.fixable && !it.locked && !isSkip(c, actions.length));
+    const writes = changed[i];
     return {
       id: `${i}-${it.skillId}`,
       name: it.name,
@@ -161,7 +197,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     body = (
       <DoneStep
         applied={result.applied}
-        skipped={Math.max(plan.items.length - result.applied, 0)}
+        skipped={Math.max(plan.items.length - result.changed, 0)}
         snapshot={result.snapshot}
         note={note}
         rolled={rolled}
@@ -171,11 +207,11 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       <>
         <span className="ro" />
         {!rolled && result.backupId && (
-          <button type="button" className="b-g" onClick={rollback}>
-            {t('w.rollback')}
+          <button type="button" className="b-g" onClick={rollback} disabled={rolling}>
+            {rolling ? t('w.rolling') : t('w.rollback')}
           </button>
         )}
-        <button type="button" className="b-p" onClick={finish}>
+        <button type="button" className="b-p" onClick={finish} disabled={rolling}>
           {rolled ? t('w.rolledClose') : t('w.fin')}
         </button>
       </>
@@ -204,7 +240,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
       </>
     );
   } else if (step === 1) {
-    body = <ChooseStep plan={plan} choices={choices} actions={actions} lead={guide.steps[1][1]} onChoose={choose} ignored={ignored} onIgnore={toggleIgnore} keeps={keeps} onKeep={pickKeep} />;
+    body = <ChooseStep plan={plan} choices={choices} actions={actions} lead={guide.steps[1][1]} onChoose={choose} ignored={ignored} onIgnore={toggleIgnore} keeps={keeps} onKeep={pickKeep} onChooseMany={chooseMany} onIgnoreMany={ignoreMany} />;
     footer = (
       <>
         <button type="button" className="b-g" onClick={() => setStep(0)}>
@@ -234,9 +270,9 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
           {t('w.back')}
         </button>
         <span className="ro">
-          {!canWrite ? t('w.manual') : conflict ? t('w.conflict') : changes ? t('w.snap') : t('w.none')}
+          {stale ? t('w.stale') : !canWrite ? t('w.manual') : conflict ? t('w.conflict') : changes ? t('w.snap') : t('w.none')}
         </span>
-        <button type="button" className="b-p" disabled={!canWrite || changes === 0 || conflict} onClick={apply}>
+        <button type="button" className="b-p" disabled={stale || !canWrite || changes === 0 || conflict} onClick={apply}>
           {t('w.applyN', { n: changes })}
         </button>
       </>

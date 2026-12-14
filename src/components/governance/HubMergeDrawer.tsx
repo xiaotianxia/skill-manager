@@ -164,8 +164,9 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
       setPhase('done');
       onApplied(r.scan);
     } catch (err) {
-      // 失败也可能已经写了一部分，缓存不能再信
+      // 失败也可能已经写了一部分，缓存不能再信，主视图也要重新扫描
       invalidateHubPlan();
+      onApplied();
       setPhase('edit');
       setStep(1);
       toast(errorText(err, t));
@@ -196,7 +197,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
         aria-labelledby="hmT"
         tabIndex={-1}
       >
-        <WizardHeader count={plan ? groups.length : null} title={t('hm.h')} desc={t('hm.sub')} onClose={close} />
+        <WizardHeader count={plan ? groups.length : null} title={t('hm.h')} desc={t('hm.sub')} onClose={close} titleId="hmT" />
 
         <ol className="wst">
           {steps.map(([title], i) => (

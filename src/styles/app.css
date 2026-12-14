@@ -703,6 +703,8 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .hm-g{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--paper);padding:9px 12px;cursor:pointer;transition:border-color .15s,background .15s}
 .hm-g.on{border-color:var(--c);background:var(--slate-s)}
 .hm-g input{position:absolute;opacity:0;pointer-events:none}
+/* 复选框本身是透明的：键盘聚焦时给整行描边，否则看不出焦点在哪 */
+.hm-g:focus-within,.hm-rad:focus-within{outline:2px solid var(--c);outline-offset:2px}
 .hm-box{flex:none;width:20px;height:20px;border:2px solid var(--tick);display:grid;place-items:center;color:#fff}
 .hm-box svg{width:12px;height:12px}
 .hm-g.on .hm-box{background:var(--c);border-color:var(--c)}

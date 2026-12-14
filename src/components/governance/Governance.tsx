@@ -91,7 +91,7 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
       ))}
       {hubCount > 0 && (
         <article ref={hubRef} className={`iss t-lilac${hubOpen ? ' open' : ''}`} id="iss-hub" style={cssVars({ '--i': kinds.length })}>
-          <button type="button" className="ih" onClick={() => setHubOpen((o) => !o)}>
+          <button type="button" className="ih" aria-expanded={hubOpen} onClick={() => setHubOpen((o) => !o)}>
             <span className="in">{hubCount}</span>
             <span className="it">
               <b>{t('hm.card.t')}</b>
@@ -116,7 +116,7 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
       )}
       {ignored.length > 0 && (
         <article ref={ignRef} className={`iss t-slate${ignOpen ? ' open' : ''}`} id="iss-ign" style={cssVars({ '--i': kinds.length + 1 })}>
-          <button type="button" className="ih" onClick={() => setIgnOpen((o) => !o)}>
+          <button type="button" className="ih" aria-expanded={ignOpen} onClick={() => setIgnOpen((o) => !o)}>
             <span className="in">{ignored.length}</span>
             <span className="it">
               <b>{t('gov.ign.t')}</b>

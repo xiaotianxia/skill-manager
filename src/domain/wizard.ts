@@ -101,3 +101,25 @@ export function stripIds(plan: WizardPlan, choices: readonly number[]): string[]
   );
   return [...new Set(ids)];
 }
+
+/**
+ * 按「项」统计改动和跳过。同名组「保留一份」会停用 N-1 个 skill，但只算 1 项；
+ * 一项算改动 = 它会向引擎提交至少一个动作，或被标为「不是问题」。和确认页每行的状态共用这个判定。
+ * disables 是会被停用的 skill 个数，只作说明用。
+ */
+export function summarize(
+  plan: WizardPlan,
+  choices: readonly number[],
+  keeps: readonly number[] | undefined,
+  ignored: ReadonlySet<number>,
+): { changes: number; skips: number; disables: number; changed: boolean[] } {
+  const changed = plan.items.map((it, i) => {
+    if (ignored.has(i)) return true;
+    const one: WizardPlan = { ...plan, items: [it] };
+    const c = [choices[i] ?? 0];
+    const k = [keepOf(it, i, keeps)];
+    return fixIds(one, c, k).length + trustIds(one, c).length + stripIds(one, c).length > 0;
+  });
+  const changes = changed.filter(Boolean).length;
+  return { changes, skips: plan.items.length - changes, disables: fixIds(plan, choices, keeps).length, changed };
+}

@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import type { Kind, Tone } from '../../domain/kinds';
 import { useI18n } from '../../i18n/I18nProvider';
 import { GUIDES } from '../../i18n/guides';
@@ -33,10 +34,15 @@ export function IssueCard({ kind, tone, count, index, open, affected, more, onTo
   const { lang, t } = useI18n();
   const g = GUIDES[kind][lang];
   const ref = useRevealOnOpen<HTMLElement>(open);
+  // 收起时内容只是高度为 0，里面的按钮仍在 Tab 序列里：加 inert，键盘和读屏都跳过它
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    bodyRef.current?.toggleAttribute('inert', !open);
+  }, [open]);
 
   return (
     <article ref={ref} className={`iss t-${tone}${open ? ' open' : ''}`} id={`iss-${kind}`} style={cssVars({ '--i': index })}>
-      <button type="button" className="ih" onClick={onToggle}>
+      <button type="button" className="ih" aria-expanded={open} aria-controls={`iss-${kind}-b`} onClick={onToggle}>
         <span className="in">{count}</span>
         <span className="it">
           <b>{g.title}</b>
@@ -46,7 +52,7 @@ export function IssueCard({ kind, tone, count, index, open, affected, more, onTo
           <ChevronIcon />
         </span>
       </button>
-      <div className="ib">
+      <div className="ib" id={`iss-${kind}-b`} ref={bodyRef}>
         <div className="ibi">
           <div className="pad">
             <ol className="steps">

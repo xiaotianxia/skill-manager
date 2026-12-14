@@ -21,6 +21,9 @@ interface Props {
   keeps: readonly number[];
   /** 点选同名组里要保留的那份（同时切到「保留一份」） */
   onKeep: (item: number, k: number) => void;
+  /** 批量：一次设好多项，避免逐项更新在大列表下变成 O(N²) */
+  onChooseMany: (items: number[], option: number) => void;
+  onIgnoreMany: (items: number[], on: boolean) => void;
 }
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
@@ -48,7 +51,7 @@ function canPick(item: PlanItem, j: number, last: number): boolean {
  * 上下两排按钮共用同一组文案（基础动作名）、同一套类名；锁定项的按钮显示为禁用而不是隐藏，
  * 按钮数量和位置因此上下一致。重复组的具体版本/路径放到下方预览区，不塞进按钮。
  */
-export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, onIgnore, keeps, onKeep }: Props) {
+export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, onIgnore, keeps, onKeep, onChooseMany, onIgnoreMany }: Props) {
   const { t } = useI18n();
   const last = actions.length - 1;
   const tone = KIND_TONE[plan.kind];
@@ -58,17 +61,13 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
 
   // 批量操作：只对能选这个动作的项生效
   const batchChoose = (option: number) => {
-    plan.items.forEach((it, i) => {
-      if (canPick(it, option, last)) onChoose(i, option);
-    });
+    onChooseMany(plan.items.flatMap((it, i) => (canPick(it, option, last) ? [i] : [])), option);
   };
 
   // 批量切换忽略：所有项统一设为忽略或取消忽略
   const batchIgnore = () => {
     const all = plan.items.every((_, i) => ignored.has(i));
-    plan.items.forEach((_, i) => {
-      if (all === ignored.has(i)) onIgnore(i);
-    });
+    onIgnoreMany(plan.items.map((_, i) => i), !all);
   };
 
   // 批量行的选中态反映整体：未忽略的可操作项都选了同一个动作时，高亮那个动作

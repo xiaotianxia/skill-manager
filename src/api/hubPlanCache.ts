@@ -14,8 +14,12 @@ export function peekHubPlan(): HubPlan | null {
   return cached;
 }
 
-/** 同时只发一个请求，成功后写入缓存；请求期间被作废的话，丢弃这次结果并重新请求 */
-export function loadHubPlan(): Promise<HubPlan> {
+/**
+ * 有缓存直接返回（force 时除外）；同时只发一个请求，成功后写入缓存；请求期间被作废的话，丢弃这次结果并重新请求。
+ * 治理页、图谱、看板都会调它预热：不查缓存的话，每次切页都让引擎重跑一次 10 秒以上的全量扫描。
+ */
+export function loadHubPlan({ force = false }: { force?: boolean } = {}): Promise<HubPlan> {
+  if (cached && !force) return Promise.resolve(cached);
   if (!inflight) {
     const gen = generation;
     const req: Promise<HubPlan> = lynxApi
