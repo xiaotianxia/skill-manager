@@ -122,6 +122,17 @@ export default function App() {
     return () => window.removeEventListener('lynx:rescan', onTray);
   }, [rescan, scanning]);
 
+  // 引擎意外退出后壳会自动重启它，端口和 token 都换了新的（壳已经改好 window.__LYNX__）：这里重新扫描一次，把界面接上
+  useEffect(() => {
+    const onRestarted = () => {
+      refresh()
+        .then(() => toast(t('engine.restarted')))
+        .catch(() => toast(t('offline')));
+    };
+    window.addEventListener('lynx:engine-restarted', onRestarted);
+    return () => window.removeEventListener('lynx:engine-restarted', onRestarted);
+  }, [refresh, toast, t]);
+
   /** 所有写盘接口（修复、收拢、恢复备份、取消忽略）都会带回最新扫描结果，统一走 applyScan；只有引擎顺带扫描失败、没带回时才全盘重扫 */
   const afterApply = useCallback(
     (scan?: ScanResult) => {

@@ -952,9 +952,39 @@ def _exit_with_parent() -> None:
         while True:
             time.sleep(1)
             if os.getppid() != parent or (shell > 1 and not alive(shell)):
+                # 壳没了也先等手头的写盘做完，不留改到一半的目录
+                _wait_writes()
                 os._exit(0)
 
     threading.Thread(target=watch, name="parent-watch", daemon=True).start()
+
+
+# 退出前最多等这么久，让正在进行的写盘操作（修复、收拢、恢复备份…）做完。
+# 壳发 SIGTERM 后等 8 秒才强杀（src-tauri/src/main.rs 的 STOP_GRACE），这里要比它短
+_EXIT_GRACE = 6.0
+
+
+def _wait_writes() -> None:
+    """等手头的写盘做完再退出，避免留下改到一半的目录；超过 _EXIT_GRACE 就不等了"""
+    if _WRITE_LOCK.acquire(timeout=_EXIT_GRACE):
+        _WRITE_LOCK.release()
+
+
+def _stop_on_sigterm(server: ThreadingHTTPServer) -> None:
+    """收到 SIGTERM（壳退出）时停止接新请求；serve_forever 返回后由 serve 的 finally 等写盘做完再退出。
+
+    Python 默认收到 SIGTERM 直接终止，finally 都不跑。signal.signal 只能在主线程调用，在别的线程起服务时跳过。
+    """
+    import signal
+
+    if not hasattr(signal, "SIGTERM") or threading.current_thread() is not threading.main_thread():
+        return
+
+    def on_term(signum, frame) -> None:
+        # shutdown() 要等 serve_forever 退出，而 serve_forever 和信号处理都在主线程上：必须另起线程调用
+        threading.Thread(target=server.shutdown, name="sigterm-shutdown", daemon=True).start()
+
+    signal.signal(signal.SIGTERM, on_term)
 
 
 def serve(port: int = 8765, token: Optional[str] = None) -> None:
@@ -967,12 +997,14 @@ def serve(port: int = 8765, token: Optional[str] = None) -> None:
     if generated:
         # 随机 token 只在启动时打印一次，供拉起进程（Tauri）读取；也可改用环境变量 SKILLMANAGER_TOKEN 注入
         print(f"SKILLMANAGER_TOKEN={server.token}", flush=True)
+    _stop_on_sigterm(server)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
         server.server_close()
+        _wait_writes()
 
 
 if __name__ == "__main__":
