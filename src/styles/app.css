@@ -993,15 +993,16 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .ign button{grid-row:1;grid-column:3}
 
 /* 待处理抽屉：每项的目录位置 + 打开 */
-.wlocs{display:flex;flex-direction:column;gap:2px;margin:8px 0 10px}
-.wloc{display:flex;align-items:center;gap:7px;min-width:0;padding:4px 4px 4px 10px;border-radius:10px;background:var(--slate-s);color:var(--ink3)}
-.wloc-l{flex:none;font:700 11px var(--fm);color:var(--ink2)}
-.wloc-i{flex:none;width:13px;height:13px;opacity:.75}
-.wloc-p{flex:1 1 auto;min-width:0;font:500 11.5px var(--fm);color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text;cursor:text}
-.wloc-o{flex:none;border:1px solid var(--line);background:var(--paper);color:var(--ink2);border-radius:99px;padding:2px 11px;font:600 11px var(--fb);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
-.wloc-o:hover,.wloc-o:focus-visible{background:var(--ink);color:var(--paper);border-color:transparent}
+/* 弱化处理：不加底色和边框，浅色小字，只作辅助信息；「打开」是文字链接，悬停才变色 */
+.wlocs{display:flex;flex-direction:column;gap:1px;margin:3px 0 8px}
+.wloc{display:flex;align-items:center;gap:5px;min-width:0;color:var(--ink3)}
+.wloc-l{flex:none;font:600 10.5px var(--fm);opacity:.8}
+.wloc-i{flex:none;width:11px;height:11px;opacity:.5}
+.wloc-p{flex:0 1 auto;min-width:0;font:400 11px var(--fm);color:var(--ink3);opacity:.85;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text;cursor:text}
+.wloc-o{flex:none;margin-left:4px;padding:0;border:0;background:none;color:var(--ink3);font:500 11px var(--fb);cursor:pointer;opacity:.8;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:2px;transition:color .15s,opacity .15s,text-decoration-color .15s}
+.wloc-o:hover,.wloc-o:focus-visible{color:var(--blue);opacity:1;text-decoration-color:currentColor}
 .wkeep .wk-row{display:flex;align-items:center;gap:6px;color:var(--ink2);transition:background .15s}
 .wkeep .wk-pick{flex:1;min-width:0;color:inherit;background:none}
 .wkeep .wk-n{display:flex;flex-direction:column;overflow:hidden}
-.wkeep .wk-p{display:block;margin-top:1px;font:500 11px var(--fm);opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.wkeep .wk-row .wloc-o{margin-right:8px}
+.wkeep .wk-p{display:block;margin-top:1px;font:400 10.5px var(--fm);opacity:.55;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wkeep .wk-row .wloc-o{margin-right:10px;color:inherit;opacity:.6}
