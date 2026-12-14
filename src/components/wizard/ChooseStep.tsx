@@ -7,6 +7,8 @@ import { cssVars } from '../common/cssVars';
 import { MoreButton } from '../common/MoreButton';
 import { Rich } from '../common/Rich';
 import { DiffView } from './DiffView';
+import { LocOpen, Locs } from './Locs';
+import { shortHome } from '../../utils/path';
 import { evidenceText } from './evidence';
 
 interface Props {
@@ -155,6 +157,7 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
         const lines: DiffLine[] = ign
           ? [{ sign: ' ', text: t('w.ignPrev') }]
           : (pairLines(it, choice) ?? previewLines(it, choice, actions, t));
+        const g = it.locked || ign ? undefined : it.group;
         return (
           <div className="wi" key={`${i}-${it.skillId}`} style={cssVars({ '--i': i })}>
             <div className="r1">
@@ -181,8 +184,9 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
                 </button>
               </div>
             </div>
+            {/* 同名组的目录放在下面每一份里，这里不重复 */}
+            {!g && <Locs locs={it.locs} />}
             {(() => {
-              const g = it.locked || ign ? undefined : it.group;
               if (!g) return <DiffView lines={lines} skillId={it.skillId || undefined} />;
               // 同名组：列出各份，点选要保留的那份；选「保留一份」时保留的标 +，其余标 -
               const one = choice === 0;
@@ -191,22 +195,32 @@ export function ChooseStep({ plan, choices, actions, lead, onChoose, ignored, on
                 <div className="diff wkeep" role="radiogroup" aria-label={t('w.pickKeep')}>
                   {g.names.map((n, k) => {
                     const on = one && k === kept;
+                    const loc = it.locs?.find((l) => l.id === g.ids[k]);
                     return (
-                      <button
-                        key={g.ids[k]}
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        className={one ? (on ? 'p' : 'm') : 'o'}
-                        title={t('w.pickKeep')}
-                        onClick={() => onKeep(i, k)}
-                      >
-                        <span className="wk-s">{one ? (on ? '+' : '-') : '\u00a0'}</span>
-                        <span className="wk-l">{LETTERS[k] ?? k + 1}</span>
-                        <span className="wk-n">{n}</span>
-                        {g.rec === k && <em className="wk-rec">{t('w.recTag')}</em>}
-                        {one && <em>{on ? t('w.keepTag') : t('w.dropTag')}</em>}
-                      </button>
+                      <div key={g.ids[k]} className={`wk-row ${one ? (on ? 'p' : 'm') : 'o'}`}>
+                        <button
+                          type="button"
+                          role="radio"
+                          aria-checked={on}
+                          className="wk-pick"
+                          title={t('w.pickKeep')}
+                          onClick={() => onKeep(i, k)}
+                        >
+                          <span className="wk-s">{one ? (on ? '+' : '-') : '\u00a0'}</span>
+                          <span className="wk-l">{LETTERS[k] ?? k + 1}</span>
+                          <span className="wk-n">
+                            <span>{n}</span>
+                            {loc && (
+                              <small className="wk-p" title={loc.path}>
+                                {shortHome(loc.path)}
+                              </small>
+                            )}
+                          </span>
+                          {g.rec === k && <em className="wk-rec">{t('w.recTag')}</em>}
+                          {one && <em>{on ? t('w.keepTag') : t('w.dropTag')}</em>}
+                        </button>
+                        {loc?.open && <LocOpen id={loc.id} />}
+                      </div>
                     );
                   })}
                 </div>

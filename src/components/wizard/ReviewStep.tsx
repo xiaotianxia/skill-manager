@@ -5,6 +5,7 @@ import { cssVars } from '../common/cssVars';
 import { MoreButton } from '../common/MoreButton';
 import { Rich } from '../common/Rich';
 import { OpenAt } from './OpenAt';
+import { Locs } from './Locs';
 import { evidenceText } from './evidence';
 
 /** 第 1 步：逐项列出证据。证据和代码片段来自磁盘，按纯文本渲染。命中行的「文件:行号」可以点，用编辑器打开并定位 */
@@ -21,6 +22,7 @@ export function ReviewStep({ plan, lead }: { plan: WizardPlan; lead: string }) {
           <div className="r1">
             <b className="nm">{it.name}</b>
           </div>
+          <Locs locs={it.locs} />
           <em>{evidenceText(it, t)}</em>
           {it.hits?.length && it.skillId ? (
             <pre className="code">

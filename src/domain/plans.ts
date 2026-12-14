@@ -48,7 +48,16 @@ export interface UsageHint {
   nl: number;
 }
 
+/** 抽屉里展示的目录位置。open=false（断开的软链，目录不存在）不给「打开」 */
+export interface SkillLoc {
+  id: string;
+  path: string;
+  open: boolean;
+}
+
 export interface PlanItem {
+  /** 这一项涉及的各个 skill 在哪个目录（顺序和 skill_ids 一致） */
+  locs?: SkillLoc[];
   /** 调用次数对比，界面按当前语言拼成「建议保留调用多的那份」 */
   hint?: UsageHint;
   /** 引擎原文（只有中文），界面按语言换成对应文案；evidence 以它开头 */
@@ -239,6 +248,13 @@ function itemFor(kind: Kind, issue: ScanIssue, skills: Map<string, ScanSkill>): 
       item.locked = true; // 缺少成对的 skill 信息，没法让用户选保留哪个，只预览
     }
   }
+  const seen = new Set<string>();
+  item.locs = issue.skill_ids.flatMap((id) => {
+    const path = skills.get(id)?.path;
+    if (!path || seen.has(id)) return [];
+    seen.add(id);
+    return [{ id, path, open: issue.rule !== "broken-symlink" }];
+  });
   return item;
 }
 

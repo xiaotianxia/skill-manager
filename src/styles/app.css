@@ -964,12 +964,12 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .wbat-mix{font-style:normal;font-weight:500;color:var(--ink3)}
 /* 同名组：各份可点选保留哪份 */
 .diff.wkeep{display:flex;flex-direction:column}
-.wkeep button{display:flex;align-items:center;gap:10px;width:100%;border:0;margin:0;padding:4px 10px;font:inherit;text-align:left;background:none;color:var(--ink2);cursor:pointer;transition:background .15s}
-.wkeep button:hover{background:var(--slate-s)}
-.wkeep button.p{background:var(--mint-s);color:#0A6B52}
-.wkeep button.m{background:var(--coral-s);color:#B3382D}
-[data-theme=dark] .wkeep button.p{color:#4EE3BC}[data-theme=dark] .wkeep button.m{color:#FF8A80}
-.wkeep button:focus-visible{outline:2px solid var(--c);outline-offset:-2px}
+.wkeep .wk-pick{display:flex;align-items:center;gap:10px;width:100%;border:0;margin:0;padding:4px 10px;font:inherit;text-align:left;background:none;color:var(--ink2);cursor:pointer;transition:background .15s}
+.wkeep .wk-row:hover{background:var(--slate-s)}
+.wkeep .wk-row.p{background:var(--mint-s);color:#0A6B52}
+.wkeep .wk-row.m{background:var(--coral-s);color:#B3382D}
+[data-theme=dark] .wkeep .wk-row.p{color:#4EE3BC}[data-theme=dark] .wkeep .wk-row.m{color:#FF8A80}
+.wkeep .wk-pick:focus-visible{outline:2px solid var(--c);outline-offset:-2px}
 .wkeep .wk-s{flex:none;width:8px}
 .wkeep .wk-l{flex:none;font-weight:700}
 .wkeep .wk-n{flex:1;min-width:0;white-space:pre-wrap;word-break:break-all}
@@ -991,3 +991,17 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .ign b{font:500 12.5px var(--fm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ign em{grid-column:2;font-style:normal;font-size:12px;color:var(--ink3)}
 .ign button{grid-row:1;grid-column:3}
+
+/* 待处理抽屉：每项的目录位置 + 打开 */
+.wlocs{display:flex;flex-direction:column;gap:2px;margin:8px 0 10px}
+.wloc{display:flex;align-items:center;gap:7px;min-width:0;padding:4px 4px 4px 10px;border-radius:10px;background:var(--slate-s);color:var(--ink3)}
+.wloc-l{flex:none;font:700 11px var(--fm);color:var(--ink2)}
+.wloc-i{flex:none;width:13px;height:13px;opacity:.75}
+.wloc-p{flex:1 1 auto;min-width:0;font:500 11.5px var(--fm);color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;user-select:text;cursor:text}
+.wloc-o{flex:none;border:1px solid var(--line);background:var(--paper);color:var(--ink2);border-radius:99px;padding:2px 11px;font:600 11px var(--fb);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.wloc-o:hover,.wloc-o:focus-visible{background:var(--ink);color:var(--paper);border-color:transparent}
+.wkeep .wk-row{display:flex;align-items:center;gap:6px;color:var(--ink2);transition:background .15s}
+.wkeep .wk-pick{flex:1;min-width:0;color:inherit;background:none}
+.wkeep .wk-n{display:flex;flex-direction:column;overflow:hidden}
+.wkeep .wk-p{display:block;margin-top:1px;font:500 11px var(--fm);opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wkeep .wk-row .wloc-o{margin-right:8px}
