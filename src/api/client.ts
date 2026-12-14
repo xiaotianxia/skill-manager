@@ -91,6 +91,7 @@ export const lynxApi = {
       ...(ignore?.length ? { ignore, ignore_reason: ignoreReason ?? "" } : {}),
     }),
   /** 用系统文件管理器打开 skill 目录；只传 id，路径由引擎解析 */
+  revealUsage: (file: string) => request<{ revealed: string }>("/api/usage/reveal", { file }, T_OPEN),
   openSkill: (skillId: string) => request<{ opened: string }>("/api/open", { skill_id: skillId, global: true }, T_OPEN),
   /** 用编辑器打开 skill 里的文件并定位到行；file 是相对 skill 目录的路径，绝对路径由引擎解析。located=false 表示没找到能跳行的编辑器 */
   openFile: (skillId: string, at: { file?: string; line?: number; anchor?: string }) =>

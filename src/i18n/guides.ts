@@ -248,6 +248,11 @@ const SOURCE_LABELS: Record<string, Record<Lang, string>> = {
   'claude-code': { zh: `Claude Code`, en: `Claude Code` },
   'alma-user': { zh: `Alma 用户`, en: `Alma user` },
   bundled: { zh: `Alma 内置`, en: `Alma bundled` },
+  doubao: { zh: `豆包`, en: `Doubao` },
+  codex: { zh: `Codex`, en: `Codex` },
+  zcode: { zh: `ZCode`, en: `ZCode` },
+  hermes: { zh: `Hermes`, en: `Hermes` },
+  cline: { zh: `Cline`, en: `Cline` },
 };
 
 /** skill 来源的展示名；不认识的来源原样显示 */

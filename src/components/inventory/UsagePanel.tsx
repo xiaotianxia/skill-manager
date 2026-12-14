@@ -7,6 +7,13 @@ import { MoreButton } from '../common/MoreButton';
 import { useI18n } from '../../i18n/I18nProvider';
 import { CloseIcon } from '../common/Icons';
 import { absTime, relTime } from '../../utils/reltime';
+import { lynxApi } from '../../api/client';
+import { errorText } from '../../utils/errorText';
+import { sourceLabel } from '../../i18n/guides';
+import { useToast } from '../common/Toast';
+
+/** 会话 id 很长：只显示开头一段，悬停看完整的 */
+const short = (s: string) => (s.length > 18 ? `${s.slice(0, 14)}…` : s);
 
 interface Props {
   skill: SkillView;
@@ -20,6 +27,14 @@ export function UsagePanel({ skill, onClose }: Props) {
   const panel = useRef<HTMLDivElement>(null);
 
   useDialog(panel, onClose);
+  const toast = useToast();
+  const reveal = async (file: string) => {
+    try {
+      await lynxApi.revealUsage(file);
+    } catch (err) {
+      toast(errorText(err, t));
+    }
+  };
 
   const usage = skill.usage;
   const history = usage?.history ?? [];
@@ -53,9 +68,20 @@ export function UsagePanel({ skill, onClose }: Props) {
                 <div className="um-row">
                   <time>{absTime(ev.at, lang)}</time>
                   <span className="um-meta">
-                    {ev.project && <em>{ev.project}</em>}
+                    {ev.agent && <em className="um-ag">{sourceLabel(ev.agent, lang)}</em>}
+                    {ev.project && <em title={ev.project}>{short(ev.project)}</em>}
                     {ev.entrypoint && <em className="um-ep">{ev.entrypoint}</em>}
+                    {ev.confidence === 'suspected' && (
+                      <em className="um-sus" title={t('usage.suspectedTip')}>
+                        {t('usage.suspected')}
+                      </em>
+                    )}
                   </span>
+                  {ev.file && (
+                    <button type="button" className="um-open" title={t('usage.revealTip')} onClick={() => void reveal(ev.file!)}>
+                      {t('usage.reveal')}
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

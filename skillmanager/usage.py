@@ -118,6 +118,9 @@ def _cached_events(kind: str, paths, parse) -> list:
                 _FAILED.add(kind)
                 _log.warning('解析调用记录失败，已跳过：%s（%s: %s）', p, type(e).__name__, e)
                 continue
+        for e in events:  # 记下每条记录来自哪个会话文件，界面可以在 Finder 里显示它
+            if isinstance(e, tuple) and len(e) >= 2 and isinstance(e[1], dict):
+                e[1].setdefault('file', key)
         new[key] = (sig, events)
         out.extend(events)
     _FILE_CACHE[kind] = new
@@ -453,6 +456,7 @@ def _hermes_calls(home: str):
     db_path = hermes_state_db(home)
     if not db_path.is_file():
         return
+    hermes_file = str(db_path)  # Hermes 没有单独的会话文件，记录都在这个数据库里
     con = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
     try:
         cur = con.execute(
@@ -487,18 +491,18 @@ def _hermes_calls(home: str):
                 if fname == 'skill_view':
                     name = args.get('name')
                     if isinstance(name, str) and name:
-                        yield name, {'at': at, 'project': session_id, 'entrypoint': 'skill_view'}, CONFIRMED
+                        yield name, {'at': at, 'project': session_id, 'file': hermes_file, 'entrypoint': 'skill_view'}, CONFIRMED
                 elif fname in _HERMES_READ_TOOL_NAMES:
                     path = args.get('path') or args.get('file_path')
                     if isinstance(path, str) and path.endswith('SKILL.md'):
                         name = os.path.basename(os.path.dirname(path))
                         if name:
-                            yield name, {'at': at, 'project': session_id, 'entrypoint': fname}, CONFIRMED
+                            yield name, {'at': at, 'project': session_id, 'file': hermes_file, 'entrypoint': fname}, CONFIRMED
                 elif fname in _HERMES_COMMAND_TOOL_NAMES:
                     text = args.get('command') or args.get('pattern') or ''
                     if isinstance(text, str):
                         for name in _scan_cmd_for_skills(text):
-                            yield name, {'at': at, 'project': session_id, 'entrypoint': fname}, SUSPECTED
+                            yield name, {'at': at, 'project': session_id, 'file': hermes_file, 'entrypoint': fname}, SUSPECTED
     finally:
         con.close()
 
@@ -623,6 +627,12 @@ _ADAPTERS: dict[str, Any] = {
 }
 # 能读到调用历史的应用：只有这些应用里的 skill 才能判断「从没用过」
 TRACKED_AGENTS = frozenset(_ADAPTERS)
+
+
+def session_roots(home: str) -> list[str]:
+    '''各应用存会话记录的目录：「在 Finder 中显示」只放行这些目录下的文件。'''
+    return [str(claude_projects_dir(home)), str(doubao_sessions_dir(home)), str(codex_sessions_dir(home)),
+            str(zcode_rollout_dir(home)), str(hermes_state_db(home).parent), str(cline_sessions_dir(home))]
 
 
 def failed_agents() -> frozenset:

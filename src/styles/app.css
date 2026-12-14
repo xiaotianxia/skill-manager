@@ -517,6 +517,11 @@ body{background:var(--bg)!important}
 .um-meta em{font-style:normal;font-size:11.5px;color:var(--ink2);background:var(--slate-s);padding:1px 7px;border-radius:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
 .um-meta .um-ep{background:var(--mint-s);color:#0A8F6C}
 [data-theme=dark] .um-meta .um-ep{color:#4EE3BC}
+.um-meta .um-ag{background:var(--blue-s);color:var(--blue);font-weight:600}
+.um-meta .um-sus{background:var(--sun-s);color:#9A6A00}
+[data-theme=dark] .um-meta .um-sus{color:#FFD36B}
+.um-open{display:inline-block;margin-top:6px;padding:0;border:0;background:none;font:500 11.5px var(--fb);color:var(--ink3);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.um-open:hover,.um-open:focus-visible{color:var(--blue)}
 
 /* 扫描进度：颜色继承父级，Hero（深色底）和空白页（浅色底）通用 */
 .sp{margin-top:18px;width:min(420px,100%);font:500 12.5px/1.5 var(--fb)}

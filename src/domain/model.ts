@@ -24,6 +24,12 @@ export interface UsageEvent {
   at: string;
   project: string;
   entrypoint: string;
+  /** 哪个应用的调用记录（claude-code / doubao / codex …） */
+  agent?: string;
+  /** 记录来自的会话文件（Hermes 是它的数据库文件），可以在 Finder 里显示 */
+  file?: string;
+  /** confirmed：结构化记录；suspected：从命令文本推测 */
+  confidence?: string;
 }
 
 /** 历史调用记录 */

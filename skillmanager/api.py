@@ -449,6 +449,35 @@ def open_folder(path: str) -> None:
         raise ApiError(500, "无法打开目录")
 
 
+def reveal_file(path: str) -> None:
+    """在系统文件管理器里显示并选中一个文件。"""
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["open", "-R", path], check=True, timeout=10)
+        elif sys.platform.startswith("win"):
+            subprocess.run(["explorer", f"/select,{path}"], timeout=10)  # explorer 的返回码不可靠，不检查
+        else:
+            subprocess.run(["xdg-open", os.path.dirname(path)], check=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        raise ApiError(500, "无法打开会话目录")
+
+
+def run_reveal_usage(payload: dict[str, Any]) -> dict[str, Any]:
+    """在文件管理器里显示一条调用记录来自的会话文件。只放行各应用会话目录下的文件（按真实路径判断），不能借它打开任意路径。"""
+    from . import usage
+    f = payload.get("file")
+    if not isinstance(f, str) or not f:
+        raise ApiError(400, "file 必须是非空字符串")
+    real = os.path.realpath(f)
+    roots = [os.path.realpath(r) for r in usage.session_roots(config.home())]
+    if not any(config.is_under(real, r) for r in roots):
+        raise ApiError(403, "不是调用记录的会话文件")
+    if not os.path.isfile(real):
+        raise ApiError(404, "会话文件已不存在")
+    reveal_file(real)
+    return {"revealed": real}
+
+
 def run_open(payload: dict[str, Any]) -> dict[str, Any]:
     """打开某个 skill 的代码目录。只接受 skill_id，路径由引擎自己从扫描结果里解析，调用方不能指定路径。"""
     sid = payload.get("skill_id")
@@ -830,6 +859,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/fix": run_fix,
             "/api/open": run_open,
             "/api/open-file": run_open_file,
+            "/api/usage/reveal": run_reveal_usage,
             "/api/progress": run_progress,
             "/api/backups": run_backups,
             "/api/backups/restore": lambda p: run_backup_restore(p, roots),
