@@ -77,7 +77,7 @@ class Analyzer:
                     message=f"同名 skill「{name}」存在多个版本：{', '.join(versions)}（来源：{where}）",
                     skills=_names(group),
                     skill_ids=_ids(group),
-                    suggestion="锁定唯一版本，删除旧版，避免运行结果不一致。",
+                    suggestion="比较目录差异后，选择共享一个版本、停用其他安装或保持独立。",
                 ))
             else:
                 self.issues.append(Issue(
@@ -86,7 +86,7 @@ class Analyzer:
                     message=f"存在 {len(group)} 个同名 skill（来源：{where}）",
                     skills=_names(group),
                     skill_ids=_ids(group),
-                    suggestion="同名会导致调用冲突，选择错误的实现。保留一个，其余重命名或删除。",
+                    suggestion="核对调用范围和目录差异，选择共享一份、停用其他安装或保持独立。",
                 ))
 
     def _check_duplicates(self):

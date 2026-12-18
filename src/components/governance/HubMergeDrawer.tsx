@@ -48,7 +48,7 @@ function validateHub(path: string, home: string | null): UiKey | null {
   return null;
 }
 
-/** 收拢向导：选副本（含目标位置）→ 预检确认 → 收拢。候选来自 /api/hub/plan，写盘走 /api/hub/apply。
+/** 重复安装与版本冲突：选择操作 → 预检确认 → 执行。候选来自 /api/hub/plan，写盘走 /api/hub/apply。
  *
  * /api/hub/plan 要对可写来源做一次扫描，机器上 skill 多时实测要 10+ 秒；引擎侧
  * 有短 TTL 缓存，Governance 页进来就会预热一次，这里大概率直接命中缓存。加载期间显示明确的
@@ -222,7 +222,8 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus, confl
     try {
       const hub = sharing && hubMode === 'custom' ? customHub.trim() : undefined;
       const response = await lynxApi.hubApply(selectedIds, { dryRun: true, hub }, disableOthers);
-      if (!response.revision || response.results.some((row) => row.action !== choices.get(row.name)?.action)) {
+      if (!response.revision || response.results.length !== selectedIds.length ||
+          response.results.some((row) => !row.action || row.action !== choices.get(row.name)?.action)) {
         throw new Error(t('err.oldEngine'));
       }
       setPreview(response);

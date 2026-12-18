@@ -722,33 +722,13 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .hm-p{background:var(--cs);border:1px solid var(--line);padding:10px 13px}
 .hm-p b{display:block;font:700 13px var(--fd);color:var(--ink);margin-bottom:3px}
 .hm-p span{display:block;font-size:12px;color:var(--ink2);line-height:1.55}
-.hm-sub{font:700 13px var(--fd);margin:14px 0 6px;color:var(--ink)}
 /* 不再自己滚动：和整个抽屉一起滚，列表有多长就展开多长（嵌套滚动区域只有 220px，124 组翻不动） */
 .hm-list{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
-.hm-g{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--paper);padding:9px 12px;cursor:pointer;transition:border-color .15s,background .15s}
-.hm-g.on{border-color:var(--c);background:var(--slate-s)}
-.hm-g input{position:absolute;opacity:0;pointer-events:none}
-/* 复选框本身是透明的：键盘聚焦时给整行描边，否则看不出焦点在哪 */
-.hm-g:focus-within,.hm-rad:focus-within{outline:2px solid var(--c);outline-offset:2px}
-.hm-box{flex:none;width:20px;height:20px;border:2px solid var(--tick);display:grid;place-items:center;color:#fff}
-.hm-box svg{width:12px;height:12px}
-.hm-g.on .hm-box{background:var(--c);border-color:var(--c)}
-.hm-gi{display:flex;flex-direction:column;min-width:0;gap:2px}
-.hm-gi b{font:600 13px var(--fm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.hm-gi span{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink2)}
-/* 安装位置提示：复用 .tip 的深色底，但里面有按钮，要接得住鼠标 */
-.tip.hm-tip{pointer-events:auto;width:max-content;max-width:min(600px,calc(100vw - 16px))}
-.hm-tip ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;overscroll-behavior:contain}
-.hm-tip li{display:flex;align-items:center;gap:8px;min-width:0}
+.hm-rad:focus-within{outline:2px solid var(--c);outline-offset:2px}
 .hm-tip-o{flex:none;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:rgba(255,255,255,.12);color:inherit;cursor:pointer;transition:background .15s,color .15s}
 .hm-tip-o:hover,.hm-tip-o:focus-visible{background:var(--blue);color:#fff}
 .hm-tip-o:disabled{opacity:.5;cursor:progress}
 .hm-tip-o svg{width:14px;height:14px}
-.hm-tip-p{flex:1;min-width:0;font:500 11.5px/1.4 var(--fm);word-break:normal;overflow-wrap:break-word}
-.hm-tip-m{flex:none;display:flex;gap:4px}
-.tip.hm-tip em{font-style:normal;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.12);white-space:nowrap}
-.tip.hm-tip em.k{background:var(--blue);color:#fff}
-.hm-gi em{font-style:normal;font-size:11px;font-weight:600;color:var(--ink3);background:var(--slate-s);padding:2px 8px}
 .hm-target{display:flex;flex-direction:column;gap:8px}
 .hm-target-top{margin-bottom:6px}
 /* 收拢原则：可折叠，收起时一行列出三条标题 */
@@ -1105,17 +1085,6 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 @media(prefers-reduced-motion:reduce){.ugd-cluster{transition:none}}
 /* 收拢向导：同名不同内容的版本，每个技能名选一个保留 */
 .hm-cs{border:1px solid var(--line);background:var(--paper);padding:8px 8px 6px}
-.hm-cst{display:flex;align-items:baseline;gap:10px;padding:2px 6px 6px}
-.hm-cst b{font:600 13px var(--fm)}
-.hm-cst em{font-style:normal;font-size:11px;color:var(--ink3)}
-.hm-cv{display:flex;align-items:center;gap:10px;padding:7px 8px;border:1px solid transparent;cursor:pointer;transition:border-color .15s,background .15s}
-.hm-cv input{position:absolute;opacity:0;pointer-events:none}
-.hm-cv.on{border-color:var(--c);background:var(--slate-s)}
-.hm-cv:focus-within{outline:2px solid var(--c);outline-offset:2px}
-.hm-dot{flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink3);background:var(--paper)}
-.hm-cv.on .hm-dot{border-color:var(--c);background:var(--c);box-shadow:inset 0 0 0 3px var(--paper)}
-.hm-cv .hm-gi b{font:600 12.5px var(--fm)}
-.hm-source{font:12px var(--fm);overflow-wrap:anywhere;color:var(--ink2)}
 /* 搜索没有命中时，空状态盖在图谱区域中间 */
 .ugd-graph-wrap>.ugd-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0}
 /* 图谱详情卡片：跳到「待处理」的按钮 */

@@ -22,7 +22,37 @@ Scanner 扫描器  →  Registry 索引库  →  Analyzer 诊断引擎  →  Rep
  遍历多目录源       统一视图           规则 + 严重度          体检报告 / 半自动治理
 ```
 
-## 使用
+## 命令行（lynx，推荐）
+
+新的命令行入口，子命令式，覆盖诊断 + 大部分治理能力，终端输出按严重度分组、逐条编号；`fix` 不加参数就按规则自动处理安全项（补 version、整理软链、内容完全相同的重复），其余问题用报告里给出的编号配合 `--only` 处理，不需要记规则名或 skill id。命令行本身永久免费、不计次。
+
+```bash
+# 首次：装依赖（或 pip install -e . 把 lynx 装到 PATH 上）
+python3 -m venv .venv
+./.venv/bin/pip install pyyaml
+
+# 扫描（默认全局发现：用户级 + 项目级目录；自定义目录用 --source label:path）
+./.venv/bin/python lynx.py scan
+
+# 按推荐方案自动处理安全项；--dry-run 只预览
+./.venv/bin/python lynx.py fix
+./.venv/bin/python lynx.py fix --dry-run
+
+# 处理报告里编号 #3、#7 这两条（同一份 scan 报告里的编号）
+./.venv/bin/python lynx.py fix --only 3,7
+
+# 把某一条标为「不是问题」；--list 看当前已忽略的；--restore 恢复
+./.venv/bin/python lynx.py ignore 5 --reason "这是故意的"
+
+# 备份管理 / 列出本机所有放 skill 的目录
+./.venv/bin/python lynx.py backups list
+./.venv/bin/python lynx.py discover
+```
+
+`lynx` 这个名字和桌面应用同名，并不是新造的牌子：
+临时文件前缀 `.lynx-`、内容指纹追踪子系统在代码里本来就叫 Lynx。
+
+## 使用（旧版 cli.py 参数，仍兼容）
 
 ```bash
 # 首次：装依赖

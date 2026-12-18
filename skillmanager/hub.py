@@ -1,8 +1,8 @@
-'''重复安装收拢（hub merge）：把同一 skill 的多份可写副本集中到统一目录，其余位置改成指向它的软链。
+'''重复安装与版本冲突：按名称比较各处安装，可共享一份或只保留指定入口。
 
 安全模型沿用 fixer / backup 的约定：
 - plan_merge 只读，返回候选组；只扫 user/project 两层，plugin/builtin/runtime 不在扫描范围内
-- apply_merge 先 create_backup 打包所有可写副本，校验通过才动手；每个副本改名 .lynx-bak → 建软链 → 复验；任何一步失败，整组已经改掉的副本按逆序撤回
+- apply_merge 先备份会被改动的入口，校验后再替换软链或移除入口，失败时按逆序撤回整组改动
 - 目标 hub 必须是中立目录：拒绝 .app 内路径与引擎数据目录（~/.skill-manager）
 - 只动 user / project 层；候选按完整目录分组，存在差异时由用户选择保留版本
 
@@ -386,7 +386,7 @@ def _apply_group(g: dict[str, Any], hub: str, dry_run: bool) -> dict[str, Any]:
     if skip_reason:
         return {'name': name, 'status': 'skipped', 'detail': skip_reason, 'links': 0}
 
-    # 先打包所有可写副本（目录和软链都能快照），校验通过才动手
+    # 先备份要改动的入口（目录和软链都能快照），校验通过才动手
     operation = 'disable-skill' if keeper else OP
     entries = [{'path': entry['path'], 'action': operation, 'skill_id': entry['id']} for entry in to_link]
     try:
@@ -440,6 +440,6 @@ def _apply_group(g: dict[str, Any], hub: str, dry_run: bool) -> dict[str, Any]:
         return {'name': name, 'status': 'done', 'action': 'disable', 'links': 0, 'disabled': len(to_link),
                 'detail': f'已保留 {keeper}，停用 {len(to_link)} 处入口', 'backup': backup.stem}
     ow = len(g.get('overwrite', []))
-    return {'name': name, 'status': 'done',
+    return {'name': name, 'status': 'done', 'action': 'share',
             'detail': f'已收拢到 {target}，建立 {len(to_link)} 条软链' + (f'，其中覆盖其他版本 {ow} 处（原内容在备份里）' if ow else ''),
             'backup': backup.stem, 'links': len(to_link)}
