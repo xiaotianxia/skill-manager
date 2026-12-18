@@ -1,7 +1,8 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { useDialog } from '../../hooks/useDialog';
 import { lynxApi } from '../../api/client';
-import type { ScanResult } from '../../api/types';
+import type { FixItem, ScanResult } from '../../api/types';
+import { RestorePreview } from '../backup/RestorePreview';
 import { KIND_TONE } from '../../domain/kinds';
 import { errorText } from '../../utils/errorText';
 import type { WizardPlan } from '../../domain/plans';
@@ -45,9 +46,9 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   const [choices, setChoices] = useState<number[]>(() => initialChoices(plan));
   // 同名组每项保留哪份（下标），默认推荐的那份
   const [keeps, setKeeps] = useState<number[]>(() => plan.items.map((it) => it.group?.rec ?? 0));
-  const [result, setResult] = useState<{ applied: number; changed: number; stripped: number; snapshot: string; backupId: string } | null>(null);
+  const [result, setResult] = useState<{ items: FixItem[]; backupId: string | null } | null>(null);
+  const [preview, setPreview] = useState(false);
   const [rolled, setRolled] = useState(false);
-  // 回滚进行中：按钮禁用、抽屉不能关。ref 挡住同一帧里的连点（state 要等下一次渲染才生效）
   const [rolling, setRolling] = useState(false);
   const inFlight = useRef(false);
   // 写盘失败：可能已经写了一部分，定格的方案不再可信，只能关掉重开
@@ -123,9 +124,7 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     setPhase('run');
     try {
       const r = await lynxApi.fix(ids, fixRules(plan.kind), trust, strip, ignoreRefs, reason);
-      const applied = r.results.filter((x) => x.applied).length;
-      const id = r.backup_dir ? r.backup_dir.split('/').pop()! : '';
-      setResult({ applied, changed: changes, stripped: r.results.filter((x) => x.applied && x.action === 'strip-hidden').length, snapshot: id || '-', backupId: id });
+      setResult({ items: r.results, backupId: r.backup_id });
       setPhase('done');
       onApplied(r.scan);
     } catch (err) {
@@ -140,29 +139,6 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
     }
   };
 
-  /** 完成页回滚：用刚才那次写入的备份包把文件退回去。走与备份抽屉相同的恢复接口。 */
-  const rollback = async () => {
-    if (!result?.backupId || inFlight.current) return;
-    inFlight.current = true;
-    setRolling(true);
-    try {
-      const r = await lynxApi.restoreBackup(result.backupId, { dryRun: false, overwrite: true });
-      const n = r.results.filter((x) => x.applied).length;
-      setRolled(true);
-      onApplied(r.scan);
-      toast(t('bk.rolledToast', { n }));
-    } catch (err) {
-      toast(errorText(err, t));
-    } finally {
-      inFlight.current = false;
-      setRolling(false);
-    }
-  };
-
-  const finish = () => {
-    onClose();
-    toast(t('w.finished', { n: result?.applied ?? 0 }));
-  };
 
   const rowState = (skipped: boolean): RowState => (skipped ? 'skipd' : phase === 'run' ? 'run' : '');
   const keepLabel = (n: string) => t('w.keepN', { n });
@@ -180,30 +156,21 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
   });
 
   const current = phase === 'edit' ? step : phase === 'run' ? 2 : 3;
-  const note = (result?.stripped ?? 0) > 0 ? t('w.res.hidStrip') : undefined;
 
   let body: ReactNode;
   let footer: ReactNode;
 
   if (phase === 'done' && result) {
-    body = (
-      <DoneStep
-        applied={result.applied}
-        skipped={Math.max(plan.items.length - result.changed, 0)}
-        snapshot={result.snapshot}
-        note={note}
-        rolled={rolled}
-      />
-    );
+    body = <DoneStep items={result.items} omitted={rows.filter((row) => row.state === 'skipd')} snapshot={result.backupId} rolled={rolled} />;
     footer = (
       <>
         <span className="ro" />
         {!rolled && result.backupId && (
-          <button type="button" className="b-g" onClick={rollback} disabled={rolling}>
+          <button type="button" className="b-g" onClick={() => setPreview(true)} disabled={rolling}>
             {rolling ? t('w.rolling') : t('w.rollback')}
           </button>
         )}
-        <button type="button" className="b-p" onClick={finish} disabled={rolling}>
+        <button type="button" className="b-p" onClick={close} disabled={rolling}>
           {rolled ? t('w.rolledClose') : t('w.fin')}
         </button>
       </>
@@ -282,12 +249,28 @@ export function Wizard({ plan, count, onClose, onApplied }: Props) {
         aria-labelledby="wizT"
         tabIndex={-1}
       >
-        <WizardHeader count={count} title={guide.title} desc={guide.desc} onClose={close} />
-        <Stepper steps={guide.steps} current={current} />
-        <div className="wb" key={`${phase}-${step}`}>
-          {body}
-        </div>
-        <footer className="wf">{footer}</footer>
+        {preview && result?.backupId ? (
+          <>
+            <WizardHeader count={null} title={t('bk.preview.h')} desc={result.backupId} onClose={close} />
+            <RestorePreview id={result.backupId} busy={rolling} setBusy={setRolling} onBack={() => setPreview(false)}
+              onRestored={(scan, complete, count) => {
+                if (count) onApplied(scan);
+                if (complete) {
+                  setRolled(true);
+                  setPreview(false);
+                }
+              }} />
+          </>
+        ) : (
+          <>
+            <WizardHeader count={count} title={guide.title} desc={guide.desc} onClose={close} />
+            <Stepper steps={guide.steps} current={current} />
+            <div className="wb" key={`${phase}-${step}`}>
+              {body}
+            </div>
+            <footer className="wf">{footer}</footer>
+          </>
+        )}
       </aside>
     </>
   );

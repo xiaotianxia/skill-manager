@@ -104,6 +104,22 @@ def test_same_name_only_within_same_agent_and_scope(tmp_path):
     assert not [i for i in issues if i.rule in ("same-name", "version-conflict")]
 
 
+def test_script_difference_conflicts_with_non_representative_install(tmp_path):
+    sources = {}
+    for key in 'ABC':
+        path = _mk(tmp_path, key + '/foo')
+        (path / 'run').write_text('echo foo')
+        (path / 'run').chmod(0o755 if key == 'C' else 0o644)
+        sources[key] = str(path.parent)
+    meta = {key: {'agent': 'codex' if key == 'A' else 'qoder', 'scope': 'user'} for key in sources}
+    skills, issues = engine.analyze(sources, meta=meta)
+    assert len(skills) == 2
+    assert [item.rule for item in issues if item.rule == 'same-name'] == ['same-name']
+    meta['B']['scope'] = meta['C']['scope'] = 'project'
+    _, issues = engine.analyze(sources, meta=meta)
+    assert not any(item.rule == 'same-name' for item in issues)
+
+
 def test_no_nonstandard_location_issue_in_global_mode(tmp_path):
     _mk(tmp_path, "p/.cursor/skills/foo")
     _skills, issues = engine.analyze({"P": str(tmp_path / "p/.cursor/skills")}, meta={"P": {"agent": "cursor", "scope": "project"}})

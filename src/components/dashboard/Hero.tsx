@@ -9,12 +9,16 @@ import { LynxFace } from './LynxFace';
 interface Props {
   model: Model;
   scanning: boolean;
+  refreshFailed: boolean;
   onRescan: () => void;
   onGovern: () => void;
 }
 
-export function Hero({ model, scanning, onRescan, onGovern }: Props) {
-  const { t } = useI18n();
+export function Hero({ model, scanning, refreshFailed, onRescan, onGovern }: Props) {
+  const { t, lang } = useI18n();
+  const last = model.scannedAt ? new Date(model.scannedAt * 1000).toLocaleString(lang === 'zh' ? 'zh-CN' : 'en-US', {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  }) : '';
   const { stats, level } = model;
   const btnRef = useRef<HTMLButtonElement>(null);
   const heroRef = useRef<HTMLDivElement>(null);
@@ -72,6 +76,7 @@ export function Hero({ model, scanning, onRescan, onGovern }: Props) {
       <div className="hero-in">
         <Rich as="h1" html={t('hero.h1', { total: stats.total, verdict: t(`verdict.${level}`) })} />
         <p>{t('hero.lead', { roots: stats.roots, findings: stats.findings })}</p>
+        <p role="status">{last && t('hero.last', { time: last })} {refreshFailed && t('hero.refreshFail')}</p>
         <div className="row">
           {/* id 被托盘菜单的「重新扫描」用 getElementById 触发，不要改 */}
           <button type="button" className={`btn-w ${btnClass}`} id="rescan" disabled={scanning} onClick={onRescan} ref={btnRef}>

@@ -164,6 +164,40 @@ def test_unique_name_group_id_is_name(tmp_path):
     assert g['target'] == os.path.join(hub_path, 'foo')
 
 
+@pytest.mark.parametrize('difference', ['script', 'executable', 'link', 'extra'])
+def test_same_markdown_different_directories_require_choice(tmp_path, difference):
+    paths = [_mk(tmp_path, f'{agent}/foo') for agent in ('a', 'b')]
+    for agent in ('a', 'b'):
+        script = tmp_path / agent / 'foo' / 'run'
+        if difference == 'link':
+            script.symlink_to(agent)
+        elif difference != 'extra' or agent == 'a':
+            script.write_text(agent if difference == 'script' else 'same')
+            script.chmod(0o755 if difference == 'executable' and agent == 'b' else 0o644)
+    groups = hub._groups([_skill('foo', [_inst(path) for path in paths])], str(tmp_path / 'hub'))
+    assert len(groups) == 2
+    assert all(group['conflict'] and group['differences'] == ['run'] for group in groups)
+    assert not any(group['recommended'] for group in groups)
+
+
+def test_custom_preview_rejects_later_edit(tmp_path, monkeypatch):
+    paths = [_mk(tmp_path, f'{agent}/foo') for agent in ('a', 'b')]
+    skills = [_skill('foo', [_inst(path) for path in paths])]
+    monkeypatch.setattr(hub.config, 'home', lambda: str(tmp_path))
+    monkeypatch.setattr(hub, '_derive', lambda: skills)
+    target = str(tmp_path / 'custom')
+    preview = hub.apply_merge(['foo'], target)
+    assert preview['results'][0]['target'] == os.path.join(target, 'foo')
+    assert preview['results'][0]['link_paths'] == paths
+    for agent in ('a', 'b'):
+        (tmp_path / agent / 'foo' / 'run').write_text('new')
+    with pytest.raises(hub.HubError, match='重新预检'):
+        hub.apply_merge(['foo'], target, dry_run=False, revision=preview['revision'])
+    assert all(not os.path.islink(path) for path in paths)
+    revision = hub.apply_merge(['foo'], target)['revision']
+    assert hub.apply_merge(['foo'], target, dry_run=False, revision=revision)['results'][0]['status'] == 'done'
+
+
 def _conflict_groups(tmp_path, hub_path):
     a1 = _mk(tmp_path, 'a/skills/foo')
     a2 = _mk(tmp_path, 'b/skills/foo')
@@ -204,6 +238,62 @@ def test_resolve_conflict_refuses_when_target_holds_overwritten_version(tmp_path
 
 def _ver(v):
     return f"---\nname: foo\nversion: {v}\ndescription: d\n---\nbody {v}\n"
+
+
+def test_plan_includes_lone_variant_and_shared_aliases(tmp_path):
+    a, b, c = [_mk(tmp_path, f'{agent}/foo', _ver(version))
+               for agent, version in [('a', '1'), ('b', '1'), ('c', '2')]]
+    groups = hub._groups([_skill('foo', [_inst(a), _inst(b, agent='b')]),
+                          _skill('foo', [_inst(c, agent='c')])], str(tmp_path / 'hub'))
+    assert [(g['version'], len(g['writable'])) for g in groups] == [('1', 2), ('2', 1)]
+    assert all(g['conflict'] and not g['call_conflict'] for g in groups)
+    assert groups[0]['files']['SKILL.md'] != groups[1]['files']['SKILL.md']
+    alias = str(tmp_path / 'alias')
+    os.symlink(a, alias)
+    entry = dict(_inst(a), aliases=[_inst(alias, agent='b')])
+    shared, = hub._groups([_skill('foo', [entry])], str(tmp_path / 'hub'))
+    assert shared['shared'] and len(shared['writable']) == 2
+
+
+def test_disable_requires_preview_and_restores_other_installs(tmp_path, monkeypatch):
+    monkeypatch.setattr(hub.config, 'home', lambda: str(tmp_path))
+    a, b, c = [_mk(tmp_path, f'{agent}/foo', _ver('2' if agent == 'c' else '1')) for agent in 'abc']
+    monkeypatch.setattr(hub, '_derive', lambda: [_skill('foo', [_inst(a), _inst(b)]), _skill('foo', [_inst(c)])])
+    target = str(tmp_path / 'hub')
+    key = hub.plan_merge(target)['groups'][0]['id']
+    keep = {key: b}
+    with pytest.raises(hub.HubError, match='选中的版本'):
+        hub.apply_merge([key], target, disable_others={key: c})
+    with pytest.raises(hub.HubError, match='预检'):
+        hub.apply_merge([key], target, dry_run=False, disable_others=keep)
+    preview = hub.apply_merge([key], target, disable_others=keep)
+    assert preview['results'][0]['disable_paths'] == [a, c]
+    with pytest.raises(hub.HubError, match='重新预检'):
+        hub.apply_merge([key], target, False, preview['revision'], {key: a})
+    assert all(os.path.isdir(p) for p in (a, b, c))
+    result = hub.apply_merge([key], target, False, preview['revision'], keep)
+    assert result['results'][0]['disabled'] == 2 and os.path.isdir(b)
+    assert not any(os.path.lexists(p) for p in (a, c, target))
+    restored = hub.bk.restore(result['backups'][0], dry_run=False, roots=[str(tmp_path)])
+    assert [item['status'] for item in restored['results']] == ['restored', 'restored']
+    assert (tmp_path / 'c/foo/SKILL.md').read_text() == _ver('2')
+
+
+def test_disable_reverts_if_second_move_fails(tmp_path, monkeypatch):
+    a, b, c = [_mk(tmp_path, f'{agent}/foo') for agent in 'abc']
+    target = str(tmp_path / 'hub')
+    group, = hub._groups([_skill('foo', [_inst(a), _inst(b), _inst(c)])], target)
+    replace = os.replace
+
+    def fail_second_move(src, dest):
+        if src == c:
+            raise OSError('blocked')
+        return replace(src, dest)
+
+    monkeypatch.setattr(os, 'replace', fail_second_move)
+    result = hub._apply_group(dict(group, keep_only=a), target, dry_run=False)
+    assert result['status'] == 'failed' and 'blocked' in result['detail']
+    assert all(os.path.isfile(os.path.join(path, 'SKILL.md')) for path in (a, b, c))
 
 
 def _two_versions(tmp_path, v1, v2, tag=''):

@@ -124,17 +124,30 @@ def test_run_fix_package_shows_in_list_and_restores(home):
     assert res["backup_dir"].endswith(".zip")
     rows = run_backups({})["backups"]
     assert len(rows) == 1 and rows[0]["status"] == "ok" and rows[0]["op"] == "add-version"
-    bid = rows[0]["id"]
+    bid = res["backup_id"]
+    assert bid == rows[0]["id"]
     preview = run_backup_restore({"backup_id": bid}, [str(home)])
     assert preview["dry_run"] is True and preview["results"][0]["status"] == "ready"
     assert "version: 1.0.0" in md.read_text(encoding="utf-8")
-    done = run_backup_restore({"backup_id": bid, "dry_run": False}, [str(home)])
+    approvals = {"0": preview["results"][0]["revision"]}
+    done = run_backup_restore({"backup_id": bid, "dry_run": False, "approvals": approvals}, [str(home)])
     assert done["results"][0]["status"] == "restored"
     assert "version:" not in md.read_text(encoding="utf-8")
     rows = {r["id"]: r for r in run_backups({})["backups"]}
     assert rows[bid]["status"] == "restored"
     # 恢复前自动生成的 pre-restore 包最新，排在列表第一位，本身可用于撤销
     assert done["pre_restore_backup"] in rows and rows[done["pre_restore_backup"]]["op"] == "pre-restore"
+
+
+def test_restore_requires_new_preview_after_edit(home):
+    md, result = _fix_applied(home)
+    request = {"backup_id": result["backup_id"]}
+    revision = run_backup_restore(request)["results"][0]["revision"]
+    md.write_text("external edit")
+    response = run_backup_restore({**request, "dry_run": False, "approvals": {"0": revision}})
+    assert response["results"][0]["status"] == "conflict"
+    assert md.read_text() == "external edit"
+    assert run_backups({})["backups"][0]["status"] == "ok"
 
 
 @pytest.mark.parametrize("payload", [

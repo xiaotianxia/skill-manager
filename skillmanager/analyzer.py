@@ -9,6 +9,7 @@ from collections import defaultdict
 from difflib import SequenceMatcher
 
 from . import config
+from .installs import conflicting_variants, locations
 from .models import CRITICAL, ERROR, WARN, INFO, Issue, Skill
 
 
@@ -59,9 +60,12 @@ class Analyzer:
         """同名 skill 多个。版本不一致时报更具体的 version-conflict，否则报 same-name（不重复报）。"""
         by_name: dict[str, list[Skill]] = defaultdict(list)
         for s in self.skills:
-            # 全局模式下只在同一 agent、同一范围内比同名；不同应用各装一份是正常的。老模式 agent/scope 为空，行为不变
-            by_name[(s.name, s.agent, s.scope)].append(s)
-        for (name, _agent, _scope), group in by_name.items():
+            by_name[s.name].append(s)
+        for name, members in by_name.items():
+            if len(members) < 2:
+                continue
+            conflicts = conflicting_variants({skill.id: locations(skill) for skill in members})
+            group = [skill for skill in members if skill.id in conflicts]
             if len(group) < 2:
                 continue
             where = "、".join(s.source for s in group)

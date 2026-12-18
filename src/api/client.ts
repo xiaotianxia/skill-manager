@@ -105,15 +105,12 @@ export const lynxApi = {
       global: true,
     }, T_OPEN),
   /** 备份包列表（新的在前） */
-  backups: () => request<BackupList>("/api/backups", {}, T_LIST),
-  /** 恢复备份包：dryRun 只预览不写盘；overwrite 决定遇到冲突是覆盖还是跳过 */
-  restoreBackup: (id: string, opts: { dryRun: boolean; overwrite?: boolean }) =>
+  backups: (verify = false) => request<BackupList>("/api/backups", { verify }, verify ? undefined : T_LIST),
+  restoreBackup: (id: string, opts: { dryRun: true } | { dryRun: false; approvals: Record<string, string> }) =>
     request<RestoreResult>("/api/backups/restore", {
       backup_id: id,
       dry_run: opts.dryRun,
-      on_conflict: opts.overwrite ? "overwrite" : "skip",
-      // 真正恢复时让引擎顺带全局扫描并带回结果，界面不再单独发起扫描
-      ...(opts.dryRun ? {} : { rescan: true }),
+      ...(opts.dryRun ? {} : { approvals: opts.approvals, rescan: true }),
     }),
   pinBackup: (id: string, pinned: boolean) =>
     request<{ id: string; pinned: boolean }>("/api/backups/pin", { backup_id: id, pinned }),
@@ -130,11 +127,13 @@ export const lynxApi = {
   /** 用系统文件管理器打开收拢候选里的某处安装；引擎只放行候选里出现过的位置 */
   hubOpen: (path: string) => request<{ opened: string }>("/api/hub/open", { path }, T_OPEN),
   /** 执行收拢；dryRun 默认 true 只预览 */
-  hubApply: (names: string[], opts: { dryRun: boolean; hub?: string }) =>
+  hubApply: (names: string[], opts: { dryRun: true; hub?: string } | { dryRun: false; hub: string; revision: string },
+    disableOthers: Record<string, string> = {}) =>
     request<HubApplyResult>("/api/hub/apply", {
       names,
+      disable_others: disableOthers,
       dry_run: opts.dryRun,
       ...(opts.hub ? { hub: opts.hub } : {}),
-      ...(opts.dryRun ? {} : { rescan: true }),
+      ...(opts.dryRun ? {} : { rescan: true, revision: opts.revision }),
     }),
 };

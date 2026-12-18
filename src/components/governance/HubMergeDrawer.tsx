@@ -4,14 +4,16 @@ import { isTauri } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { lynxApi } from '../../api/client';
 import { invalidateHubPlan, loadHubPlan, peekHubPlan } from '../../api/hubPlanCache';
-import type { HubApplyResult, HubGroup, HubPlan, ScanResult } from '../../api/types';
+import type { HubApplyResult, HubPlan, ScanResult } from '../../api/types';
+import { groupInstallations, type InstallChoice, type InstallFilter } from '../../domain/installations';
+import type { IssueRef, PlanItem } from '../../domain/plans';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
 import { errorText } from '../../utils/errorText';
 import type { UiKey } from '../../i18n/ui';
 import { useToast } from '../common/Toast';
 import { CheckIcon, UndoIcon } from '../common/Icons';
-import { InstallsTip } from './InstallsTip';
+import { InstallationRow } from './InstallationRow';
 import { WizardHeader } from '../wizard/WizardHeader';
 import { Stepper } from '../wizard/Stepper';
 
@@ -23,13 +25,10 @@ interface Props {
   onOpenBackups: () => void;
   /** 从图谱跳进来：滚到这个技能名并闪一下 */
   focus?: string | null;
+  conflicts?: PlanItem[];
 }
 
-/** 只留路径最后两段，完整路径放在 title 里 */
-const tail = (path: string) => path.split('/').filter(Boolean).slice(-2).join('/');
-
-/** 秒级时间戳 → 本地日期 */
-const fmtDate = (sec: number) => new Date(sec * 1000).toLocaleDateString();
+const filters: InstallFilter[] = ['all', 'review', 'identical', 'shared'];
 
 
 /** 从默认共享目录推出主目录（/Users/x 或 /home/x）；推不出来就不做主目录校验，交给引擎 */
@@ -55,7 +54,7 @@ function validateHub(path: string, home: string | null): UiKey | null {
  * 有短 TTL 缓存，Governance 页进来就会预热一次，这里大概率直接命中缓存。加载期间显示明确的
  * 「正在扫描…」提示而不是一行安静的「正在读取…」，避免用户在等待时误以为功能是空的。
  */
-export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Props) {
+export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus, conflicts }: Props) {
   const { t } = useI18n();
   const toast = useToast();
   const entered = useEntered();
@@ -66,9 +65,11 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
   const [failed, setFailed] = useState(false);
   const [step, setStep] = useState(0);
   const [phase, setPhase] = useState<'edit' | 'run' | 'done'>('edit');
-  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
-  // 同名不同内容：每个技能名选一个要保留的版本（组 id），空就是不处理
-  const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
+  // null 表示明确保持独立，批量共享仅处理尚未选择过的组。
+  const [choices, setChoices] = useState(() => new Map<string, InstallChoice | null>());
+  const [ignoring, setIgnoring] = useState(false);
+  const [filter, setFilter] = useState<InstallFilter>('all');
+  const [query, setQuery] = useState('');
   const [hubMode, setHubMode] = useState<'default' | 'custom'>('default');
   const [customHub, setCustomHub] = useState('');
   const [ack, setAck] = useState(false);
@@ -88,8 +89,10 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
     }
   }, [prinOpen]);
   const [result, setResult] = useState<HubApplyResult | null>(null);
+  const [preview, setPreview] = useState<HubApplyResult | null>(null);
+  const [checking, setChecking] = useState(false);
 
-  const busy = phase === 'run';
+  const busy = phase === 'run' || ignoring;
 
   // 从图谱跳进来：等抽屉入场动画走完，把对应技能滚到列表顶部并高亮几秒
   const [flash, setFlash] = useState<string | null>(null);
@@ -141,27 +144,36 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
   // 和治理向导一致：焦点留在抽屉里，Esc 统一是关闭（写盘中忽略），返回上一步用按钮
   useDialog(panel, close);
 
-  const groups = plan?.groups ?? [];
-  // 同名但内容不同的分组会抢同一个目标目录，只展示、不能选
-  const mergeable = useMemo(() => groups.filter((g) => !g.conflict), [groups]);
-  // 同名不同内容的分组按技能名归成一组，让用户选一个版本保留；建议保留的版本（版本号最高，没有就看修改时间）由引擎标出
-  const conflictSets = useMemo(() => {
-    const by = new Map<string, HubGroup[]>();
-    for (const g of groups) if (g.conflict) by.set(g.name, [...(by.get(g.name) ?? []), g]);
-    return [...by.entries()].map(([name, versions]) => {
-      return { name, versions };
+  const groups = useMemo(() => groupInstallations(plan?.groups ?? []), [plan]);
+  const conflictRefs = useMemo(() => new Map(conflicts?.map((item) => [item.name, item.refs])), [conflicts]);
+  const search = query.trim().toLowerCase();
+  const visible = groups.filter((g) =>
+    (filter === 'all' || g.filter === filter) && g.name.toLowerCase().includes(search));
+  const selected = [...choices.values()].filter((item): item is InstallChoice => !!item);
+  const selectedIds = selected.map((item) => item.version);
+  const disableOthers = Object.fromEntries(
+    selected.filter((item) => item.action === 'disable').map((item) => [item.version, item.path]),
+  );
+  const sharing = selected.some((item) => item.action === 'share');
+  const choose = (name: string, choice: InstallChoice | null) =>
+    setChoices((previous) => {
+      const next = new Map(previous);
+      next.set(name, choice);
+      return next;
     });
-  }, [groups]);
-  const picked = useMemo(() => conflictSets.flatMap((cs) => cs.versions.filter((v) => v.id === picks[cs.name])), [conflictSets, picks]);
-  const selectedGroups = useMemo(() => [...mergeable.filter((g) => selected.has(g.id)), ...picked], [mergeable, selected, picked]);
-  const pick = (name: string, id: string) => setPicks((prev) => ({ ...prev, [name]: id }));
-  const hasRec = conflictSets.some((cs) => cs.versions.some((v) => v.recommended));
-  // 一键按建议选：每个技能名选引擎建议保留的那个版本，没有建议的保持不处理
-  const pickRecommended = () =>
-    setPicks(Object.fromEntries(conflictSets.flatMap((cs) => { const r = cs.versions.find((v) => v.recommended); return r ? [[cs.name, r.id]] : []; })));
-  /** 选定某个版本保留后，会被它覆盖（换成软链）的其他版本的可写副本 */
-  const overwriteOf = (g: HubGroup) =>
-    g.conflict ? groups.filter((x) => x.conflict && x.name === g.name && x.id !== g.id).flatMap((x) => x.writable) : [];
+  const ignore = async (refs: IssueRef[], reason: string) => {
+    if (busy || !refs.length) return;
+    setIgnoring(true);
+    try {
+      const response = await lynxApi.fix([], undefined, [], [], refs, reason);
+      onApplied(response.scan);
+      toast(t(response.results.some((item) => item.action === 'ignore' && item.applied) ? 'gov.ign.t' : 'w.skipped'));
+    } catch (err) {
+      toast(errorText(err, t));
+    } finally {
+      setIgnoring(false);
+    }
+  };
   const home = homeOf(plan?.hub_default);
   const customError = hubMode === 'custom' ? validateHub(customHub, home) : null;
   const customEmpty = hubMode === 'custom' && !customHub.trim();
@@ -183,27 +195,53 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
     }
   };
 
-  const toggle = (name: string) =>
-    setSelected((prev) => {
-      const next = new Set(prev);
-      if (!next.delete(name)) next.add(name);
-      return next;
-    });
+  const eligible = visible.filter((group) => group.filter === 'identical' && !choices.has(group.name));
+  const shareIdentical = () => {
+    const next = new Map(choices);
+    for (const group of eligible) {
+      const version = group.versions[0];
+      next.set(group.name, { action: 'share', version: version.id, path: version.canonical });
+    }
+    setChoices(next);
+  };
 
-  const allSelected = mergeable.length > 0 && mergeable.every((g) => selected.has(g.id));
-  // 全选 / 取消全选：已全选时再点就清空
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(mergeable.map((g) => g.id)));
-  // 反选：选中的取消，没选的选上
-  const invert = () => setSelected(new Set(mergeable.filter((g) => !selected.has(g.id)).map((g) => g.id)));
+  const planned = preview?.results.filter((item) => item.status === 'planned').length ?? 0;
+  const reloadCandidates = () => {
+    invalidateHubPlan();
+    setStep(0);
+    setPreview(null);
+    setChoices(new Map());
+    setPlan(null);
+    void load();
+  };
+  const preflight = async () => {
+    setChecking(true);
+    setStep(1);
+    setAck(false);
+    setPreview(null);
+    try {
+      const hub = sharing && hubMode === 'custom' ? customHub.trim() : undefined;
+      const response = await lynxApi.hubApply(selectedIds, { dryRun: true, hub }, disableOthers);
+      if (!response.revision || response.results.some((row) => row.action !== choices.get(row.name)?.action)) {
+        throw new Error(t('err.oldEngine'));
+      }
+      setPreview(response);
+    } catch (err) {
+      reloadCandidates();
+      toast(errorText(err, t));
+    } finally {
+      setChecking(false);
+    }
+  };
 
   const apply = async () => {
-    if (selectedGroups.length === 0) return;
+    if (!preview?.revision || !ack || !planned || busy) return;
     setPhase('run');
     try {
-      const hub = hubMode === 'custom' ? customHub.trim() : undefined;
       const r = await lynxApi.hubApply(
-        selectedGroups.map((g) => g.id),
-        { dryRun: false, hub },
+        selectedIds,
+        { dryRun: false, hub: preview.hub, revision: preview.revision },
+        disableOthers,
       );
       setResult(r);
       setPhase('done');
@@ -211,10 +249,9 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
       toast(t('hm.doneToast', { n: r.results.filter((x) => x.status === 'done').length }));
     } catch (err) {
       // 失败也可能已经写了一部分，缓存不能再信，主视图也要重新扫描
-      invalidateHubPlan();
       onApplied();
       setPhase('edit');
-      setStep(1);
+      reloadCandidates();
       toast(errorText(err, t));
     }
   };
@@ -223,6 +260,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
   const skipped = result?.results.filter((r) => r.status === 'skipped').length ?? 0;
   const failedCount = result?.results.filter((r) => r.status === 'failed').length ?? 0;
   const madeLinks = result?.results.reduce((sum, r) => sum + r.links, 0) ?? 0;
+  const disabled = result?.results.reduce((sum, row) => sum + (row.disabled ?? 0), 0) ?? 0;
 
   const steps = [
     [t('hm.s1'), ''],
@@ -266,9 +304,14 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
             <div className="wdone">
               <span className="bigc">{failedCount ? <UndoIcon /> : <CheckIcon />}</span>
               <h4>{failedCount ? t('hm.failed') : t('hm.done.t')}</h4>
-              <p>{t('hm.done.s', { n: done, m: madeLinks, k: skipped + failedCount })}</p>
-              <p>{t('hm.done.bak')}</p>
+              <p>{t('hm.done.s', { n: done, m: madeLinks, d: disabled, k: skipped, f: failedCount })}</p>
+              {result.results.filter((item) => item.status !== 'done').map((item) => (
+                <p key={item.name} className="fix-warning">{item.name} · {item.detail}</p>
+              ))}
+              {result.backups.length > 0 && <p>{t('hm.done.bak')}</p>}
             </div>
+          ) : checking || ignoring ? (
+            <div className="hm-run" role="status"><span className="spin" />{t('hm.checking')}</div>
           ) : phase === 'run' ? (
             <div className="hm-run">
               <span className="spin" />
@@ -305,7 +348,11 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
                 </div>
               </details>
 
-              <h4 className="hm-sub">{t('hm.target.h')}</h4>
+              <details className="hm-prin-d">
+                <summary>
+                  <b>{t('hm.target.h')}</b>
+                  <span>{hubMode === 'custom' ? customHub || t('hm.target.custom') : plan.hub_default}</span>
+                </summary>
               <div className="hm-target hm-target-top">
                 <label className="hm-rad">
                   <input type="radio" checked={hubMode === 'default'} onChange={() => setHubMode('default')} />
@@ -351,130 +398,73 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
                 )}
               </div>
 
-              <div className="hm-selhd">
-                <h4 className="hm-sub">
-                  {t('hm.sel.h')}
-                  <em className="hm-selcnt">{t('hm.selOf', { n: selected.size + picked.length, m: mergeable.length + conflictSets.length })}</em>
-                </h4>
-                <span className="hm-selact">
-                  <button type="button" className="hm-all" onClick={invert}>
-                    {t('hm.invert')}
+              </details>
+              <div className="hm-filters" role="group" aria-label={t('hm.h')}>
+                {filters.map((tab) => (
+                  <button key={tab} type="button" aria-pressed={tab === filter} onClick={() => setFilter(tab)}>
+                    {t(`hm.filter.${tab}`)} <span>{tab === 'all' ? groups.length : groups.filter((g) => g.filter === tab).length}</span>
                   </button>
-                  <button type="button" className="hm-all" onClick={toggleAll}>
-                    {allSelected ? t('hm.none') : t('hm.all')}
-                  </button>
-                </span>
+                ))}
               </div>
-              <p className="wlead">{t('hm.sel.lead')}</p>
+              <div className="hm-tools">
+                <input type="search" className="hm-input" aria-label={t('hm.search')} placeholder={t('hm.search')}
+                  value={query} onChange={(e) => setQuery(e.target.value)} />
+                {eligible.length > 0 && (
+                  <button type="button" className="hm-all" onClick={shareIdentical}>{t('hm.bulk', { n: eligible.length })}</button>
+                )}
+                {choices.size > 0 && (
+                  <button type="button" className="hm-all" onClick={() => setChoices(new Map())}>{t('hm.clear')}</button>
+                )}
+              </div>
               <div className="hm-list">
-                {mergeable.map((g) => {
-                  const on = selected.has(g.id);
-                  return (
-                    <label key={g.id} data-hm={g.name} className={`hm-g${on ? ' on' : ''}${flash === g.name ? ' flash' : ''}`}>
-                      <span className="hm-box">{on ? <CheckIcon /> : null}</span>
-                      <input type="checkbox" checked={on} onChange={() => toggle(g.id)} />
-                      <InstallsTip group={g}>
-                        <b>{g.name}</b>
-                        <span>
-                          {t('hm.copies', { n: g.writable.length })}
-                        </span>
-                      </InstallsTip>
-                    </label>
-                  );
-                })}
+                {visible.map((group) => (
+                  <InstallationRow key={group.name} group={group} choice={choices.get(group.name)}
+                    refs={conflictRefs.get(group.name)} onIgnore={ignore}
+                    onChoice={(choice) => choose(group.name, choice)} flash={flash === group.name} focused={focus === group.name} />
+                ))}
+                {!visible.length && <div className="hm-empty">{t('hm.noMatch')}</div>}
               </div>
-              {conflictSets.length > 0 && (
-                <>
-                  <div className="hm-selhd">
-                    <h4 className="hm-sub">{t('hm.cs.h')}</h4>
-                    {hasRec && (
-                      <span className="hm-selact">
-                        <button type="button" className="hm-all" onClick={pickRecommended}>
-                          {t('hm.cs.rec')}
-                        </button>
-                      </span>
-                    )}
-                  </div>
-                  <p className="wlead">{t('hm.conflict.note', { n: conflictSets.length })}</p>
-                  <div className="hm-list">
-                    {conflictSets.map((cs) => (
-                      <div key={cs.name} data-hm={cs.name} className={`hm-cs${flash === cs.name ? ' flash' : ''}`} role="radiogroup" aria-label={cs.name}>
-                        <div className="hm-cst">
-                          <b>{cs.name}</b>
-                          <em>{t('hm.cs.n', { n: cs.versions.length })}</em>
-                        </div>
-                        {cs.versions.map((v) => {
-                          const on = picks[cs.name] === v.id;
-                          return (
-                            <label key={v.id} className={`hm-cv${on ? ' on' : ''}`}>
-                              <span className="hm-dot" />
-                              <input type="radio" name={`hm-cs-${cs.name}`} checked={on} onChange={() => pick(cs.name, v.id)} />
-                              <InstallsTip group={v}>
-                                <b>{v.version ? t('hm.cv.verv', { v: v.version, h: v.content_hash.slice(0, 4) }) : t('hm.cv.ver', { h: v.content_hash.slice(0, 4) })}</b>
-                                <span>
-                                  {t('hm.copies', { n: v.writable.length })}
-                                  {v.mtime > 0 && <em>{t('hm.cv.mtime', { d: fmtDate(v.mtime) })}</em>}
-                                  {v.recommended && <em className="k">{t(v.reason === 'version' ? 'hm.cv.recV' : 'hm.cv.recM')}</em>}
-                                </span>
-                              </InstallsTip>
-                            </label>
-                          );
-                        })}
-                        <label className={`hm-cv${picks[cs.name] ? '' : ' on'}`}>
-                          <span className="hm-dot" />
-                          <input type="radio" name={`hm-cs-${cs.name}`} checked={!picks[cs.name]} onChange={() => pick(cs.name, '')} />
-                          <span className="hm-gi">
-                            <b>{t('hm.cv.skip')}</b>
-                          </span>
-                        </label>
-                      </div>
-                    ))}
-                  </div>
-                </>
-              )}
 
             </div>
           ) : (
             <div>
               <p className="wlead">{t('hm.confirm.lead')}</p>
-              <p className="hm-dest">
+              {sharing && <p className="hm-dest">
                 <b>{t('hm.dest')}</b>
-                <code>{hubMode === 'custom' ? customHub.trim() : plan.hub_default}</code>
-              </p>
-              {selectedGroups.map((g) => (
-                <div key={g.id} className="hm-conf">
-                  <div className="hm-ct">
-                    <b>{g.name}</b>
-                    <span>{t('hm.copies', { n: g.writable.length })}</span>
-                  </div>
-                  <div className="dv keep" title={g.target}>
-                    <i>+</i>
-                    <b>{tail(g.target)}</b>
-                    <span>{t('hm.keep')}</span>
-                  </div>
-                  {g.writable
-                    .filter((c) => c.path !== g.target)
-                    .map((c) => (
-                      <div key={c.id} className="dv add" title={c.path}>
-                        <i>→</i>
-                        <b>{tail(c.path)}</b>
-                        <span>{t('hm.link')}</span>
-                      </div>
-                    ))}
-                  {overwriteOf(g).map((c) => (
-                    <div key={`${c.id}|${c.path}`} className="dv del" title={c.path}>
-                      <i>×</i>
-                      <b>{tail(c.path)}</b>
-                      <span>{t('hm.overwrite')}</span>
-                    </div>
-                  ))}
+                <code>{preview?.hub}</code>
+              </p>}
+              {preview?.results.map((item) => (
+                <div key={item.name} className="hm-conf">
+                  <div className="hm-ct"><b>{item.name}</b></div>
+                  {item.status === 'skipped' ? (
+                    <p className="fix-warning">{t('w.skipped')} · {item.detail}</p>
+                  ) : (
+                    <>
+                      <div className="dv keep"><span>{t('hm.keep')}</span><b>{item.source}</b></div>
+                      {item.target && <div className="dv keep"><span>{t('hm.dest')}</span><b>{item.target}</b></div>}
+                      {item.disable_paths?.map((path) => (
+                        <div key={path} className="dv del"><span>{t('hm.disablePath')}</span><b>{path}</b></div>
+                      ))}
+                      {item.link_paths?.map((path) => {
+                        const overwrite = item.overwrite?.includes(path);
+                        return (
+                          <div key={path} className={overwrite ? 'dv del' : 'dv add'}>
+                            <span>{t(overwrite ? 'hm.overwrite' : 'hm.link')}</span><b>{path}</b>
+                          </div>
+                        );
+                      })}
+                      {!!item.differences?.length && <p className="hm-diffs">{t('hm.diffs')} {item.differences.join(', ')}</p>}
+                    </>
+                  )}
                 </div>
               ))}
-              {selectedGroups.some((g) => g.conflict) && <p className="wlead hm-note">{t('hm.ow.note')}</p>}
-              <label className="hm-ack">
-                <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
-                <span>{t('hm.ack')}</span>
-              </label>
+              {preview?.results.some((item) => item.overwrite?.length) && <p className="wlead hm-note">{t('hm.ow.note')}</p>}
+              {planned > 0 && (
+                <label className="hm-ack">
+                  <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
+                  <span>{sharing && t('hm.ack')} {Object.keys(disableOthers).length > 0 && t('hm.disableAck')}</span>
+                </label>
+              )}
             </div>
           )}
         </div>
@@ -482,7 +472,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
         <footer className="wf">
           {phase === 'done' && result ? (
             <>
-              <span className="ro">{t('hm.done.bak')}</span>
+              <span className="ro" />
               <button type="button" className="b-g" onClick={onOpenBackups}>
                 {t('hm.openOps')}
               </button>
@@ -499,32 +489,29 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Pro
             </>
           ) : step === 0 ? (
             <>
-              <button type="button" className="b-g" onClick={close}>
+              <button type="button" className="b-g" disabled={busy} onClick={close}>
                 {t('w.cancel')}
               </button>
               <span className="ro">
-                {selectedGroups.length ? t('hm.selN', { n: selectedGroups.length }) : t('hm.noneSel')}
+                {selected.length ? t('hm.selN', { n: selected.length }) : t('hm.noneSel')}
               </span>
               <button
                 type="button"
                 className="b-p"
-                disabled={selectedGroups.length === 0 || !!customError || customEmpty}
-                onClick={() => {
-                  setAck(false);
-                  setStep(1);
-                }}
+                disabled={busy || selected.length === 0 || (sharing && (!!customError || customEmpty))}
+                onClick={preflight}
               >
                 {t('w.next')}
               </button>
             </>
           ) : (
             <>
-              <button type="button" className="b-g" onClick={() => setStep(0)}>
+              <button type="button" className="b-g" disabled={checking} onClick={() => setStep(0)}>
                 {t('w.back')}
               </button>
               <span className="ro">{t('w.ro')}</span>
-              <button type="button" className="b-p" disabled={!ack} onClick={apply}>
-                {t('hm.applyN', { n: selectedGroups.length })}
+              <button type="button" className="b-p" disabled={!ack || !planned || checking} onClick={apply}>
+                {t('hm.applyN', { n: planned })}
               </button>
             </>
           )}

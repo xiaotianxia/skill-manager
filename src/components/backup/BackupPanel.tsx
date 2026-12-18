@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { RestorePreview } from './RestorePreview';
 import { useDialog } from '../../hooks/useDialog';
 import { lynxApi } from '../../api/client';
 import type { BackupList, BackupRow, RestoreItem, ScanResult } from '../../api/types';
@@ -17,10 +18,6 @@ interface Props {
   onRestored: (scan?: ScanResult) => void;
 }
 
-interface Detail {
-  row: BackupRow;
-  items: RestoreItem[];
-}
 
 const OP_KEY: Record<string, UiKey> = {
   'add-version': 'bk.op.addVersion',
@@ -32,14 +29,6 @@ const OP_KEY: Record<string, UiKey> = {
   'merge-hub': 'bk.op.mergeHub',
 };
 
-const ITEM_STATUS: Record<RestoreItem['status'], UiKey> = {
-  ready: 'bk.s.ready',
-  unchanged: 'bk.s.unchanged',
-  conflict: 'bk.s.conflict',
-  refused: 'bk.s.refused',
-  restored: 'bk.s.restored',
-  failed: 'bk.s.failed',
-};
 
 /** 引擎时间是 epoch 秒，relTime 要 ISO 串 */
 const iso = (sec: number) => new Date(sec * 1000).toISOString();
@@ -63,8 +52,8 @@ export function BackupPanel({ onClose, onRestored }: Props) {
 
   const [list, setList] = useState<BackupList | null>(null);
   const [failed, setFailed] = useState(false);
-  const [detail, setDetail] = useState<Detail | null>(null);
-  const [overwrite, setOverwrite] = useState(false);
+  const [detail, setDetail] = useState<BackupRow | null>(null);
+  const loadId = useRef(0);
   const [busy, setBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -72,16 +61,27 @@ export function BackupPanel({ onClose, onRestored }: Props) {
   const [expanded, setExpanded] = useState<Record<string, RestoreItem[]>>({});
 
   const load = useCallback(async () => {
+    const current = ++loadId.current;
     try {
-      setList(await lynxApi.backups());
+      const rows = await lynxApi.backups();
+      if (current !== loadId.current) return;
+      setList(rows);
       setFailed(false);
+      if (rows.backups.some((row) => row.status === 'pending')) {
+        void lynxApi.backups(true).then((verified) => {
+          if (current === loadId.current) setList(verified);
+        }).catch(() => {
+          if (current === loadId.current) setFailed(true);
+        });
+      }
     } catch {
-      setFailed(true);
+      if (current === loadId.current) setFailed(true);
     }
   }, []);
 
   useEffect(() => {
     void load();
+    return () => { loadId.current++; };
   }, [load]);
 
   const close = useCallback(() => {
@@ -104,12 +104,6 @@ export function BackupPanel({ onClose, onRestored }: Props) {
 
   const preview = (id: string) => lynxApi.restoreBackup(id, { dryRun: true });
 
-  const openRestore = (row: BackupRow) =>
-    guard(async () => {
-      const r = await preview(row.id);
-      setOverwrite(false);
-      setDetail({ row, items: r.results });
-    });
 
   /** 行内「详情」展开：懒加载一次预览，之后复用。再点一次收起。 */
   const toggleExpand = (row: BackupRow) =>
@@ -122,18 +116,6 @@ export function BackupPanel({ onClose, onRestored }: Props) {
       setExpanded((prev) => ({ ...prev, [row.id]: r.results }));
     });
 
-  const applyRestore = () => {
-    if (!detail) return;
-    return guard(async () => {
-      const r = await lynxApi.restoreBackup(detail.row.id, { dryRun: false, overwrite });
-      const n = r.results.filter((x) => x.applied).length;
-      toast(t('bk.rolledToast', { n }));
-      setDetail(null);
-      setExpanded({});
-      if (n > 0) onRestored(r.scan);
-      await load();
-    });
-  };
 
   const togglePin = (row: BackupRow) =>
     guard(async () => {
@@ -181,8 +163,6 @@ export function BackupPanel({ onClose, onRestored }: Props) {
   // 收拢的备份是撤销收拢的唯一途径，清空前单独提醒
   const hubCount = rows.filter((row) => row.op === 'merge-hub').length;
   const clearWarn = t('bk.clear.warn', { n: rows.length }) + (hubCount ? t('bk.clear.hub', { m: hubCount }) : '');
-  const count = (s: RestoreItem['status']) => detail?.items.filter((i) => i.status === s).length ?? 0;
-  const todo = count('ready') + (overwrite ? count('conflict') : 0);
 
   /** 详情行 diff 记号按引擎语义：unchanged=保留不动；ready 写回（原位置丢失）=新增；
    *  ready 还原（退掉改动）/conflict/refused=可能覆盖现有内容=删除；restored=刚被本包回滚过 */
@@ -206,7 +186,7 @@ export function BackupPanel({ onClose, onRestored }: Props) {
         <header className="wh">
           <div>
             <h3 id="bkT">{detail ? t('bk.preview.h') : t('bk.h')}</h3>
-            <p>{detail ? `${opLabel(detail.row)} · ${relTime(iso(detail.row.created), lang)}` : t('bk.sub')}</p>
+            <p>{detail ? `${opLabel(detail)} · ${relTime(iso(detail.created), lang)}` : t('bk.sub')}</p>
           </div>
           <button type="button" className="wx" aria-label={t('usage.close')} onClick={close}>
             <CloseIcon />
@@ -214,37 +194,16 @@ export function BackupPanel({ onClose, onRestored }: Props) {
         </header>
 
         {detail ? (
-          <>
-            <div className="bk-body">
-              <p className="bk-lead">{t('bk.preview.sub')}</p>
-              <ul className="bk-items">
-                {detail.items.map((it) => (
-                  <li key={it.index} className="bk-item">
-                    <span className={`bk-chip s-${it.status}`}>{t(ITEM_STATUS[it.status])}</span>
-                    <div className="bk-ip">
-                      <b title={it.path}>{tail(it.path)}</b>
-                      <span>{it.detail}</span>
-                    </div>
-                  </li>
-                ))}
-              </ul>
-              {count('conflict') > 0 && (
-                <label className="bk-ow">
-                  <input type="checkbox" checked={overwrite} onChange={(e) => setOverwrite(e.target.checked)} />
-                  <span>{t('bk.overwrite')}</span>
-                </label>
-              )}
-            </div>
-            <footer className="wf">
-              <button type="button" className="b-g" disabled={busy} onClick={() => setDetail(null)}>
-                {t('w.back')}
-              </button>
-              <span className="ro">{t('bk.safe')}</span>
-              <button type="button" className="b-p" disabled={busy || todo === 0} onClick={applyRestore}>
-                {todo ? t('bk.apply', { n: todo }) : t('bk.nothing')}
-              </button>
-            </footer>
-          </>
+          <RestorePreview id={detail.id} busy={busy} setBusy={setBusy} onBack={() => setDetail(null)}
+            onRestored={(scan, complete, count) => {
+              setExpanded({});
+              if (count) onRestored(scan);
+              if (complete) {
+                toast(t('bk.restoredCount', { n: count }));
+                setDetail(null);
+              }
+              void load();
+            }} />
         ) : (
           <>
             <div className="bk-body">
@@ -263,6 +222,7 @@ export function BackupPanel({ onClose, onRestored }: Props) {
                           <div className="bk-line">
                             <b>{opLabel(row)}</b>
                             {row.pinned && <span className="bk-tag pin">{t('bk.pinned')}</span>}
+                            {row.status === 'pending' && <span className="bk-tag">{t(failed ? 'bk.unverified' : 'bk.verifying')}</span>}
                             {row.status === 'restored' && <span className="bk-tag ok">{t('bk.rolledTag')}</span>}
                             {row.status === 'corrupt' && <span className="bk-tag bad">{t('bk.corrupt')}</span>}
                             {row.suggest_cleanup && (
@@ -279,7 +239,7 @@ export function BackupPanel({ onClose, onRestored }: Props) {
                         </div>
                         <div className="bk-acts">
                           {row.status !== 'corrupt' && (
-                            <button type="button" className="bk-b main" disabled={busy} onClick={() => openRestore(row)}>
+                            <button type="button" className="bk-b main" disabled={busy} onClick={() => setDetail(row)}>
                               {row.status === 'restored' ? t('bk.restoreAgain') : t('bk.restore')}
                             </button>
                           )}

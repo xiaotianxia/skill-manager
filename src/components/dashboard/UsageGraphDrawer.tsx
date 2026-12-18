@@ -79,6 +79,7 @@ interface Cluster {
   keep: string;
   /** 同名但内容不同的版本数 > 1 */
   conflict: boolean;
+  shared: boolean;
   /** 同名的各个版本（建议保留的排最前） */
   versions: ClusterVersion[];
   /** 建议保留的依据：version 版本号最高 / mtime 修改最新 / 空 = 没有建议 */
@@ -90,7 +91,7 @@ interface Cluster {
 function layoutClusters(groups: HubGroup[], only?: ReadonlySet<string>): Cluster[] {
   const byName = new Map<string, HubGroup[]>();
   for (const g of groups) {
-    if (g.writable.length < 2) continue;
+    if (g.writable.length === 0) continue;
     byName.set(g.name, [...(byName.get(g.name) ?? []), g]);
   }
   const size = (vs: HubGroup[]) => vs.reduce((n, g) => n + g.writable.length, 0);
@@ -135,6 +136,7 @@ function layoutClusters(groups: HubGroup[], only?: ReadonlySet<string>): Cluster
       nodeR,
       keep: vs[0].target,
       conflict: vs.length > 1,
+      shared: vs[0].shared,
       versions,
       rec,
     };
@@ -411,7 +413,7 @@ export function UsageGraphDrawer({ skills, onClose, onGoHub }: Props) {
             )}
             <div className="tf">
               <div className="th">{showAfter ? t('ugd.tip.doneH') : t('ugd.tip.adviceH')}</div>
-              {tc.conflict ? (
+              {tc.shared ? <p className="tc">{t('hm.shared')}</p> : tc.conflict ? (
                 <p className="tc">{advice}</p>
               ) : (
                 <>

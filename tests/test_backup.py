@@ -61,6 +61,68 @@ def test_create_empty_entries_raises(env):
         bk.create_backup('x', [], root=env['root'])
 
 
+@pytest.mark.parametrize('failure', ['unpack', 'switch'])
+def test_failed_restore_preserves_live_directory(env, monkeypatch, failure):
+    directory = _skill_dir(env)
+    package = bk.create_backup('fix', [{'path': str(directory)}], root=env['root'])
+    (directory / 'SKILL.md').write_text('keep this version')
+    bk.seal(package)
+    before = bk.snapshot(str(directory))
+    extract = bk._extract
+    replace = os.replace
+    extracted = []
+
+    def fail_second_file(archive, member, dest, mode):
+        if extracted:
+            raise OSError('disk full')
+        extract(archive, member, dest, mode)
+        extracted.append(member)
+
+    def fail_switch(source, dest):
+        if os.path.basename(source) == 'new' and dest == str(directory):
+            raise OSError('cannot switch')
+        return replace(source, dest)
+
+    if failure == 'unpack':
+        monkeypatch.setattr(bk, '_extract', fail_second_file)
+    else:
+        monkeypatch.setattr(os, 'replace', fail_switch)
+    response = bk.restore(package.stem, dry_run=False, root=env['root'])
+    assert response['results'][0]['status'] == 'failed'
+    assert bk.snapshot(str(directory)) == before
+    assert not list(directory.parent.glob('.lynx-*'))
+
+
+def test_conflict_approval_is_per_file(env):
+    files = [_file(env, name) for name in ('a', 'b')]
+    package = bk.create_backup('fix', [{'path': str(path)} for path in files], root=env['root'])
+    for path in files:
+        path.write_text('edit')
+    plan = bk.plan_restore(package.stem, root=env['root'])
+    response = bk.restore(package.stem, dry_run=False, root=env['root'], approvals={'0': plan[0]['revision']})
+    assert [row['status'] for row in response['results']] == ['restored', 'conflict']
+    assert [path.read_text() for path in files] == ['hello', 'edit']
+    assert bk._read_meta(package)['restored_at'] is None
+
+
+def test_lightweight_list_defers_payload_check(env, monkeypatch):
+    package = bk.create_backup('fix', [{'path': str(_file(env))}], root=env['root'])
+    monkeypatch.setattr(bk, '_check_member', lambda *args: pytest.fail('read payload'))
+    row = bk.list_backups(root=env['root'], verify=False)['backups'][0]
+    assert row['id'] == package.stem and row['status'] == 'pending'
+
+
+def test_permissions_edited_after_seal_require_confirmation(env):
+    directory = _skill_dir(env)
+    package = bk.create_backup('fix', [{'path': str(directory)}], root=env['root'])
+    (directory / 'SKILL.md').write_text('updated')
+    bk.seal(package)
+    (directory / 'run.sh').chmod(0o644)
+    row = bk.restore(package.stem, dry_run=False, root=env['root'])['results'][0]
+    assert row['status'] == 'conflict'
+    assert (directory / 'run.sh').stat().st_mode & 0o777 == 0o644
+
+
 def test_same_second_names_do_not_collide(env):
     f = _file(env)
     a = bk.create_backup('x', [{'path': str(f)}], root=env['root'])

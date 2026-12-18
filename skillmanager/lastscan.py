@@ -35,7 +35,7 @@ def save(result: dict[str, Any]) -> None:
     """原子写入：先写临时文件再 os.replace，写到一半失败不会留下半个文件。"""
     p = _path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    data = {"format": FORMAT, "version": __version__, "rules": _rules(), "scanned_at": time.time(), "result": result}
+    data = {"format": FORMAT, "version": __version__, "rules": _rules(), "scanned_at": result.get("scanned_at", time.time()), "result": result}
     fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=".last-scan.", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

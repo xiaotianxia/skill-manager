@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
@@ -45,6 +46,7 @@ DEFAULT_ALLOWED_ORIGINS = {
 
 # 写盘类请求同一时间只放行一个：双击「应用」、两个窗口同时操作时，第二个直接返回 409，不排队、不交错写
 _WRITE_LOCK = threading.Lock()
+_SCAN_LOCK = threading.Lock()
 _ALWAYS_WRITE = frozenset({"/api/backups/delete", "/api/backups/pin", "/api/backups/clear", "/api/ignores/restore"})
 _WRITE_UNLESS_DRY = frozenset({"/api/fix", "/api/hub/apply", "/api/backups/restore"})
 
@@ -190,6 +192,7 @@ def _scan_result(skills, issues, slim: bool, payload: dict[str, Any]) -> dict[st
         except (OSError, ValueError, TypeError):
             pass
         if slim:  # 界面用的全局扫描结果存一份，下次启动直接用，不再重扫；存失败不影响本次扫描
+            result["scanned_at"] = time.time()
             try:
                 lastscan.save(result)
             except (OSError, ValueError, TypeError):
@@ -420,9 +423,11 @@ def run_fix(payload: dict[str, Any]) -> dict[str, Any]:
         if any(r.applied for r in results):
             history.mark("fix")  # 下一次全局扫描记成「修复」
     counts = count_statuses(results)
+    package = fixer.backup_dir if any(r.applied and r.action not in ("trust-hidden", "ignore") for r in results) else None
     out = {
         "dry_run": dry_run,
-        "backup_dir": str(fixer.backup_dir) if fixer.backup_dir and any(r.applied and r.action not in ("trust-hidden", "ignore") for r in results) else None,
+        "backup_dir": str(package) if package else None,
+        "backup_id": package.stem if package else None,
         "counts": counts,
         "outcome": fix_outcome(counts, dry_run),
         "results": [
@@ -663,10 +668,23 @@ def run_hub_apply(payload: dict[str, Any], roots: Optional[list[str]] = None) ->
     if hub_path is not None and (not isinstance(hub_path, str) or not hub_path):
         raise ApiError(400, "hub 必须是非空字符串")
     if hub_path is not None:
+        hub_path = os.path.expanduser(hub_path)
         allowed = [os.path.realpath(r) for r in (roots if roots is not None else [config.home()])]
         if not any(config.is_under(os.path.realpath(hub_path), r) for r in allowed):
             raise ApiError(403, "目标目录不在允许范围内")
-    result = _hub_call(hub.apply_merge, names, hub=hub_path, dry_run=dry_run)
+    options = {}
+    if "disable_others" in payload:
+        keepers = payload["disable_others"]
+        if not isinstance(keepers, dict) or not all(
+            isinstance(key, str) and isinstance(value, str) and value for key, value in keepers.items()
+        ):
+            raise ApiError(400, "disable_others 必须按组指定保留路径")
+        options["disable_others"] = keepers
+    if "revision" in payload:
+        if not isinstance(payload["revision"], str):
+            raise ApiError(400, "revision 必须是字符串")
+        options["revision"] = payload["revision"]
+    result = _hub_call(hub.apply_merge, names, hub=hub_path, dry_run=dry_run, **options)
     if not dry_run:
         _after_write("hub", payload, result)  # 下一次全局扫描记成「收拢」
     return result
@@ -708,7 +726,7 @@ def _bool_field(payload: dict[str, Any], key: str, default: bool) -> bool:
 
 def run_backups(payload: dict[str, Any]) -> dict[str, Any]:
     """备份包列表（含状态、大小、建议清理标记）。会暴露本机路径相关信息，所以和 /api/scan 一样要 token。"""
-    return _backup_call(bk.list_backups)
+    return _backup_call(bk.list_backups, verify=_bool_field(payload, "verify", True))
 
 
 def run_backup_restore(payload: dict[str, Any], roots: Optional[list[str]] = None) -> dict[str, Any]:
@@ -723,7 +741,13 @@ def run_backup_restore(payload: dict[str, Any], roots: Optional[list[str]] = Non
         isinstance(indexes, list) and all(isinstance(i, int) and not isinstance(i, bool) for i in indexes)
     ):
         raise ApiError(400, "indexes 必须是整数数组")
-    result = _backup_call(bk.restore, bid, indexes=indexes, dry_run=dry_run, on_conflict=on_conflict, roots=roots)
+    approvals = payload.get("approvals")
+    if approvals is not None and (not isinstance(approvals, dict) or not all(
+        isinstance(key, str) and key.isdigit() and isinstance(value, str) for key, value in approvals.items()
+    )):
+        raise ApiError(400, "approvals 必须按条目索引提供预览版本")
+    result = _backup_call(bk.restore, bid, indexes=indexes, dry_run=dry_run, on_conflict=on_conflict, roots=roots,
+                          approvals=approvals)
     if not dry_run and any(r.get("applied") for r in result.get("results", [])):
         _after_write("restore", payload, result)
     return result
@@ -912,9 +936,13 @@ class Handler(BaseHTTPRequestHandler):
                 if not _WRITE_LOCK.acquire(blocking=False):
                     raise ApiError(409, "另一项写操作正在进行，请等它完成后再试")
                 try:
-                    result = fn(payload)
+                    with _SCAN_LOCK:
+                        result = fn(payload)
                 finally:
                     _WRITE_LOCK.release()
+            elif path == "/api/scan":
+                with _SCAN_LOCK:
+                    result = fn(payload)
             else:
                 result = fn(payload)
             self._send(200, result)
@@ -958,9 +986,6 @@ def _exit_with_parent() -> None:
     """
     if os.environ.get("LYNX_EXIT_WITH_PARENT") != "1":
         return
-    import threading
-    import time
-
     parent = os.getppid()
     # 壳把自己的 pid 传进来：单文件引擎的里层进程，直接父进程是引导进程，壳崩溃时引导进程还活着，只看 getppid 发现不了
     try:

@@ -28,7 +28,7 @@
 .bk-chip.s-conflict{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn-t)}
 .bk-chip.s-refused,.bk-chip.s-failed{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
 .bk-ip{min-width:0;display:flex;flex-direction:column;gap:2px}
-.bk-ip b{font:600 13px var(--fm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bk-ip b{font:600 13px var(--fm);overflow-wrap:anywhere}
 .bk-ip span{font-size:12px;color:var(--ink2);line-height:1.5}
 .bk-ow{display:flex;align-items:flex-start;gap:8px;margin-top:14px;padding:10px 12px;border-radius:14px;background:var(--slate-s);font-size:12.5px;color:var(--ink);line-height:1.5;cursor:pointer}
 .bk-ow input{margin-top:3px}

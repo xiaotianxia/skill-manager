@@ -64,6 +64,10 @@ def _safe_rel(rel: str) -> str:
     return rel
 
 
+def _walk_error(error: OSError) -> None:
+    raise error
+
+
 def snapshot(path: str) -> dict[str, Any]:
     '''当前状态快照：kind 为 file / dir / symlink / missing。目录内的软链只记指向，不跟随。'''
     p = str(path)
@@ -78,7 +82,7 @@ def snapshot(path: str) -> dict[str, Any]:
         modes: dict[str, int] = {}
         links: dict[str, str] = {}
         dirs: list[str] = []
-        for cur, dnames, fnames in os.walk(p, followlinks=False):
+        for cur, dnames, fnames in os.walk(p, followlinks=False, onerror=_walk_error):
             for d in list(dnames):
                 full = os.path.join(cur, d)
                 rel = os.path.relpath(full, p).replace(os.sep, '/')
@@ -95,6 +99,8 @@ def snapshot(path: str) -> dict[str, Any]:
                 elif os.path.isfile(full):
                     files[rel] = _sha_file(full)
                     modes[rel] = os.stat(full).st_mode & 0o7777
+                else:
+                    raise BackupError(f'无法备份特殊文件：{full}')
         return {'kind': 'dir', 'mode': os.stat(p).st_mode & 0o7777, 'files': files, 'modes': modes,
                 'links': links, 'dirs': sorted(dirs), 'sha256': _digest(files, links, dirs)}
     return {'kind': 'missing', 'mode': None, 'sha256': None}
@@ -251,7 +257,7 @@ def seal(zip_path) -> None:
     after = {}
     for it in manifest['entries']:
         cur = snapshot(it['path'])
-        after[str(it['index'])] = {'kind': cur['kind'], 'sha256': cur['sha256']}
+        after[str(it['index'])] = {'kind': cur['kind'], 'sha256': cur['sha256'], 'revision': _revision(cur)}
     meta = _read_meta(zp)
     meta['after'] = after
     meta['sealed_at'] = time.time()
@@ -259,6 +265,11 @@ def seal(zip_path) -> None:
 
 
 # ---------- 恢复 ----------
+
+def _revision(state: dict) -> str:
+    data = json.dumps([state['kind'], state['sha256'], state.get('mode'), state.get('modes')], sort_keys=True).encode()
+    return hashlib.sha256(data).hexdigest()
+
 
 def plan_restore(bid: str, indexes: Optional[list[int]] = None, root=None, roots: Optional[list[str]] = None) -> list[dict[str, Any]]:
     '''逐项预览恢复：ready / unchanged / conflict / refused。不写盘。'''
@@ -281,12 +292,14 @@ def plan_restore(bid: str, indexes: Optional[list[int]] = None, root=None, roots
             row.update(status='refused', detail=reason)
         else:
             cur = snapshot(path)
+            row['revision'] = _revision(cur)
             a = after.get(str(i))
-            if cur['kind'] == it['kind'] and cur['sha256'] == it['sha256']:
+            if row['revision'] == _revision(it):
                 row.update(status='unchanged', detail='当前内容与备份一致，无需恢复')
             elif cur['kind'] == 'missing':
                 row.update(status='ready', code='target-missing', detail='原位置已不存在，将写回')  # code 给界面判断用，不依赖文案
-            elif a and a.get('kind') == cur['kind'] and a.get('sha256') == cur['sha256']:
+            elif (a and a.get('kind') == cur['kind'] and a.get('sha256') == cur['sha256']
+                  and a.get('revision', row['revision']) == row['revision']):
                 row.update(status='ready', detail='当前仍是改动后的状态，将还原')
             else:
                 row.update(status='conflict', detail='备份之后这里又被改过（或备份未封存），需选择跳过或覆盖')
@@ -294,28 +307,16 @@ def plan_restore(bid: str, indexes: Optional[list[int]] = None, root=None, roots
     return plan
 
 
-def _remove(path: str) -> None:
-    if os.path.islink(path) or os.path.isfile(path):
-        os.unlink(path)
-    elif os.path.isdir(path):
-        shutil.rmtree(path)
-
-
 def _extract(zf: zipfile.ZipFile, member: str, dest: str, mode: Optional[int]) -> None:
     os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
-    tmp = dest + '.restore-tmp'
-    with zf.open(member) as src, open(tmp, 'wb') as out:
+    with zf.open(member) as src, open(dest, 'xb') as out:
         shutil.copyfileobj(src, out)
     if mode is not None:
-        os.chmod(tmp, mode)
-    os.replace(tmp, dest)
+        os.chmod(dest, mode)
 
 
-def _restore_entry(zf: zipfile.ZipFile, it: dict[str, Any]) -> None:
-    path = it['path']
+def _unpack_entry(zf: zipfile.ZipFile, it: dict[str, Any], path: str) -> None:
     i = it['index']
-    _remove(path)
-    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
     if it['kind'] == 'symlink':
         os.symlink(it['link_target'], path)
     elif it['kind'] == 'file':
@@ -338,12 +339,42 @@ def _restore_entry(zf: zipfile.ZipFile, it: dict[str, Any]) -> None:
         if it.get('mode') is not None:
             os.chmod(path, it['mode'])
     got = snapshot(path)
-    if got['sha256'] != it['sha256']:
+    if _revision(got) != _revision(it):
         raise BackupError(f'恢复后校验不一致：{path}')
 
 
+def _restore_entry(zf: zipfile.ZipFile, it: dict[str, Any], revision: str) -> None:
+    path = it['path']
+    parent = os.path.dirname(path) or '.'
+    os.makedirs(parent, exist_ok=True)
+    stage = tempfile.mkdtemp(prefix='.lynx-restore-', dir=parent)
+    new = os.path.join(stage, 'new')
+    old = os.path.join(stage, 'old')
+    preserve = False
+    try:
+        _unpack_entry(zf, it, new)
+        if _revision(snapshot(path)) != revision:
+            raise BackupError('恢复过程中目标发生变化，请重新预览')
+        if os.path.lexists(path):
+            os.replace(path, old)
+        try:
+            os.replace(new, path)
+        except BaseException:
+            if os.path.lexists(old):
+                preserve = True
+                try:
+                    os.replace(old, path)
+                except OSError as error:
+                    raise BackupError(f'无法撤回，原内容保留在 {old}') from error
+                preserve = False
+            raise
+    finally:
+        if not preserve:
+            shutil.rmtree(stage, ignore_errors=True)
+
+
 def restore(bid: str, indexes: Optional[list[int]] = None, dry_run: bool = True, on_conflict: str = 'skip',
-            root=None, roots: Optional[list[str]] = None) -> dict[str, Any]:
+            root=None, roots: Optional[list[str]] = None, approvals: Optional[dict[str, str]] = None) -> dict[str, Any]:
     '''恢复备份包。dry_run 默认 True；真正恢复前先把当前状态打成 pre-restore 包。'''
     if on_conflict not in ('skip', 'overwrite'):
         raise BackupError('on_conflict 只能是 skip 或 overwrite')
@@ -354,7 +385,19 @@ def restore(bid: str, indexes: Optional[list[int]] = None, dry_run: bool = True,
     zp = _zip_path(bid, root)
     manifest = verify_backup(zp)
     by_index = {it['index']: it for it in manifest['entries']}
-    todo = [p for p in plan if p['status'] == 'ready' or (p['status'] == 'conflict' and on_conflict == 'overwrite')]
+    todo = []
+    for row in plan:
+        if row['status'] not in ('ready', 'conflict'):
+            continue
+        if approvals is not None:
+            approved = approvals.get(str(row['index']))
+            if approved != row['revision']:
+                if approved:
+                    row.update(status='conflict', detail='预览后目标已变化，请重新确认')
+                continue
+        elif row['status'] == 'conflict' and on_conflict != 'overwrite':
+            continue
+        todo.append(row)
     existing = [{'path': p['path'], 'action': 'restore', 'skill_id': p['skill_id']}
                 for p in todo if snapshot(p['path'])['kind'] != 'missing']
     pre = create_backup('pre-restore', existing, root) if existing else None
@@ -365,49 +408,62 @@ def restore(bid: str, indexes: Optional[list[int]] = None, dry_run: bool = True,
                 p['applied'] = False
                 continue
             try:
-                _restore_entry(zf, by_index[p['index']])
+                _restore_entry(zf, by_index[p['index']], p['revision'])
                 p['applied'] = True
                 p['status'] = 'restored'
-            except (BackupError, OSError) as e:
+                p['detail'] = '已恢复'
+            except (BackupError, OSError, zipfile.BadZipFile) as e:
                 p['applied'] = False
                 p['status'] = 'failed'
                 p['detail'] = f'恢复失败：{e}'
     if pre is not None:
         seal(pre)
     meta = _read_meta(zp)
-    if any(p.get('applied') for p in plan):
+    if len(plan) == len(by_index) and all(p['status'] in ('restored', 'unchanged') for p in plan):
         meta['restored_at'] = time.time()
+        _write_meta(zp, meta)
+    elif meta.get('restored_at') and todo:
+        meta['restored_at'] = None
         _write_meta(zp, meta)
     return {'dry_run': False, 'pre_restore_backup': pre.stem if pre else None, 'results': plan}
 
 
 # ---------- 列表与保留策略 ----------
 
-def list_backups(root=None, now: Optional[float] = None) -> dict[str, Any]:
-    '''列出所有包（新的在前），加载时校验哈希；只给出「建议清理」，不删除任何东西。'''
+def list_backups(root=None, now: Optional[float] = None, verify: bool = True) -> dict[str, Any]:
+    '''列出所有包。verify=False 只读清单，标记 pending，完整校验后再给出清理建议。'''
     base = _root(root)
     now = time.time() if now is None else now
     rows = []
     if base.is_dir():
         for zp in base.glob('*.zip'):
             meta = _read_meta(zp)
-            size = zp.stat().st_size
-            row = {'id': zp.stem, 'size': size, 'pinned': bool(meta.get('pinned')), 'created': zp.stat().st_mtime,
+            try:
+                stat = zp.stat()
+            except FileNotFoundError:
+                continue
+            row = {'id': zp.stem, 'size': stat.st_size, 'pinned': bool(meta.get('pinned')), 'created': stat.st_mtime,
                    'op': None, 'entries': 0, 'skills': 0, 'security': False, 'error': None}
             try:
-                m = verify_backup(zp)
+                if verify:
+                    m = verify_backup(zp)
+                else:
+                    with zipfile.ZipFile(zp) as archive:
+                        m = json.loads(archive.read(MANIFEST))
                 row.update(op=m.get('op'), created=m.get('created', row['created']), entries=len(m['entries']),
                            skills=len({e.get('skill_id') for e in m['entries'] if e.get('skill_id')}),
                            security=bool(m.get('security')))
                 row['status'] = 'restored' if meta.get('restored_at') else 'ok'
-            except BackupError as e:
+                if not verify:
+                    row['status'] = 'pending'
+            except (BackupError, zipfile.BadZipFile, KeyError, ValueError, TypeError, AttributeError, OSError) as e:
                 row.update(status='corrupt', error=str(e))
             row['restored_at'] = meta.get('restored_at')
             rows.append(row)
     rows.sort(key=lambda r: r['created'], reverse=True)
     for rank, r in enumerate(rows):
         r['suggest_cleanup'] = None
-        if r['pinned']:
+        if r['pinned'] or r['status'] == 'pending':
             continue
         if r['status'] == 'restored' and r['restored_at'] and now - r['restored_at'] > RESTORED_KEEP_DAYS * _DAY:
             r['suggest_cleanup'] = 'restored'

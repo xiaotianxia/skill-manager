@@ -209,9 +209,10 @@ def scan_skill_dir(
         real = os.path.realpath(entry)
         rel = os.path.relpath(str(entry), str(dir_path))   # 平铺目录下等于目录名；分类子目录下带上子路径，保证 id 唯一
         if real in seen:
-            if str(entry) not in seen[real].aliases:
+            if str(entry) != seen[real].path and str(entry) not in seen[real].aliases:
                 seen[real].aliases.append(str(entry))
-                seen[real].alias_entries.append({"path": str(entry), "source": source})
+                seen[real].alias_entries.append({"path": str(entry), "source": source, "agent": agent,
+                                                 "scope": scope, "id": f"{source}:{rel}", "link": entry.is_symlink()})
             continue
 
         load_error: Optional[str] = None

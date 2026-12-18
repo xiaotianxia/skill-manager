@@ -4,7 +4,7 @@
 - plan_merge 只读，返回候选组；只扫 user/project 两层，plugin/builtin/runtime 不在扫描范围内
 - apply_merge 先 create_backup 打包所有可写副本，校验通过才动手；每个副本改名 .lynx-bak → 建软链 → 复验；任何一步失败，整组已经改掉的副本按逆序撤回
 - 目标 hub 必须是中立目录：拒绝 .app 内路径与引擎数据目录（~/.skill-manager）
-- 只动 user / project 层；内容不同的同名 skill 不会进候选（交给 same-name 规则处理）
+- 只动 user / project 层；候选按完整目录分组，存在差异时由用户选择保留版本
 
 性能说明：候选发现只扫 WRITABLE_SCOPES（不扫只读来源；之前的全量扫描在几千个
 skill 的机器上单次扫描要 10+ 秒——绝大部分耗时在 scan_sources() 逐个解析 SKILL.md，真正算
@@ -14,7 +14,6 @@ plan_merge 不重新扫描，直接复用上次结果——打开向导/切换�
 '''
 from __future__ import annotations
 
-import hashlib
 import os
 import re
 import shutil
@@ -23,7 +22,7 @@ from typing import Any, Optional
 
 from . import backup as bk, config
 from .engine import build_sources_from_discovery
-from .installs import merge_installs
+from .installs import conflicting_variants, digest as _digest, directory_tree as _tree, locations
 from .scanner import scan_sources
 
 # 只扫 user/project 两层：其余（plugin/builtin/runtime）是只读的，不进收拢范围。
@@ -41,14 +40,6 @@ class HubError(Exception):
 
 
 # ---------- 候选发现 ----------
-
-def _sha_skillmd(path: str) -> str:
-    try:
-        with open(os.path.join(path, 'SKILL.md'), 'rb') as f:
-            return hashlib.sha1(f.read()).hexdigest()
-    except OSError:
-        return 'unreadable:' + path
-
 
 def _version(path: str) -> str:
     '''SKILL.md frontmatter 里声明的 version（原样字符串）；没写或读不到就是空串。'''
@@ -79,7 +70,7 @@ def _mark_recommended(groups: list[dict[str, Any]]) -> None:
     for g in groups:
         g['recommended'] = False
         g['reason'] = ''
-        if g['conflict']:
+        if g['conflict'] and 'SKILL.md' in g['differences']:
             by.setdefault(g['name'], []).append(g)
     for vs in by.values():
         keys = [_vkey(g['version']) for g in vs]
@@ -110,13 +101,12 @@ def invalidate_derive_cache() -> None:
 
 
 def _derive(force: bool = False) -> list:
-    '''全范围发现 + 同内容归并，返回带 installs 的 skill 列表。_DERIVE_TTL 秒内命中缓存直接返回。'''
+    '''保留原始安装位置，按名称分组后再比较目录。'''
     now = time.time()
     if not force and _derive_cache['skills'] is not None and now - _derive_cache['at'] < _DERIVE_TTL:
         return _derive_cache['skills']
     sources, meta = build_sources_from_discovery(WRITABLE_SCOPES)
     skills = scan_sources(sources, meta)
-    skills = merge_installs(skills)
     _derive_cache['skills'] = skills
     _derive_cache['at'] = now
     return skills
@@ -126,7 +116,7 @@ def install_paths() -> set[str]:
     '''候选发现看到过的所有安装位置，给「打开安装位置」当白名单。
     有缓存就直接用，过期了也用：用户点的是界面上已经列出来的位置，不值得为此再全量扫一遍（10+ 秒）。'''
     skills = _derive_cache['skills'] if _derive_cache['skills'] is not None else _derive()
-    return {i['path'] for s in skills for i in (s.installs or []) if i.get('path')}
+    return {entry['path'] for entries in _by_name(skills).values() for entry in entries}
 
 
 def _safe_name(name: Any) -> bool:
@@ -138,36 +128,49 @@ def _safe_name(name: Any) -> bool:
     return os.path.basename(name) == name
 
 
+def _by_name(skills) -> dict[str, list]:
+    by_name: dict[str, dict] = {}
+    for skill in skills:
+        if skill.link_broken or not _safe_name(skill.name):
+            continue
+        for entry in locations(skill):
+            if _writable(entry):
+                by_name.setdefault(skill.name, {})[entry['path']] = entry
+    return {name: list(entries.values()) for name, entries in by_name.items() if len(entries) > 1}
+
+
 def _groups(skills, hub: str) -> list[dict[str, Any]]:
-    '''从已归并的 skill 列表里挑出可收拢的候选组（>=2 处可写）。'''
     groups: list[dict[str, Any]] = []
-    for s in skills:
-        insts = s.installs or []
-        if len(insts) < 2:
+    for name, entries in _by_name(skills).items():
+        versions: dict[str, list] = {}
+        trees: dict[str, dict] = {}
+        hashes: dict[str, str] = {}
+        try:
+            for entry in entries:
+                real = os.path.realpath(entry['path'])
+                if real not in hashes:
+                    tree = _tree(real)
+                    hashes[real] = _digest(tree)
+                    trees[hashes[real]] = tree
+                digest = hashes[real]
+                versions.setdefault(digest, []).append({**entry, 'real': real, 'digest': digest})
+        except (bk.BackupError, OSError):
             continue
-        writable = [i for i in insts if _writable(i)]
-        if len(writable) < 2:                       # 至少要两处可写，才有「收拢到一处」的意义
-            continue
-        if not _safe_name(s.name):                  # name 能跳出 hub 的不进候选
-            continue
-        canonical = next((i for i in writable if config.is_under(i['path'], hub)), writable[0])
-        groups.append({
-            'name': s.name,
-            'content_hash': _sha_skillmd(canonical['path']),
-            'mtime': _mtime(canonical['path']),
-            'version': _version(canonical['path']),
-            'writable': writable,
-            'canonical': canonical['path'],
-            'target': os.path.join(hub, s.name),
-        })
-    # 同名但内容不同的候选组会抢同一个目标目录（hub/name）：不能一起收拢，必须由用户选一个版本保留（见 _resolve_conflict）。
-    # id 是组的唯一标识：无冲突时就是 skill 名，有冲突时附上内容 hash 前 8 位。
-    count: dict[str, int] = {}
-    for g in groups:
-        count[g['name']] = count.get(g['name'], 0) + 1
-    for g in groups:
-        g['conflict'] = count[g['name']] > 1
-        g['id'] = g['name'] + '@' + g['content_hash'][:8] if g['conflict'] else g['name']
+        conflicts = conflicting_variants(versions)
+        paths = {path for digest in versions for path in trees[digest]}
+        differences = sorted(path for path in paths if len({trees[key].get(path) for key in versions}) > 1)
+        target = os.path.join(hub, name)
+        for digest, members in versions.items():
+            canonical = next((entry['path'] for entry in members if entry['path'] == target), members[0]['path'])
+            groups.append({
+                'name': name, 'content_hash': digest, 'differences': differences,
+                'files': {path: trees[digest].get(path) for path in differences},
+                'shared': len(hashes) == 1, 'call_conflict': digest in conflicts,
+                'conflict': len(versions) > 1,
+                'id': name + '@' + digest[:8] if len(versions) > 1 else name,
+                'mtime': _mtime(canonical), 'version': _version(canonical),
+                'writable': members, 'canonical': canonical, 'target': target,
+            })
     _mark_recommended(groups)
     groups.sort(key=lambda g: (-len(g['writable']), g['name'], g['content_hash']))
     return groups
@@ -201,7 +204,7 @@ def _copy_verify(src: str, dst: str, expected_sha: str) -> None:
     tmp = config.lynx_temp_path(dst, 'copy')
     try:
         shutil.copytree(src, tmp, symlinks=True)
-        if _sha_skillmd(tmp) != expected_sha:
+        if _digest(_tree(tmp)) != expected_sha:
             raise HubError(f'复制后内容校验不一致：{dst}')
         os.rename(tmp, dst)
     except BaseException:
@@ -247,7 +250,7 @@ def _undo(swapped: list[tuple[str, str, str]], made_target: Optional[str]) -> li
         try:
             if os.path.islink(path):
                 os.unlink(path)
-            if kind == 'dir':
+            if kind in ('dir', 'moved'):
                 os.replace(saved, path)
             else:
                 os.symlink(saved, path)
@@ -269,34 +272,56 @@ def _resolve_conflict(g: dict[str, Any], groups: list[dict[str, Any]]) -> dict[s
     return merged
 
 
-def apply_merge(names: list[str], hub: Optional[str] = None, dry_run: bool = True) -> dict[str, Any]:
-    '''对选定组执行收拢。names 是组 id 列表（无同名冲突时就是 skill 名）；dry_run=True 只给计划。同名不同内容的组会被跳过。'''
+def apply_merge(names: list[str], hub: Optional[str] = None, dry_run: bool = True,
+                revision: Optional[str] = None, disable_others: Optional[dict[str, str]] = None) -> dict[str, Any]:
+    '''预检与执行共用同一份计划，执行时核对预检版本。'''
     if not names:
         raise HubError('没有选择要收拢的组')
     hub = _validate_hub(hub)
+    if not dry_run:
+        invalidate_derive_cache()
     plan = plan_merge(hub)
+    keepers = disable_others or {}
+    if keepers and not dry_run and not revision:
+        raise HubError('停用副本需要先预检')
+    if not set(keepers).issubset(names):
+        raise HubError('停用范围与选中组不一致')
+    if len(set(names)) != len(names):
+        raise HubError('收拢组重复，请重新选择')
     by_id = {g['id']: g for g in plan['groups']}
+    if len(by_id) != len(plan['groups']):
+        raise HubError('安装组标识重复，请检查技能名称')
     unknown = [n for n in names if n not in by_id]
     if unknown:
         raise HubError('找不到这些组（可能已收拢或内容变了）：' + '、'.join(unknown))
     picked: set[str] = set()
     for n in names:
+        if by_id[n]['shared']:
+            raise HubError('这些入口已经共享同一份技能：' + by_id[n]['name'])
+        if n in keepers and keepers[n] not in {item['path'] for item in by_id[n]['writable']}:
+            raise HubError('请在选中的版本内指定要保留的安装位置')
         if by_id[n]['conflict']:
             if by_id[n]['name'] in picked:
                 raise HubError('同名技能只能选一个版本保留：' + by_id[n]['name'])
             picked.add(by_id[n]['name'])
 
+    chosen = [_resolve_conflict(by_id[key], plan['groups']) if by_id[key]['conflict'] else by_id[key] for key in names]
+    for group in chosen:
+        if group['id'] in keepers:
+            group['keep_only'] = keepers[group['id']]
+    preview = [_apply_group(group, hub, True) for group in chosen]
+    current = _digest([os.path.realpath(hub), chosen, preview])
+    if dry_run:
+        return {'dry_run': True, 'hub': hub, 'results': preview, 'revision': current, 'backups': []}
+    if revision is not None and revision != current:
+        raise HubError('预检后安装内容或目标位置已变化，请重新预检')
     results: list[dict[str, Any]] = []
     backup_stems: list[str] = []
-    for n in names:
-        g = by_id[n]
-        if g['conflict']:
-            g = _resolve_conflict(g, plan['groups'])
-        results.append(_apply_group(g, hub, dry_run))
-        if dry_run is False and results[-1].get('backup'):
+    for group, row in zip(chosen, preview):
+        results.append(_apply_group(group, hub, False) if row['status'] == 'planned' else row)
+        if results[-1].get('backup'):
             backup_stems.append(results[-1]['backup'])
-    if dry_run is False:
-        invalidate_derive_cache()                   # 写盘后强制下次重新扫描，拿到最新磁盘状态
+    invalidate_derive_cache()
     return {'dry_run': dry_run, 'hub': hub, 'results': results, 'backups': backup_stems}
 
 
@@ -308,44 +333,65 @@ def _apply_group(g: dict[str, Any], hub: str, dry_run: bool) -> dict[str, Any]:
     target = g['target']
     target_real = os.path.realpath(target)
 
-    # 去重（多个路径可能指向同一真实目录），保持代表优先的排序
+    # 父目录别名只动一次，末级软链则是独立入口。
     seen: set[str] = set()
     uniq: list[dict[str, Any]] = []
     for c in g['writable']:
-        r = os.path.realpath(c['path'])
+        r = os.path.join(os.path.realpath(os.path.dirname(c['path'])), os.path.basename(c['path']))
         if r in seen:
             continue
         seen.add(r)
         uniq.append(c)
 
-    at_target = [c for c in uniq if os.path.realpath(c['path']) == target_real]
+    keeper = g.get('keep_only')
+    if keeper:
+        at_target = [entry for entry in uniq if entry['path'] == keeper]
+    else:
+        at_target = [entry for entry in uniq if entry['real'] == target_real]
     source = at_target[0]['path'] if at_target else uniq[0]['path']
     to_link = [c for c in uniq if c not in at_target]
 
     skip_reason = None
     # 写盘前再核对一次：目标必须正好是 hub 下的一层目录，不能借 name 或软链跳到别处
-    if not _safe_name(name) or os.path.realpath(os.path.dirname(target)) != os.path.realpath(hub):
+    if keeper:
+        if not at_target or not to_link or any(config.is_under(os.path.realpath(keeper), entry['path']) for entry in to_link):
+            skip_reason = '所选位置依赖将停用的副本，请保留真实目录'
+    elif not _safe_name(name) or os.path.realpath(os.path.dirname(target)) != os.path.realpath(hub):
         skip_reason = f'目标位置不在收拢目录里，已拒绝：{target}'
     elif target_real in {os.path.realpath(p) for p in g.get('overwrite', [])}:
         skip_reason = f'目标位置现在放的是要被覆盖的另一个版本：{target}。请改选该版本保留，或换一个收拢目录'
     elif not at_target and os.path.lexists(target):
         skip_reason = f'目标位置已有内容（不是本组副本）：{target}'
+    elif any(config.is_under(target_real, os.path.realpath(entry['path'])) for entry in to_link):
+        skip_reason = '目标目录不能位于即将被替换的副本内'
+    if any(config.allowed_reason(os.path.dirname(entry['path'])) or
+           config.protect_reason_for_path(os.path.realpath(os.path.dirname(entry['path']))) for entry in to_link):
+        skip_reason = '安装位置位于受保护范围内'
+    if any(config.is_under(other['path'], entry['path']) for entry in to_link for other in uniq if other != entry):
+        skip_reason = '安装位置相互嵌套，无法单独处理'
 
     if dry_run:
         status = 'skipped' if skip_reason else 'planned'
+        if keeper:
+            return {'name': name, 'status': status, 'source': keeper, 'links': 0, 'action': 'disable',
+                    'disable_paths': [entry['path'] for entry in to_link], 'differences': g['differences'],
+                    'detail': skip_reason or f'保留 {keeper}，备份并停用其他 {len(to_link)} 处入口'}
         ow = len(g.get('overwrite', []))
         detail = skip_reason or (f'将保留 {source} 并收拢到 {target}，其余 {len(to_link)} 处改为软链'
                                  + (f'，其中覆盖其他版本 {ow} 处' if ow else ''))
-        return {'name': name, 'status': status, 'detail': detail, 'links': 0 if skip_reason else len(to_link)}
+        return {'name': name, 'status': status, 'detail': detail, 'links': 0 if skip_reason else len(to_link),
+                'source': source, 'target': target, 'link_paths': [entry['path'] for entry in to_link], 'action': 'share',
+                'overwrite': g.get('overwrite', []), 'differences': g['differences']}
 
     if skip_reason:
         return {'name': name, 'status': 'skipped', 'detail': skip_reason, 'links': 0}
 
     # 先打包所有可写副本（目录和软链都能快照），校验通过才动手
-    entries = [{'path': c['path'], 'action': OP, 'skill_id': c['id']} for c in uniq]
+    operation = 'disable-skill' if keeper else OP
+    entries = [{'path': entry['path'], 'action': operation, 'skill_id': entry['id']} for entry in to_link]
     try:
-        backup = bk.create_backup(OP, entries)
-    except bk.BackupError as e:
+        backup = bk.create_backup(operation, entries)
+    except (bk.BackupError, OSError) as e:
         return {'name': name, 'status': 'failed', 'detail': f'备份失败，已放弃：{e}', 'links': 0}
     # 动手前就置顶：之后不管成功、失败还是进程被杀，原内容所在的这个包都不会被列进「建议清理」
     try:
@@ -356,13 +402,23 @@ def _apply_group(g: dict[str, Any], hub: str, dry_run: bool) -> dict[str, Any]:
     swapped: list[tuple[str, str, str]] = []
     made_target: Optional[str] = None
     try:
+        for entry in uniq:
+            path = entry['path']
+            if os.path.realpath(path) != entry['real'] or _digest(_tree(path)) != entry['digest']:
+                raise HubError(f'副本已变化，请重新预检：{path}')
         if not at_target:
             _copy_verify(source, target, g['content_hash'])
             made_target = target
         for c in to_link:
-            kind, saved = _replace_with_symlink(c['path'], target_real)
+            if keeper:
+                kind, saved = 'moved', config.lynx_temp_path(c['path'], 'bak')
+                os.replace(c['path'], saved)
+            else:
+                kind, saved = _replace_with_symlink(c['path'], target_real)
             swapped.append((c['path'], kind, saved))
-    except (HubError, OSError) as e:
+        if keeper and _digest(_tree(keeper)) != g['content_hash']:
+            raise HubError('保留版本已变化')
+    except (HubError, bk.BackupError, OSError) as e:
         left = _undo(swapped, made_target)
         if left:
             detail = f'收拢失败：{e}。有 {len(left)} 处没能撤回（' + '、'.join(left) + '），原内容在备份里，可以恢复'
@@ -372,12 +428,17 @@ def _apply_group(g: dict[str, Any], hub: str, dry_run: bool) -> dict[str, Any]:
 
     # 整组都成功才清掉改名留下的 .bak（内容已在备份包里）
     for _path, kind, saved in swapped:
-        if kind == 'dir':
+        if kind == 'moved' and os.path.islink(saved):
+            bk._unlink_quiet(saved)
+        elif kind in ('dir', 'moved'):
             shutil.rmtree(saved, ignore_errors=True)
     try:
         bk.seal(backup)
     except (bk.BackupError, OSError):
         pass  # 封存只记录改动后的状态，失败不影响已经完成的收拢
+    if keeper:
+        return {'name': name, 'status': 'done', 'action': 'disable', 'links': 0, 'disabled': len(to_link),
+                'detail': f'已保留 {keeper}，停用 {len(to_link)} 处入口', 'backup': backup.stem}
     ow = len(g.get('overwrite', []))
     return {'name': name, 'status': 'done',
             'detail': f'已收拢到 {target}，建立 {len(to_link)} 条软链' + (f'，其中覆盖其他版本 {ow} 处（原内容在备份里）' if ow else ''),

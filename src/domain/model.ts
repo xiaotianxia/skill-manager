@@ -2,6 +2,7 @@ import type { ScanCapabilities, ScanResult } from "../api/types";
 import { KINDS, KIND_TONE, RULE_KIND, SECURITY_KINDS, SEVERITY_RANK, type Kind, type Tone } from "./kinds";
 import { buildTrend, scoreSigs, sigsOfScan, type Breakdown, type HealthTrend } from "./health";
 import { buildPlans, type WizardPlan } from "./plans";
+import { installationCount } from "./installations";
 
 /** 把引擎的扫描结果整理成界面直接可用的视图模型。纯函数，不碰 DOM。 */
 
@@ -120,6 +121,8 @@ export interface IgnoredView {
 }
 
 export interface Model {
+  installationCount: number;
+  scannedAt?: number;
   skills: SkillView[];
   categories: Category[];
   kinds: KindSummary[];
@@ -276,6 +279,8 @@ export function buildModel(scan: ScanResult): Model {
 
 
   return {
+    installationCount: installationCount(scan.skills, new Set(issues.filter((issue) => issue.rule === 'broken-symlink').flatMap((issue) => issue.skill_ids))),
+    scannedAt: scan.scanned_at,
     skills,
     categories,
     kinds,

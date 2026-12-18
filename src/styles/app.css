@@ -628,17 +628,14 @@ body{background:var(--bg)!important}
 .scan-ov-face [data-nose]{fill:var(--ink);stroke:var(--ink)}
 .scan-ov-face polygon[fill=none]{stroke:var(--ink)}
 
-/* ===== 固定高度看板：外部不滚动，窗口小于基准尺寸时整体等比缩小 ===== */
-html,body{height:100%;overflow:hidden}
-.fit-stage{position:fixed;inset:0;overflow:hidden}
-.fit-inner{transform-origin:0 0}
+html,body,#root{height:100%;overflow:hidden}
 .shell{height:100%;display:flex;flex-direction:column;padding-bottom:20px}
 .shell>main{flex:1 1 0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;padding-bottom:8px}
-.shell>main.fit{overflow:hidden;padding-bottom:0}
+.shell>main.fit{padding-bottom:0}
 
 /* 总览：三行网格，最后一行吃掉剩余高度；三张列表卡在格子里内部滚动 */
 #v-dash.view.on{height:100%}
-#v-dash .bento{height:100%;grid-template-rows:auto auto minmax(0,1fr)}
+#v-dash .bento{height:100%;grid-template-columns:repeat(12,minmax(0,1fr));grid-template-rows:max-content max-content minmax(224px,1fr)}
 .fillc{display:flex;flex-direction:column;min-height:0;overflow:hidden}
 #v-dash .fillc .dgs{flex:1 1 0;min-height:0;max-height:none}
 #v-dash .fillc .ilist{flex:1 1 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;gap:6px;margin-top:10px;align-content:start}
@@ -787,8 +784,12 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .hm-ct span{font-size:11.5px;color:var(--ink2)}
 .hm-conf .dv{display:flex;align-items:baseline;gap:8px;font:500 11.5px var(--fm);padding:5px 10px;background:var(--slate-s);word-break:break-all}
 .hm-conf .dv i{flex:none;font-style:normal;font-weight:700}
-.hm-conf .dv b{flex:none;font-weight:600}
-.hm-conf .dv span{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hm-conf .dv b{flex:1;min-width:0;font-weight:600;overflow-wrap:anywhere}
+.hm-conf .dv span{color:var(--ink2);max-width:36%;word-break:normal}
+.hm-diffs,.fix-warning,.fix-details{font-size:13px;line-height:1.5;overflow-wrap:anywhere;margin:8px 0}
+.hm-diffs,.fix-warning,.wdone .fix-warning{color:var(--del-t)}
+.fix-details{text-align:left}
+.fix-details summary{cursor:pointer}
 .hm-conf .dv.del{background:color-mix(in srgb,#C0392B 12%,transparent);color:#B3261C}
 .hm-conf .dv.del span{color:inherit;opacity:.75}
 .hm-conf .dv.add{background:var(--mint-s);color:#0A8F6C}
@@ -917,7 +918,7 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 /* ===== macOS：去掉原生标题栏，顶栏 52px 顶到窗口上沿，红绿灯在顶栏中线（位置见 src-tauri/src/main.rs）。
    左侧 86px 给红绿灯让位；全屏时红绿灯隐藏，留白收回。Windows / Linux 没有 data-chrome，样式不变 ===== */
 @media(min-width:901px){
-[data-chrome=overlay] .top{height:52px;flex-wrap:nowrap;margin:-14px -28px 0;padding:0 18px 0 calc(86px / var(--fit-s, 1))}
+[data-chrome=overlay] .top{height:52px;flex-wrap:nowrap;margin:-14px -28px 0;padding:0 18px 0 86px}
 [data-chrome=overlay][data-fs] .top{padding-left:28px}
 [data-chrome=overlay] .brand{gap:9px}
 [data-chrome=overlay] .brand img{width:30px;height:30px}
@@ -1114,6 +1115,7 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .hm-dot{flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink3);background:var(--paper)}
 .hm-cv.on .hm-dot{border-color:var(--c);background:var(--c);box-shadow:inset 0 0 0 3px var(--paper)}
 .hm-cv .hm-gi b{font:600 12.5px var(--fm)}
+.hm-source{font:12px var(--fm);overflow-wrap:anywhere;color:var(--ink2)}
 /* 搜索没有命中时，空状态盖在图谱区域中间 */
 .ugd-graph-wrap>.ugd-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0}
 /* 图谱详情卡片：跳到「待处理」的按钮 */
@@ -1128,3 +1130,65 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 
 /* 优先处理列表：悬浮高亮时左右留出内边距，文字不贴边 */
 .pr{padding-left:6px;padding-right:6px}
+#v-dash .hero-in{max-width:64%}
+#v-dash .k{min-height:76px}
+#v-dash .hero h1{font-size:32px;letter-spacing:0}
+@media(max-width:1099px){
+  #v-dash .hero h1{font-size:26px}
+  #v-dash .k{gap:8px;padding:12px;min-width:0}
+  #v-dash .k b{font-size:26px}
+  #v-dash .k span{white-space:normal}
+  #v-dash .hero .face{right:16px}
+}
+@media(max-width:900px){
+  [data-chrome=overlay]:not([data-fs]) .top{padding-left:86px}
+  .top{flex:none;gap:8px}
+  .seg button{padding:8px 10px}
+  .brand b,.hero .face{display:none}
+  #v-dash .hero-in{max-width:100%}
+  #v-dash .bento{height:auto;grid-template-rows:none;grid-auto-rows:auto}
+  #v-dash .fillc{height:320px;grid-column:span 12}
+  #v-dash .hero,#v-dash .health{padding:16px}
+  #v-dash .k{min-height:76px;flex-direction:row;align-items:center}
+}
+@media(max-width:700px){
+  .seg{order:3;flex-basis:100%;justify-content:center}
+  #v-dash .hero,#v-dash .health{grid-column:span 12}
+  #v-dash .k .ki{display:none}
+}
+
+#iss-hub .ch svg{transform:rotate(-90deg)}
+.hm-prin-d .hm-target{margin:0 12px 12px}
+.hm-filters,.hm-actions,.hm-tools{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.hm-filters button,.hm-actions button{font:600 12px var(--fb);color:var(--ink2);background:var(--paper);border:1px solid var(--line);padding:6px 9px;cursor:pointer}
+.hm-filters button[aria-pressed=true],.hm-actions button[aria-pressed=true]{background:var(--cs);border-color:var(--c);color:var(--ink)}
+.hm-actions button:disabled{opacity:.5;cursor:default}
+.hm-filters span{font:500 11px var(--fm);margin-left:3px}
+.hm-tools{margin:10px 0 12px;gap:12px}
+.hm-tools .hm-input{min-width:120px;flex:1;margin:0}
+.hm-tools .hm-all{margin:0}
+.hm-cs.selected{border-color:var(--c)}
+.hm-row{width:100%;display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:none;background:none;color:var(--ink2);font:500 12px var(--fb);text-align:left;cursor:pointer;padding:6px 5px 8px}
+.hm-row::before{content:'';width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);margin-right:3px}
+.hm-row[aria-expanded=true]::before{transform:rotate(45deg)}
+.hm-row b{flex:1 1 120px;color:var(--ink);font:600 13px var(--fm);overflow-wrap:anywhere}
+.hm-row:hover b{color:var(--c)}
+.hm-row strong{color:var(--del-t)}
+.hm-row em,.hm-version em{color:var(--ok-t);background:var(--mint-s);padding:2px 6px;font-style:normal}
+.hm-body{padding:8px 5px 5px;line-height:1.55;font-size:12px;color:var(--ink2);border-top:1px solid var(--line)}
+.hm-body p{margin:5px 0}
+.hm-compare{color:var(--ink);overflow-wrap:anywhere}
+.hm-compare summary{cursor:pointer;color:var(--c);font-weight:600}
+.hm-compare>div{margin:5px 0;padding:6px 9px;background:var(--slate-s)}
+.hm-body code{display:block;overflow-wrap:anywhere;font:500 11.5px/1.5 var(--fm);color:var(--ink2)}
+.hm-version{padding:6px 0}
+.hm-version b{color:var(--ink);font:600 12px var(--fm)}
+.hm-version>span,.hm-version em{margin-left:9px;font-size:11px}
+.hm-location,.hm-location label{display:flex;align-items:center;gap:9px}
+.hm-location{margin-top:4px;background:var(--slate-s);padding:5px 8px}
+.hm-location label{flex:1;min-width:0;cursor:pointer}
+.hm-location label span{min-width:0;overflow-wrap:anywhere}
+.hm-location input{margin:0;accent-color:var(--c)}
+.hm-actions{margin-top:8px}
+.hm-ignore{margin-top:10px}
+.hm-ignore summary{cursor:pointer}

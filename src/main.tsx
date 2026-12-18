@@ -18,10 +18,7 @@ if (!import.meta.env.DEV) {
   document.addEventListener('dragstart', stop);
   document.addEventListener('dragover', stop);
   document.addEventListener('drop', stop);
-  // Ctrl+滚轮、触控板捏合缩放
-  document.addEventListener('wheel', (e) => e.ctrlKey && e.preventDefault(), { passive: false });
-  document.addEventListener('gesturestart', stop);
-  const BLOCK_CTRL = new Set(['r', 'p', 'f', 'g', 's', 'u', 'o', 'l', 'd', 'j', 'h', '+', '=', '-', '_', '0']);
+  const BLOCK_CTRL = new Set(['r', 'p', 'f', 'g', 's', 'u', 'o', 'l', 'd', 'j', 'h']);
   document.addEventListener(
     'keydown',
     (e) => {

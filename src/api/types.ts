@@ -110,7 +110,7 @@ export interface ScanResult {
   history?: HealthSnapshot[];
   /** 标为「不是问题」的条目（已从 issues 里去掉） */
   ignored?: IgnoredEntry[];
-  /** 只有启动时读的缓存结果才有：那次扫描的时间（秒级时间戳） */
+  /** 全局扫描时间（秒级时间戳） */
   scanned_at?: number;
 }
 
@@ -126,6 +126,7 @@ export interface FixItem {
 export interface FixResult {
   dry_run: boolean;
   backup_dir: string | null;
+  backup_id: string | null;
   results: FixItem[];
   /** 真正写盘时带回：按修复结果就地更新后的扫描结果，界面直接用它刷新，不再全盘扫描 */
   scan?: ScanResult;
@@ -155,7 +156,7 @@ export interface BackupRow {
   skills: number;
   security: boolean;
   error: string | null;
-  status: 'ok' | 'restored' | 'corrupt';
+  status: 'ok' | 'restored' | 'corrupt' | 'pending';
   restored_at: number | null;
   suggest_cleanup: 'restored' | 'expired' | null;
 }
@@ -175,6 +176,7 @@ export interface RestoreItem {
   path: string;
   kind: string;
   status: RestoreStatus;
+  revision?: string;
   /** 机器可读的原因（如 target-missing：原位置已不存在），界面按它判断，不比对 detail 文案 */
   code?: string;
   detail: string;
@@ -197,6 +199,7 @@ export interface HubInstall {
   source: string;
   agent: string;
   scope: string;
+  link?: boolean;
 }
 
 export interface HubGroup {
@@ -206,6 +209,10 @@ export interface HubGroup {
   /** 和另一组同名但内容不同：不能一起收拢，要由用户选一个版本保留，其余版本被换成软链 */
   conflict: boolean;
   content_hash: string;
+  differences: string[];
+  files: Record<string, ['file', string, number] | ['link', string] | ['dir'] | null>;
+  shared: boolean;
+  call_conflict: boolean;
   /** 代表副本 SKILL.md 的最后修改时间（秒），用来提示哪个版本更新 */
   mtime: number;
   /** SKILL.md frontmatter 里的 version，没写就是空串 */
@@ -227,14 +234,23 @@ export interface HubPlan {
 
 export interface HubResultItem {
   name: string;
+  action?: 'share' | 'disable';
+  disabled?: number;
+  disable_paths?: string[];
   status: 'planned' | 'skipped' | 'done' | 'failed';
   detail: string;
   links: number;
   backup?: string;
+  source?: string;
+  target?: string;
+  link_paths?: string[];
+  overwrite?: string[];
+  differences?: string[];
 }
 
 export interface HubApplyResult {
   dry_run: boolean;
+  revision?: string;
   hub: string;
   results: HubResultItem[];
   backups: string[];

@@ -21,7 +21,6 @@ interface Props {
   onRun: (kind: Kind) => void;
   /** 多份安装收拢入口 */
   onHub: () => void;
-  /** 可收拢候选组数（install_count > 1 的 skill 数），>0 时显示入口卡 */
   hubCount: number;
   plans: Partial<Record<Kind, WizardPlan>>;
   skills: SkillView[];
@@ -31,15 +30,25 @@ interface Props {
   onRestoreIgnore: (keys: string[]) => void;
 }
 
-/** 治理页：按风险排序的问题类别，每类可展开查看处理步骤和涉及的 skill；「多份安装」不是风险，放在最后、默认收起 */
 export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, hubCount, plans, skills, onLocate, ignored, onRestoreIgnore }: Props) {
   const { lang, t } = useI18n();
-  const [hubOpen, setHubOpen] = useState(false);
   const [ignOpen, setIgnOpen] = useState(false);
   // 展开后卡片底部在可视区外时，自动往上滚一点，让用户看到内容已经展开
-  const hubRef = useRevealOnOpen<HTMLElement>(hubOpen);
   const ignRef = useRevealOnOpen<HTMLElement>(ignOpen);
   const total = kinds.reduce((n, k) => n + k.count, 0);
+  const conflicts = kinds.find((kind) => kind.kind === 'name')?.count ?? 0;
+  const installations = hubCount > 0 && (
+    <article key="name" className="iss t-lilac" id="iss-hub">
+      <button type="button" className="ih" onClick={onHub}>
+        <span className="in">{hubCount}</span>
+        <span className="it">
+          <b>{t('hm.card.t')}</b>
+          <em>{conflicts ? t('hm.conflicts', { n: conflicts }) : t('hm.card.d')}</em>
+        </span>
+        <span className="ch"><ChevronIcon /></span>
+      </button>
+    </article>
+  );
 
   // 进入治理页就预热一次收拢候选：引擎侧有短 TTL 缓存，真正点开向导时往往已经命中，
   // 不用再等一轮全量扫描。静默请求，失败也不提示——向导自己会重试并报错。
@@ -74,7 +83,7 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
         {ignored.length > 0 && <p>{t('gov.ign.lead', { n: ignored.length })}</p>}
       </div>
       {kinds.length === 0 && hubCount === 0 && <div className="empty">{t('gov.empty')}</div>}
-      {kinds.map((k, i) => (
+      {kinds.map((k, i) => k.kind === 'name' ? installations : (
         <IssueCard
           key={k.kind}
           kind={k.kind}
@@ -89,31 +98,7 @@ export function Governance({ kinds, active, openKinds, onToggle, onRun, onHub, h
           onLocate={onLocate}
         />
       ))}
-      {hubCount > 0 && (
-        <article ref={hubRef} className={`iss t-lilac${hubOpen ? ' open' : ''}`} id="iss-hub" style={cssVars({ '--i': kinds.length })}>
-          <button type="button" className="ih" aria-expanded={hubOpen} onClick={() => setHubOpen((o) => !o)}>
-            <span className="in">{hubCount}</span>
-            <span className="it">
-              <b>{t('hm.card.t')}</b>
-              <em>{t('hm.card.d')}</em>
-            </span>
-            <span className="ch">
-              <ChevronIcon />
-            </span>
-          </button>
-          <div className="ib">
-            <div className="ibi">
-              <div className="pad">
-                <div className="cta">
-                  <button type="button" className="b-p" onClick={onHub}>
-                    {t('hm.h')}
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </article>
-      )}
+      {!conflicts && installations}
       {ignored.length > 0 && (
         <article ref={ignRef} className={`iss t-slate${ignOpen ? ' open' : ''}`} id="iss-ign" style={cssVars({ '--i': kinds.length + 1 })}>
           <button type="button" className="ih" aria-expanded={ignOpen} onClick={() => setIgnOpen((o) => !o)}>

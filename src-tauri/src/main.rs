@@ -323,6 +323,7 @@ fn build_main_window(app: &AppHandle, hs: &Handshake) -> tauri::Result<()> {
         .title("Lynx")
         .inner_size(1200.0, 780.0)
         .min_inner_size(960.0, 640.0)
+        .zoom_hotkeys_enabled(true)
         .initialization_script(&runtime_js(hs));
     // macOS：标题栏透明叠在页面上、不显示标题，红绿灯挪到 52px 顶栏的中线（和 src/styles/app.css 末尾的 overlay 段对应）
     #[cfg(target_os = "macos")]
@@ -330,9 +331,8 @@ fn build_main_window(app: &AppHandle, hs: &Handshake) -> tauri::Result<()> {
         .title_bar_style(tauri::TitleBarStyle::Overlay)
         .hidden_title(true)
         .traffic_light_position(tauri::LogicalPosition::new(18.0, 26.0));
-    // 发布版关掉 WebView2（Edge）自带的快捷键、缩放热键和开发者工具；调试版保留
     #[cfg(not(debug_assertions))]
-    let win = win.browser_accelerator_keys(false).zoom_hotkeys_enabled(false).devtools(false);
+    let win = win.browser_accelerator_keys(false).devtools(false);
     win.build()?;
     Ok(())
 }

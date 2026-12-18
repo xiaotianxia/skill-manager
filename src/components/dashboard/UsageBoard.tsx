@@ -11,6 +11,7 @@ import { loadHubPlan } from '../../api/hubPlanCache';
 import { UsageGraphDrawer } from './UsageGraphDrawer';
 
 interface Props {
+  active: boolean;
   skills: SkillView[];
   priority: PriorityItem[];
   /** 正在悬浮的「优先处理」项（id）：与它有关的石头亮起 */
@@ -21,13 +22,6 @@ interface Props {
   onGoHub: (name: string) => void;
 }
 
-/** 画布宽度固定；填满卡片靠放大/缩小石头，而不是改画布宽度 */
-const WIDTH = 400;
-/** 石头缩放系数的范围：太小看不清，太大几块就占满 */
-const MIN_K = 0.6;
-const MAX_K = 2.4;
-/** 堆的高度略低于目标，免得比容器还高被整体缩小、两侧留白 */
-const FILL = 0.97;
 /** 窗口缩放停下多久后再重排（排一遍要几百毫秒） */
 const RELAYOUT_MS = 180;
 
@@ -56,7 +50,7 @@ interface Hover {
 }
 
 /** 使用情况：石堆。一块石头一个 skill，大小 = 近 30 天触发次数；悬浮看详情，与「优先处理」联动。 */
-export function UsageBoard({ skills, priority, activePriority, unusedN, onGoHub }: Props) {
+export function UsageBoard({ active, skills, priority, activePriority, unusedN, onGoHub }: Props) {
   const { lang, t } = useI18n();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<Hover | null>(null);
@@ -112,39 +106,33 @@ export function UsageBoard({ skills, priority, activePriority, unusedN, onGoHub 
     return () => ro.disconnect();
   }, [empty]);
 
-  // 布局要几百毫秒：放到下一个宏任务里算，先让页面其余部分画出来
-  const [done, setDone] = useState<{ src: typeof view; pile: Pile } | null>(null);
-  const hasPile = useRef(false);
-  // 后台预热收拢候选：点开「图谱」时直接用缓存，不必再等一轮全量扫描
-  useEffect(() => {
-    loadHubPlan().catch(() => undefined);
-  }, []);
+  const [done, setDone] = useState<{ src: typeof view; aspect?: number; pile: Pile } | null>(null);
 
   useEffect(() => {
-    // 还在等容器尺寸：先不排，免得首屏排两遍
-    if (aspect === undefined && !empty && typeof ResizeObserver !== 'undefined') return;
-    // 首次立刻排；之后多半是窗口在缩放，等停下来再排（期间沿用旧石堆）
-    const delay = hasPile.current ? RELAYOUT_MS : 0;
+    if (active) void loadHubPlan().catch(() => undefined);
+  }, [active, skills]);
+
+  useEffect(() => {
+    if (!active || empty || (done?.src === view && done.aspect === aspect)) return;
+    if (aspect === undefined && typeof ResizeObserver !== 'undefined') return;
+    let worker: Worker | undefined;
     const timer = window.setTimeout(() => {
-      const scaled = (k: number) => layoutPile(view.inputs.map((i) => ({ ...i, r: i.r * k })), WIDTH);
-      let pile = scaled(1);
-      if (aspect !== undefined && pile.height > 0) {
-        // 堆高 ∝ 石头尺寸的平方：按目标高度反推缩放系数，最多再排两遍逼近
-        const target = WIDTH * aspect * FILL;
-        let k = 1;
-        for (let i = 0; i < 2; i++) {
-          const next = Math.min(MAX_K, Math.max(MIN_K, k * Math.sqrt(target / pile.height)));
-          if (Math.abs(next - k) < 0.03) break;
-          k = next;
-          pile = scaled(k);
-        }
+      const fallback = () => setDone({ src: view, aspect, pile: layoutPile(view.inputs, 400) });
+      try {
+        worker = new Worker(new URL('./pile.worker.ts', import.meta.url), { type: 'module' });
+        worker.onmessage = (event: MessageEvent<Pile>) => setDone({ src: view, aspect, pile: event.data });
+        worker.onerror = fallback;
+        worker.postMessage({ inputs: view.inputs, aspect });
+      } catch {
+        fallback();
       }
-      hasPile.current = true;
-      setDone({ src: view, pile });
-    }, delay);
-    return () => window.clearTimeout(timer);
-  }, [view, aspect, empty]);
-  const pile = done && done.src === view ? done.pile : null;
+    }, done ? RELAYOUT_MS : 0);
+    return () => {
+      window.clearTimeout(timer);
+      worker?.terminate();
+    };
+  }, [active, view, aspect, empty, done]);
+  const pile = done?.src === view ? done.pile : null;
 
   const { up } = view;
   const sub = up.stones.length < up.total ? t('use.sub.part', { shown: up.stones.length, total: up.total }) : t('use.sub.all');

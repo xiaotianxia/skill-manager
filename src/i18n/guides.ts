@@ -183,25 +183,25 @@ export const GUIDES: Record<Kind, Record<Lang, Guide>> = {
   },
   name: {
     zh: {
-      title: `同名冲突`,
-      desc: `同一个名字有多份内容不同的 skill，调用可能落到错的那份`,
+      title: `调用冲突`,
+      desc: `同一应用的同一范围内有多份不同内容的同名技能，调用可能落到错的那份`,
       why: `版本不一 · 调错实现`,
       cta: `查看 {n} 组同名`,
       steps: [
         [`看清各份的区别`, `每组列出同名的各份及其版本和所在目录，版本不同的是「版本冲突」。`],
-        [`决定留哪一份`, `选「保留一份」后在下方点选要保留的那份，默认是推荐的那份；通常保留版本更新、来源可追溯的那份。`],
-        [`停用其余几份`, `其余几份会先备份再停用，可在备份里恢复。都有用时，改掉其中几份的名字。`],
+        [`选择处理方式`, `默认保持独立。选定要保留的版本和位置后，可以共享一份或停用其他安装。`],
+        [`检查预览`, `核对会受影响的应用和项目。确认后先备份再执行，可从备份恢复。`],
       ],
     },
     en: {
-      title: `Name clash`,
-      desc: `several different skills share one name, calls may hit the wrong one`,
+      title: `Call conflict`,
+      desc: `same-name copies differ within one app and scope. Calls may hit the wrong version`,
       why: `versions differ · wrong impl`,
       cta: `Review {n} groups`,
       steps: [
         [`Compare the copies`, `Each group lists every copy with its version and folder; differing versions are a version conflict.`],
-        [`Pick a keeper`, `Choose "Keep one", then click the copy to keep below (the recommended one is preselected). Usually the newer one with a traceable source.`],
-        [`Disable the rest`, `The others are backed up first, then disabled. Restore them any time. If all are needed, rename some.`],
+        [`Choose an action`, `Copies stay independent by default. Select a version and location to share one copy or disable the others.`],
+        [`Check the preview`, `Review affected apps and projects. Changes are backed up before execution and can be restored.`],
       ],
     },
   },

@@ -3,7 +3,6 @@ import { Dashboard } from './components/dashboard/Dashboard';
 import { useToast } from './components/common/Toast';
 import { Governance } from './components/governance/Governance';
 import { Inventory, type Filter as InvFilter } from './components/inventory/Inventory';
-import { FitStage } from './components/layout/FitStage';
 import { Header } from './components/layout/Header';
 import { UsagePanel } from './components/inventory/UsagePanel';
 import { CapPanel } from './components/inventory/CapPanel';
@@ -30,7 +29,7 @@ export default function App() {
   const { t } = useI18n();
   const toast = useToast();
   const { toggle: toggleTheme } = useTheme();
-  const { model, status, scanning, refresh, applyScan } = useScan();
+  const { model, status, scanning, background, refreshFailed, refresh, applyScan } = useScan();
 
   const [view, setView] = useState<View>('dash');
   // 只有打开应用时那一屏播入场动画；之后切换 tab（含从概览跳转）都不再播，避免视觉疲劳。
@@ -63,7 +62,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
+  const [hubFocus, setHubFocus] = useState<string | null>(null);
   const goIssue = useCallback((kind?: Kind) => {
+    if (kind === 'name') {
+      setView('gov');
+      setHubFocus(null);
+      setHubMergeOpen(true);
+      return;
+    }
     // 卡片本来收起：展开时 useRevealOnOpen 会滚到它，这里不再另滚一次，免得两段滚动互相抢
     const wasOpen = !!kind && openRef.current.has(kind);
     if (kind) setOpenKinds((prev) => new Set(prev).add(kind));
@@ -82,7 +88,6 @@ export default function App() {
   }, []);
 
   // 从图谱直接打开收拢向导，并滚到某个技能名
-  const [hubFocus, setHubFocus] = useState<string | null>(null);
   const goHub = useCallback((name: string) => {
     setView('gov');
     setHubFocus(name);
@@ -167,7 +172,6 @@ export default function App() {
 
   return (
     <>
-      <FitStage>
       <div className="shell">
         <Header
           view={view}
@@ -179,7 +183,7 @@ export default function App() {
         <main className={view === 'dash' ? 'fit' : undefined}>
           {model ? (
             <>
-              <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} onInventory={goInventory} onLocate={locate} onGoHub={goHub} />
+              <Dashboard model={model} active={view === 'dash'} scanning={scanning} refreshFailed={refreshFailed} onRescan={rescan} onGo={goIssue} onInventory={goInventory} onLocate={locate} onGoHub={goHub} />
               <Inventory
                 skills={model.skills}
                 categories={model.categories}
@@ -199,7 +203,7 @@ export default function App() {
                   setHubFocus(null);
                   setHubMergeOpen(true);
                 }}
-                hubCount={model.skills.filter((s) => s.installCount > 1).length}
+                hubCount={model.installationCount}
                 plans={model.plans}
                 skills={model.skills}
                 onLocate={locate}
@@ -215,7 +219,6 @@ export default function App() {
           )}
         </main>
       </div>
-      </FitStage>
       {wizard && (
         <Wizard plan={wizard.plan} count={wizard.count} onClose={() => setWizard(null)} onApplied={afterApply} />
       )}
@@ -225,6 +228,7 @@ export default function App() {
       {hubMergeOpen && (
         <HubMergeDrawer
           focus={hubFocus}
+          conflicts={model?.plans.name?.items}
           onClose={() => setHubMergeOpen(false)}
           onApplied={afterApply}
           onOpenBackups={() => {
@@ -234,7 +238,7 @@ export default function App() {
         />
       )}
       {/* 扫描时统一用全屏遮罩，启动时的首次扫描也一样 */}
-      {scanning && <ScanOverlay />}
+      {scanning && !background && <ScanOverlay />}
     </>
   );
 }
