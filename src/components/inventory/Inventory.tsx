@@ -20,6 +20,7 @@ interface Props {
   /** 从概览的指标卡跳进来时带的状态筛选；n 递增，同一个筛选再点一次也生效 */
   preset?: { filter: Filter; n: number } | null;
   onShowUsage: (skill: SkillView) => void;
+  onShowCaps: (skill: SkillView) => void;
 }
 
 /** 默认只展开最需要关注的两个分组：几百个分组全展开会一次挂上几千张卡片 */
@@ -31,7 +32,7 @@ function initialExpanded(skills: SkillView[], categories: Category[]): Set<strin
 }
 
 /** 总览页：搜索 + 状态筛选 + 按来源分组。分组默认只展开最需要关注的两个，卡片分页渲染。 */
-export function Inventory({ skills, categories, active, focus, preset, onShowUsage }: Props) {
+export function Inventory({ skills, categories, active, focus, preset, onShowUsage, onShowCaps }: Props) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [debounced, setDebounced] = useState('');
@@ -201,6 +202,7 @@ export function Inventory({ skills, categories, active, focus, preset, onShowUsa
             focusId={pendingFocus}
             onToggle={() => toggle(g.category.key)}
             onShowUsage={onShowUsage}
+            onShowCaps={onShowCaps}
           />
         ))
       )}

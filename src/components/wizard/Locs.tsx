@@ -6,7 +6,8 @@ import { useToast } from '../common/Toast';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-function FolderIcon() {
+/** 路径前的文件夹图标（描边款）。关系图谱 tooltip 里的打开按钮也用它，两处样式一致 */
+export function FolderIcon() {
   return (
     <svg className="wloc-i" viewBox="0 0 16 16" aria-hidden="true">
       <path

@@ -6,6 +6,7 @@ import { Inventory, type Filter as InvFilter } from './components/inventory/Inve
 import { FitStage } from './components/layout/FitStage';
 import { Header } from './components/layout/Header';
 import { UsagePanel } from './components/inventory/UsagePanel';
+import { CapPanel } from './components/inventory/CapPanel';
 import { ScanOverlay } from './components/common/ScanOverlay';
 import { Wizard } from './components/wizard/Wizard';
 import { BackupPanel } from './components/backup/BackupPanel';
@@ -48,6 +49,7 @@ export default function App() {
   openRef.current = openKinds;
   const [wizard, setWizard] = useState<OpenWizard | null>(null);
   const [usageSkill, setUsageSkill] = useState<SkillView | null>(null);
+  const [capSkill, setCapSkill] = useState<SkillView | null>(null);
   const [backupsOpen, setBackupsOpen] = useState(false);
   const [hubMergeOpen, setHubMergeOpen] = useState(false);
   // 跳到「全部技能」：定位某个 skill / 带上状态筛选。n 递增，同一个目标再点一次也会重新生效
@@ -77,6 +79,14 @@ export default function App() {
   const locate = useCallback((id: string) => {
     setView('inv');
     setInvFocus((prev) => ({ id, n: (prev?.n ?? 0) + 1 }));
+  }, []);
+
+  // 从图谱直接打开收拢向导，并滚到某个技能名
+  const [hubFocus, setHubFocus] = useState<string | null>(null);
+  const goHub = useCallback((name: string) => {
+    setView('gov');
+    setHubFocus(name);
+    setHubMergeOpen(true);
   }, []);
 
   const goInventory = useCallback(
@@ -169,7 +179,7 @@ export default function App() {
         <main className={view === 'dash' ? 'fit' : undefined}>
           {model ? (
             <>
-              <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} onInventory={goInventory} onLocate={locate} />
+              <Dashboard model={model} active={view === 'dash'} scanning={scanning} onRescan={rescan} onGo={goIssue} onInventory={goInventory} onLocate={locate} onGoHub={goHub} />
               <Inventory
                 skills={model.skills}
                 categories={model.categories}
@@ -177,6 +187,7 @@ export default function App() {
                 focus={invFocus}
                 preset={invPreset}
                 onShowUsage={setUsageSkill}
+                onShowCaps={setCapSkill}
               />
               <Governance
                 kinds={model.kinds}
@@ -184,7 +195,10 @@ export default function App() {
                 openKinds={openKinds}
                 onToggle={toggleKind}
                 onRun={runKind}
-                onHub={() => setHubMergeOpen(true)}
+                onHub={() => {
+                  setHubFocus(null);
+                  setHubMergeOpen(true);
+                }}
                 hubCount={model.skills.filter((s) => s.installCount > 1).length}
                 plans={model.plans}
                 skills={model.skills}
@@ -206,9 +220,11 @@ export default function App() {
         <Wizard plan={wizard.plan} count={wizard.count} onClose={() => setWizard(null)} onApplied={afterApply} />
       )}
       {usageSkill && <UsagePanel skill={usageSkill} onClose={() => setUsageSkill(null)} />}
+      {capSkill && <CapPanel skill={capSkill} onClose={() => setCapSkill(null)} />}
       {backupsOpen && <BackupPanel onClose={() => setBackupsOpen(false)} onRestored={afterApply} />}
       {hubMergeOpen && (
         <HubMergeDrawer
+          focus={hubFocus}
           onClose={() => setHubMergeOpen(false)}
           onApplied={afterApply}
           onOpenBackups={() => {

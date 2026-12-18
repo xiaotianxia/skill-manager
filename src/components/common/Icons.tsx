@@ -38,6 +38,11 @@ export const CheckIcon = () => (
     <path d="M5 12.5l4.5 4.5L19 7.5" />
   </Svg>
 );
+export const FolderIcon = () => (
+  <Svg width={2}>
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </Svg>
+);
 export const CloseIcon = () => (
   <Svg width={2.4}>
     <path d="M6 6l12 12M18 6L6 18" />

@@ -1,4 +1,4 @@
-import type { ScanResult } from "../api/types";
+import type { ScanCapabilities, ScanResult } from "../api/types";
 import { KINDS, KIND_TONE, RULE_KIND, SECURITY_KINDS, SEVERITY_RANK, type Kind, type Tone } from "./kinds";
 import { buildTrend, scoreSigs, sigsOfScan, type Breakdown, type HealthTrend } from "./health";
 import { buildPlans, type WizardPlan } from "./plans";
@@ -50,6 +50,10 @@ export interface SkillView {
   source: string;
   /** 同一内容被安装到的位置数（归并后） */
   installCount: number;
+  /** frontmatter 的 allowed-tools；null 表示没有声明 */
+  allowedTools?: string[] | null;
+  /** 能力清单；引擎没带回来时为 null */
+  caps?: ScanCapabilities | null;
   origin: SkillOrigin;
   usage: SkillUsage | null;
   /** 卡片之外它还在哪些位置（软链、同内容副本） */
@@ -192,6 +196,8 @@ export function buildModel(scan: ScanResult): Model {
       version: s.version,
       source: s.source,
       installCount: s.install_count ?? 1,
+      allowedTools: s.allowed_tools ?? null,
+      caps: s.capabilities?.summary ? s.capabilities : null,
       origin: (s.origin ?? {}) as SkillOrigin,
       usage: normalizeUsage(s.usage),
       also: (s.also ?? []).map((l) => ({ path: l.path, source: l.source, link: !!l.link })),

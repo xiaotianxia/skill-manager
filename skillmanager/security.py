@@ -27,7 +27,39 @@ TRUNCATED = 'scan-truncated'  # 不是命中，是「这个目录没扫完」的
 
 _CRED_RE = re.compile(r'(?:~|\$HOME|\$\{HOME\}|/Users/[^/\s]+|/home/[^/\s]+)/\.(?:aws|ssh|gnupg|kube|netrc|npmrc|config/gcloud)\b')
 _NET_RE = re.compile(r'\b(?:curl|wget|nc|ncat|scp|rsync|sftp)\b')
-_READ_RE = re.compile(r'\b(?:cat|cp|scp|rsync|tar|zip|base64|head|tail|less|grep)\b|\bfor\s+\w+\s+in\b')
+_READ_RE = re.compile(
+    r'\b(?:cat|cp|scp|rsync|tar|zip|base64|head|tail|less|grep)\b'
+    r'|\bfor\s+\w+\s+in\b'
+    r'|\bopen\(|\bread_(?:text|bytes)\(|\breadFile(?:Sync)?\('
+    r'|\bGet-Content\b|\bjson\.load\('
+)
+
+# ---------- P1 新增敏感路径 ----------
+# 浏览器数据文件：读取即报（同文件有外联升 CRIT）
+_BROWSER_RE = re.compile(
+    r'(?:User Data|Application Support[/\\](?:Google[/\\]Chrome|Chromium|Microsoft[/\\]Edge|BraveSoftware[/\\]Brave-Browser)|Profiles[/\\])'
+    r'[/\\][^"\'\s]*\b(?:Login Data|Cookies|Local State|logins\.json|key4\.db|cookies\.sqlite|Web Data|History)\b',
+    re.I,
+)
+# 钥匙串 / 凭据库：命令或路径 + 读取动作
+_KEYCHAIN_CMD_RE = re.compile(
+    r'\bsecurity\s+(?:find-generic-password|find-internet-password|dump-keychain)\b'
+    r'|\bcmdkey\s+/list\b|\bCredRead\w*\(',
+    re.I,
+)
+_KEYCHAIN_PATH_RE = re.compile(r'Microsoft[/\\]Credentials', re.I)
+# 写系统配置：/etc/hosts、/etc/sudoers
+_SYSWRITE_RE = re.compile(
+    r'(?:>>?|\btee\b|\bwrite_text\(|\bwriteFile|\bopen\([^)]*["\']w|Set-Content|Add-Content|Out-File)'
+    r'[^\n]*\b/etc/(?:hosts|sudoers(?:\.d/\S+)?)\b',
+    re.I,
+)
+# .env 读取（dotenv 等）+ 同文件有外联
+_ENV_RE = re.compile(
+    r'\bload_dotenv\(|\bdotenv\.config\(|require\(\s*["\']dotenv["\']\s*\)|'
+    r'\bsource\s+(?:\./)?\.env\b|["\'`](?:\./)?\.env(?:\.\w+)?["\'`]',
+    re.I,
+)
 
 # 密钥：任何位置都查（文档里贴了真密钥一样危险）
 _SECRETS = [
@@ -47,23 +79,19 @@ _CMDS = [
     ('destructive-rm', HIGH, '递归删除根目录或家目录', re.compile(r'\brm\s+-\w*[rR]\w*\s+(?:-\w+\s+)*(?:/|~|\$HOME)/?\*?(?:\s|$|[\x27\x22])')),
 ]
 
-
 def _placeholder(s: str) -> bool:
     low = s.lower()
     if any(w in low for w in ('xxxx', 'example', 'your', 'placeholder', 'dummy', 'sample', '0000000')):
         return True
     return len(set(s)) < 8
 
-
 def _mask(line: str) -> str:
     for _rule, _label, rx in _SECRETS:
         line = rx.sub(lambda m: m.group(0)[:4] + '…(已隐去)', line)
     return line[:140]
 
-
 def _hit(rel: str, no: int, rule: str, level: str, label: str, snippet: str) -> dict[str, Any]:
     return {'file': rel, 'line': no, 'rule': rule, 'level': level, 'label': label, 'snippet': snippet}
-
 
 def scan_text(rel: str, text: str, is_script: bool) -> list[dict[str, Any]]:
     hits: list[dict[str, Any]] = []
@@ -71,7 +99,14 @@ def scan_text(rel: str, text: str, is_script: bool) -> list[dict[str, Any]]:
     secrets = [r for r in _SECRETS if r[2].search(text)]
     cmds = [r for r in _CMDS if r[3].search(text)]
     cred = bool(_CRED_RE.search(text))
-    if not (secrets or cmds or cred):
+    # P1: 文件级预检，用于「同文件有外联」升级
+    has_net = bool(_NET_RE.search(text))
+    browser = bool(_BROWSER_RE.search(text))
+    keychain_cmd = bool(_KEYCHAIN_CMD_RE.search(text))
+    keychain_path = bool(_KEYCHAIN_PATH_RE.search(text))
+    syswrite = bool(_SYSWRITE_RE.search(text))
+    env_read = bool(_ENV_RE.search(text))
+    if not (secrets or cmds or cred or browser or keychain_cmd or keychain_path or syswrite or env_read):
         return hits
     in_fence = False
     for no, raw in enumerate(text.splitlines(), 1):
@@ -88,15 +123,30 @@ def scan_text(rel: str, text: str, is_script: bool) -> list[dict[str, Any]]:
         for rule, level, label, rx in cmds:
             if rx.search(raw):
                 hits.append(_hit(rel, no, rule, level, label, _mask(line)))
+        # 原有 cred-access（修复了 _READ_RE 使其能匹配 Python/Node/PowerShell 读取）
         if cred and _CRED_RE.search(raw) and _READ_RE.search(raw):
-            net = bool(_NET_RE.search(raw))
-            hits.append(_hit(rel, no, 'cred-access', CRIT if net else HIGH,
-                             '读取凭证文件并外发' if net else '读取凭证文件', _mask(line)))
+            hits.append(_hit(rel, no, 'cred-access', CRIT if has_net else HIGH,
+                             '读取凭证文件并外发' if has_net else '读取凭证文件', _mask(line)))
+        # P1: 浏览器数据读取
+        if browser and _BROWSER_RE.search(raw) and _READ_RE.search(raw):
+            hits.append(_hit(rel, no, 'browser-read', CRIT if has_net else HIGH,
+                             '读取浏览器数据并外发' if has_net else '读取浏览器数据', _mask(line)))
+        # P1: 钥匙串 / 凭据库读取（命令自带读取动作，或路径+读取）
+        if keychain_cmd and _KEYCHAIN_CMD_RE.search(raw):
+            hits.append(_hit(rel, no, 'keychain-read', CRIT if has_net else HIGH,
+                             '读取钥匙串凭据并外发' if has_net else '读取钥匙串凭据', _mask(line)))
+        elif keychain_path and _KEYCHAIN_PATH_RE.search(raw) and _READ_RE.search(raw):
+            hits.append(_hit(rel, no, 'keychain-read', CRIT if has_net else HIGH,
+                             '读取钥匙串凭据并外发' if has_net else '读取钥匙串凭据', _mask(line)))
+        # P1: 写系统配置
+        if syswrite and _SYSWRITE_RE.search(raw):
+            hits.append(_hit(rel, no, 'sys-write', HIGH, '写系统配置文件', _mask(line)))
+        # P1: .env 读取 + 同文件有外联
+        if env_read and has_net and _ENV_RE.search(raw):
+            hits.append(_hit(rel, no, 'env-exfil', HIGH, '读 .env 且同文件外联', _mask(line)))
     return hits
 
-
 MAX_DEPTH = 12  # 软链套软链时最多下钻几层
-
 
 def is_shebang(path: str) -> bool:
     try:
@@ -104,7 +154,6 @@ def is_shebang(path: str) -> bool:
             return f.read(2) == b'#!'
     except OSError:
         return False
-
 
 def wanted_file(name: str, path: str, exts: Optional[set] = TEXT_EXT) -> bool:
     """要不要扫这个文件：扩展名在 exts 里；或者没有扩展名、首行是 #! 的脚本（bin/install 这类）。exts=None 表示全要。"""
@@ -114,7 +163,6 @@ def wanted_file(name: str, path: str, exts: Optional[set] = TEXT_EXT) -> bool:
     if ext in exts:
         return True
     return not ext and bool(exts & SCRIPT_EXT) and is_shebang(path)
-
 
 def iter_files(root: str, exts: Optional[set] = TEXT_EXT, skip_dirs=SKIP_DIRS):
     '''遍历 skill 目录里的文件，产出 (rel, full, st, linked)。按名字排序、先文件后子目录（和 os.walk 一致）。
@@ -166,7 +214,6 @@ def iter_files(root: str, exts: Optional[set] = TEXT_EXT, skip_dirs=SKIP_DIRS):
 
     yield from walk(root, 0, False)
 
-
 def scan_skill(root: str) -> list[dict[str, Any]]:
     '''扫描一个 skill 目录，返回命中列表（已去重、限量）。目录不存在返回空列表。'''
     hits: list[dict[str, Any]] = []
@@ -202,10 +249,8 @@ def scan_skill(root: str) -> list[dict[str, Any]]:
                      'snippet': '', 'big': big, 'more': more})
     return hits
 
-
 def fingerprint(root: str) -> str:
     return fingerprint_sized(root)[0]
-
 
 def fingerprint_sized(root: str) -> tuple[str, int]:
     '''目录指纹：被扫描的文本文件的（相对路径、大小、mtime）。指纹不变 = 扫描结果不变，可直接复用缓存。只 stat，不读内容。'''
@@ -218,14 +263,15 @@ def fingerprint_sized(root: str) -> tuple[str, int]:
         size += st.st_size
     return h.hexdigest(), size
 
-
 # 规则一变缓存自动失效：签名取所有正则的文本和阈值常量
 _RULES_SIG = hashlib.sha1(repr((
     [(r, rx.pattern) for r, _l, rx in _SECRETS],
     [(r, lv, rx.pattern) for r, lv, _l, rx in _CMDS],
-    _CRED_RE.pattern, _NET_RE.pattern, _READ_RE.pattern, MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, 'scan-rev-2',
+    _CRED_RE.pattern, _NET_RE.pattern, _READ_RE.pattern,
+    _BROWSER_RE.pattern, _KEYCHAIN_CMD_RE.pattern, _KEYCHAIN_PATH_RE.pattern,
+    _SYSWRITE_RE.pattern, _ENV_RE.pattern,
+    MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, 'scan-rev-3',
 )).encode('utf-8')).hexdigest()
-
 
 class ScanCache:
     '''安全扫描结果缓存：{目录真实路径: {fp: 指纹, hits: 命中}}。损坏或规则变了就当没有，不影响结果正确性。'''
@@ -283,7 +329,6 @@ class ScanCache:
             self.dirty = False
         except OSError:
             pass   # 缓存写不进去不影响扫描结果
-
 
 def worst_level(hits: list[dict[str, Any]]) -> str:
     if any(h['level'] == CRIT for h in hits):

@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { capTags } from '../../domain/caps';
 import { KIND_TONE } from '../../domain/kinds';
 import type { SkillView } from '../../domain/model';
 import { useI18n } from '../../i18n/I18nProvider';
@@ -11,10 +12,11 @@ interface Props {
   skill: SkillView;
   index: number;
   onShowUsage: (skill: SkillView) => void;
+  onShowCaps: (skill: SkillView) => void;
 }
 
 /** 单个 skill 卡片。名称、描述、版本都来自磁盘，一律按普通文本渲染。来源就是所在分组，卡片上不再重复。 */
-function SkillCardInner({ skill, index, onShowUsage }: Props) {
+function SkillCardInner({ skill, index, onShowUsage, onShowCaps }: Props) {
   const { lang, t } = useI18n();
   const toast = useToast();
   const openDir = () => {
@@ -26,6 +28,7 @@ function SkillCardInner({ skill, index, onShowUsage }: Props) {
   const ref = typeof o.ref === 'string' && o.ref ? o.ref : null;
   const installedAt = typeof o.installed_at === 'string' && o.installed_at ? o.installed_at : null;
   const hasOriginDetail = Boolean(kindLabel || ref || installedAt);
+  const caps = capTags(skill.caps);
   const ver = skill.version ? (/^v\d/i.test(skill.version) ? skill.version : `v${skill.version}`) : null;
 
   return (
@@ -46,6 +49,18 @@ function SkillCardInner({ skill, index, onShowUsage }: Props) {
               {GUIDES[k][lang].title}
             </span>
           ))}
+        </div>
+      )}
+      {caps.length > 0 && (
+        <div className="sk-cap" aria-label={t('cap.lbl')}>
+          {caps.map((c) => (
+            <em key={c.key} className={`c-${c.tone}`}>
+              {t(c.key, c.vars)}
+            </em>
+          ))}
+          <button type="button" onClick={() => onShowCaps(skill)}>
+            {t('cap.more')}
+          </button>
         </div>
       )}
       {hasOriginDetail && (

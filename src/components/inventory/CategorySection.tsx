@@ -31,6 +31,7 @@ interface Props {
   focusId?: string | null;
   onToggle: () => void;
   onShowUsage: (skill: SkillView) => void;
+  onShowCaps: (skill: SkillView) => void;
   /** 跳到某个 skill 的卡片 */
   onLocate: (id: string) => void;
 }
@@ -52,7 +53,7 @@ function useMounted(open: boolean): boolean {
 }
 
 /** 按来源分组的可折叠区块 */
-export function CategorySection({ category, skills, also, open, focusId, onToggle, onShowUsage, onLocate }: Props) {
+export function CategorySection({ category, skills, also, open, focusId, onToggle, onShowUsage, onShowCaps, onLocate }: Props) {
   const { lang, t } = useI18n();
   const mounted = useMounted(open);
   const [limit, setLimit] = useState(PAGE);
@@ -105,7 +106,7 @@ export function CategorySection({ category, skills, also, open, focusId, onToggl
         <div className="cabi">
           <div className="sgrid">
             {shown.map((s, i) => (
-              <SkillCard key={s.id} skill={s} index={i} onShowUsage={onShowUsage} />
+              <SkillCard key={s.id} skill={s} index={i} onShowUsage={onShowUsage} onShowCaps={onShowCaps} />
             ))}
           </div>
           {mounted && rest > 0 && (

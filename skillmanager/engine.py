@@ -4,7 +4,7 @@ from __future__ import annotations
 import os
 from typing import Optional
 
-from . import checks, config, discovery, fingerprints, ignores, installs, outdated, progress, provenance, usage
+from . import capabilities, checks, config, discovery, fingerprints, ignores, installs, outdated, progress, provenance, usage
 from .analyzer import Analyzer
 from .models import Issue, Skill
 from .scanner import scan_sources
@@ -74,6 +74,7 @@ def analyze(
     provenance.annotate(skills)
     fingerprints.annotate(skills)   # Lynx 自己记内容指纹追踪变化，不依赖 frontmatter 里不可信的 version
     usage.annotate_usage(skills, config.home())
+    capabilities.annotate(skills)   # 能力清单（审查清单 P0）：只展示，不出问题、不扣分
     progress.stage('rules')
     live = [s for s in skills if not s.link_broken]
     issues = [i for i in Analyzer(live, dup_threshold=dup_threshold, check_dups=False).run() if i.rule != 'duplicate-description']

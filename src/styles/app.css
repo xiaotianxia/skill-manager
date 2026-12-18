@@ -297,6 +297,14 @@ button{font-family:inherit}
 .s-bad .pill{background:var(--coral-s);color:#C2372B}
 [data-theme=dark] .pill{color:#4EE3BC}[data-theme=dark] .s-warn .pill{color:var(--sun)}[data-theme=dark] .s-bad .pill{color:#FF8A80}
 .sk-t{display:flex;flex-wrap:wrap;gap:6px;padding:0 18px;margin:-2px 0 10px}
+/* 能力小标签：只是信息，刻意不用问题标签的样式 */
+.sk-cap{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:0 18px;margin:0 0 10px}
+.sk-cap em{font-style:normal;font-size:11px;font-weight:600;line-height:1.6;padding:0 8px;border-radius:6px;background:var(--slate-s);color:var(--ink2)}
+.sk-cap em.c-blue{background:var(--blue-s);color:var(--blue)}
+.sk-cap em.c-sun{background:var(--sun-s);color:#9A6A00}
+[data-theme=dark] .sk-cap em.c-sun{color:#FFD36B}
+.sk-cap button{margin-left:auto;padding:0;border:0;background:none;font:500 11px var(--fb);color:var(--ink3);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+.sk-cap button:hover,.sk-cap button:focus-visible{color:var(--blue)}
 .tag{display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:600;padding:3px 9px;border-radius:99px;background:var(--cs);color:var(--ink)}
 .tag i{width:6px;height:6px;border-radius:50%;background:var(--c)}
 .sk-m{margin-top:auto;display:grid;grid-template-columns:1.15fr .85fr 1.1fr;border-top:1px dashed var(--line)}
@@ -524,6 +532,18 @@ body{background:var(--bg)!important}
 [data-theme=dark] .um-meta .um-sus{color:#FFD36B}
 .um-open{display:inline-block;margin-top:6px;padding:0;border:0;background:none;font:500 11.5px var(--fb);color:var(--ink3);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .um-open:hover,.um-open:focus-visible{color:var(--blue)}
+.cp-body{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:0 20px 20px}
+.cp-sec h4{margin:16px 0 8px;font:600 12px var(--fb);letter-spacing:.03em;color:var(--ink3)}
+.cp-none{margin:0;font-size:12.5px;color:var(--ink3)}
+.cp-tools{display:flex;flex-wrap:wrap;gap:6px}
+.cp-tools code{font:11.5px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;padding:2px 8px;border-radius:6px;background:var(--slate-s);color:var(--ink2)}
+.cp-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.cp-list li{padding:8px 10px;border:1px solid var(--line);border-radius:10px;min-width:0}
+.cp-list li.cp-doc{opacity:.65}
+.cp-h{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;font:600 13px var(--fb);color:var(--ink);word-break:break-all}
+.cp-h em{font-style:normal;font-size:11px;font-weight:600;padding:0 7px;border-radius:6px;background:var(--slate-s);color:var(--ink2)}
+.cp-at{margin-top:3px;font-size:11.5px;color:var(--ink3);word-break:break-all}
+.cp-list code{display:block;margin-top:4px;font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--ink2);white-space:pre-wrap;word-break:break-all}
 
 /* 扫描进度：颜色继承父级，Hero（深色底）和空白页（浅色底）通用 */
 .sp{margin-top:18px;width:min(420px,100%);font:500 12.5px/1.5 var(--fb)}
@@ -706,7 +726,8 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .hm-p b{display:block;font:700 13px var(--fd);color:var(--ink);margin-bottom:3px}
 .hm-p span{display:block;font-size:12px;color:var(--ink2);line-height:1.55}
 .hm-sub{font:700 13px var(--fd);margin:14px 0 6px;color:var(--ink)}
-.hm-list{display:flex;flex-direction:column;gap:6px;margin-bottom:4px;max-height:220px;overflow:auto}
+/* 不再自己滚动：和整个抽屉一起滚，列表有多长就展开多长（嵌套滚动区域只有 220px，124 组翻不动） */
+.hm-list{display:flex;flex-direction:column;gap:6px;margin-bottom:4px}
 .hm-g{display:flex;align-items:center;gap:10px;border:1px solid var(--line);background:var(--paper);padding:9px 12px;cursor:pointer;transition:border-color .15s,background .15s}
 .hm-g.on{border-color:var(--c);background:var(--slate-s)}
 .hm-g input{position:absolute;opacity:0;pointer-events:none}
@@ -718,6 +739,18 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .hm-gi{display:flex;flex-direction:column;min-width:0;gap:2px}
 .hm-gi b{font:600 13px var(--fm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .hm-gi span{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--ink2)}
+/* 安装位置提示：复用 .tip 的深色底，但里面有按钮，要接得住鼠标 */
+.tip.hm-tip{pointer-events:auto;width:max-content;max-width:min(600px,calc(100vw - 16px))}
+.hm-tip ul{list-style:none;margin:8px 0 0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:260px;overflow-y:auto;overscroll-behavior:contain}
+.hm-tip li{display:flex;align-items:center;gap:8px;min-width:0}
+.hm-tip-o{flex:none;display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;border-radius:6px;background:rgba(255,255,255,.12);color:inherit;cursor:pointer;transition:background .15s,color .15s}
+.hm-tip-o:hover,.hm-tip-o:focus-visible{background:var(--blue);color:#fff}
+.hm-tip-o:disabled{opacity:.5;cursor:progress}
+.hm-tip-o svg{width:14px;height:14px}
+.hm-tip-p{flex:1;min-width:0;font:500 11.5px/1.4 var(--fm);word-break:normal;overflow-wrap:break-word}
+.hm-tip-m{flex:none;display:flex;gap:4px}
+.tip.hm-tip em{font-style:normal;font-size:10.5px;font-weight:600;padding:1px 6px;border-radius:5px;background:rgba(255,255,255,.12);white-space:nowrap}
+.tip.hm-tip em.k{background:var(--blue);color:#fff}
 .hm-gi em{font-style:normal;font-size:11px;font-weight:600;color:var(--ink3);background:var(--slate-s);padding:2px 8px}
 .hm-target{display:flex;flex-direction:column;gap:8px}
 .hm-target-top{margin-bottom:6px}
@@ -770,7 +803,8 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .hm-run .spin{display:inline-block;width:32px;height:32px;border:3px solid var(--tick);border-top-color:var(--c);animation:spin .8s linear infinite}
 .hm-run p{font-size:13px;color:var(--ink2);margin-top:12px}
 .hm-empty{margin:0;padding:20px 8px;font-size:13px;color:var(--ink3);text-align:center}
-.hm-selhd{display:flex;align-items:center;justify-content:space-between;gap:10px}
+/* 标题行吸顶：滚到列表中间时「已选 N / M · 反选 · 全选」还在 */
+.hm-selhd{display:flex;align-items:center;justify-content:space-between;gap:10px;position:sticky;top:-16px;z-index:2;background:var(--paper);margin:0 -20px;padding:2px 20px 10px;border-bottom:1px solid transparent}
 .hm-selhd .hm-sub{margin:14px 0 0}
 .hm-selact{display:flex;align-items:center;gap:14px;margin-top:14px}
 .hm-selcnt{font:500 12px var(--fb);font-style:normal;color:var(--ink3);margin-left:10px}
@@ -786,6 +820,15 @@ input,textarea,[contenteditable="true"]{-webkit-user-select:text;user-select:tex
 .kv-tip .tl li span{font:500 11px/1.4 var(--fm);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kv-tip .tl li em{flex:none;font-style:normal;opacity:.6}
 .kv-tip .tl li.more{opacity:.6}
+/* 副本路径前的文件夹按钮：样式同向导里路径前的图标，深色底上反白。提示要能点，所以接收鼠标 */
+.tip.sk-tip.is-hint.kv-tip{pointer-events:auto}
+.kv-tip .tl li{align-items:center}
+.kv-tip .tl li span{flex:1 1 auto}
+.kv-o{display:inline-flex;align-items:center;justify-content:center;flex:none;width:18px;height:18px;margin:0 -6px 0 -3px;padding:0;border:0;border-radius:5px;background:none;color:inherit;opacity:.6;cursor:pointer;transition:background .15s,opacity .15s}
+.kv-o .wloc-i{width:12px;height:12px;opacity:1}
+.kv-o:hover,.kv-o:focus-visible{opacity:1;background:rgba(255,255,255,.14)}
+.kv-o:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.kv-o:disabled{opacity:.35;cursor:progress}
 .kv-tip .tf{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,255,255,.16)}
 .kv-tip .tf .th{grid-column:1/-1;font:700 11px var(--fb);letter-spacing:.02em;opacity:.9;margin-bottom:2px}
 .kv-tip .tf label{font:500 10px var(--fm);opacity:.6}
@@ -1024,3 +1067,64 @@ button.k{border:0;font:inherit;color:inherit;text-align:left;cursor:pointer;widt
 .wloc-in .wloc-o{margin:0 -3px}
 .wkeep .wk-row .wloc-o{margin:0 8px 0 0;color:inherit;opacity:.6}
 .wkeep .wk-row .wloc-o:hover,.wkeep .wk-row .wloc-o:focus-visible{color:var(--blue);opacity:1}
+/* 概览：「问题分布」和「优先处理」两列逐行对齐。两边共用一个行距 --dash-row：
+   右边每项高度 = 行距（含底部虚线）；左边是带边框的卡片，中间留 6px 间隔，所以卡片高度 = 行距 - 间隔。
+   两个列表也从同一高度开始，第一行就和右边对齐 */
+#v-dash .fillc{--dash-row:52px;--dash-gap:6px}
+#v-dash .fillc .ilist,#v-dash .fillc .plist{margin-top:10px}
+/* 左边卡片上下各让出半个间隔，卡片中线正好落在右边每项的中线上，卡片间的空隙对着右边的虚线 */
+#v-dash .fillc .ilist{gap:var(--dash-gap);padding-top:calc(var(--dash-gap) / 2)}
+#v-dash .fillc .ilist .ir{height:calc(var(--dash-row) - var(--dash-gap));padding-top:0;padding-bottom:0}
+#v-dash .fillc .plist .pr{height:var(--dash-row);padding-top:0;padding-bottom:0}
+/* 关系图谱：悬停只高亮分组、名字胶囊稍放大；点击分组才弹出详情卡片 */
+.ugd-chip{transform-box:fill-box;transform-origin:center;transition:transform .18s cubic-bezier(.2,.8,.2,1)}
+.ugd-cluster.hot .ugd-chip{transform:scale(1.08)}
+.ugd-cluster.hot .ugd-chip-bg{stroke:var(--ink3)}
+@media(prefers-reduced-motion:reduce){.ugd-chip{transition:none}}
+.ugd-hint{margin-left:10px;font:500 11.5px var(--fb);color:var(--ink3)}
+/* 关系图谱：分组超过 12 个时，图谱区域限高并纵向滚动，每行高度保持不变 */
+.ugd-graph-wrap.is-scroll{max-height:calc(100vh - 250px);overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.ugd-graph-wrap.is-scroll svg{max-height:none}
+/* 同名不同内容的分组：图谱卡片标出版本，向导里灰显不可选 */
+.kv-tip .kv-var{margin-left:8px;font:600 11px var(--fm);opacity:.7}
+.kv-tip .tf .tc{grid-column:1/-1;margin:0;font:500 11px/1.5 var(--fb);white-space:normal;opacity:.85}
+.hm-g.off{cursor:not-allowed}
+.hm-g.off .hm-box{opacity:.35}
+.hm-g.off .hm-gi{opacity:.75}
+.hm-note{color:var(--ink3)}
+/* 关系图谱搜索：匹配的分组高亮，其余变淡 */
+.ugd-search{display:flex;align-items:center;gap:8px;flex:1 1 160px;min-width:140px;max-width:280px;margin-left:auto}
+.ugd-search input{flex:1 1 auto;min-width:0;height:30px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);font:500 12.5px var(--fb);outline:none;transition:border-color .15s}
+.ugd-search input:focus{border-color:var(--ink3)}
+.ugd-search em{flex:none;font-style:normal;font:500 11.5px var(--fm);color:var(--ink3)}
+.ugd-cluster.dim{opacity:.16}
+.ugd-cluster{transition:opacity .2s}
+.ugd-cluster.hit .ugd-chip-bg{stroke:var(--ink);stroke-width:1.6}
+.ugd-cluster.hit .ugd-halo{opacity:.95}
+@media(prefers-reduced-motion:reduce){.ugd-cluster{transition:none}}
+/* 收拢向导：同名不同内容的版本，每个技能名选一个保留 */
+.hm-cs{border:1px solid var(--line);background:var(--paper);padding:8px 8px 6px}
+.hm-cst{display:flex;align-items:baseline;gap:10px;padding:2px 6px 6px}
+.hm-cst b{font:600 13px var(--fm)}
+.hm-cst em{font-style:normal;font-size:11px;color:var(--ink3)}
+.hm-cv{display:flex;align-items:center;gap:10px;padding:7px 8px;border:1px solid transparent;cursor:pointer;transition:border-color .15s,background .15s}
+.hm-cv input{position:absolute;opacity:0;pointer-events:none}
+.hm-cv.on{border-color:var(--c);background:var(--slate-s)}
+.hm-cv:focus-within{outline:2px solid var(--c);outline-offset:2px}
+.hm-dot{flex:none;width:14px;height:14px;border-radius:50%;border:1.5px solid var(--ink3);background:var(--paper)}
+.hm-cv.on .hm-dot{border-color:var(--c);background:var(--c);box-shadow:inset 0 0 0 3px var(--paper)}
+.hm-cv .hm-gi b{font:600 12.5px var(--fm)}
+/* 搜索没有命中时，空状态盖在图谱区域中间 */
+.ugd-graph-wrap>.ugd-empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0}
+/* 图谱详情卡片：跳到「待处理」的按钮 */
+.kv-tip .kv-go{grid-column:1/-1;justify-self:start;margin-top:6px;padding:4px 11px;border-radius:8px;border:1px solid rgba(255,255,255,.28);background:transparent;color:inherit;font:600 11px var(--fb);cursor:pointer;transition:background .15s}
+.kv-tip .kv-go:hover{background:rgba(255,255,255,.14)}
+/* 待处理 · 多份安装卡片里的技能列表：技能多时在卡片内滚动；从图谱跳来的那一项闪一下 */
+@keyframes hubflash{0%,55%{border-color:var(--ink);background:var(--slate-s)}100%{border-color:var(--line);background:var(--paper)}}
+
+/* 从图谱跳进向导：目标技能闪一下 */
+.hm-g.flash,.hm-cs.flash{animation:hubflash 3.2s ease-out}
+@media(prefers-reduced-motion:reduce){.hm-g.flash,.hm-cs.flash{animation:none;border-color:var(--ink);background:var(--slate-s)}}
+
+/* 优先处理列表：悬浮高亮时左右留出内边距，文字不贴边 */
+.pr{padding-left:6px;padding-right:6px}

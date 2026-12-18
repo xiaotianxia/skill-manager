@@ -67,6 +67,8 @@ const T_LIST = 15000;
 export const lynxApi = {
   /** 全局扫描：按发现结果覆盖用户级、项目级、插件（只读）、运行态（只读）；不传 scopes 用引擎默认范围 */
   scan: () => request<ScanResult>("/api/scan", { global: true, slim: true }),
+  /** 上次全局扫描存下的结果（不扫描）：启动时有就直接用；cached=false 表示没扫过或结果已作废 */
+  lastScan: () => request<{ cached: boolean; scan?: ScanResult }>("/api/scan/last", {}, T_LIST),
   /** 扫描进行时轮询：阶段、百分比、已用和预计剩余时间（引擎按真实处理量上报） */
   progress: () => request<ScanProgressInfo>("/api/progress", {}, T_PROGRESS),
   /** 真正写盘：dry_run 必须显式关闭；skillIds 限定只处理这些 skill；rules 不传时引擎只补 version */
@@ -125,6 +127,8 @@ export const lynxApi = {
     request<{ restored: number; scan?: ScanResult }>("/api/ignores/restore", { keys, rescan: true }),
   /** 重复安装收拢候选（只读）；hub 可选覆盖默认共享目录 */
   hubPlan: (hub?: string) => request<HubPlan>("/api/hub/plan", hub ? { hub } : {}),
+  /** 用系统文件管理器打开收拢候选里的某处安装；引擎只放行候选里出现过的位置 */
+  hubOpen: (path: string) => request<{ opened: string }>("/api/hub/open", { path }, T_OPEN),
   /** 执行收拢；dryRun 默认 true 只预览 */
   hubApply: (names: string[], opts: { dryRun: boolean; hub?: string }) =>
     request<HubApplyResult>("/api/hub/apply", {

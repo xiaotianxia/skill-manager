@@ -17,6 +17,8 @@ interface Props {
   activePriority: string | null;
   /** 「从没用过」问题条数（KPI 卡同口径）：图例「无调用记录」的悬浮说明引用它，和问题分布对得上 */
   unusedN: number;
+  /** 图谱里点「在待处理中查看」：跳到治理页的多份安装卡片并定位到这个技能 */
+  onGoHub: (name: string) => void;
 }
 
 /** 画布宽度固定；填满卡片靠放大/缩小石头，而不是改画布宽度 */
@@ -54,7 +56,7 @@ interface Hover {
 }
 
 /** 使用情况：石堆。一块石头一个 skill，大小 = 近 30 天触发次数；悬浮看详情，与「优先处理」联动。 */
-export function UsageBoard({ skills, priority, activePriority, unusedN }: Props) {
+export function UsageBoard({ skills, priority, activePriority, unusedN, onGoHub }: Props) {
   const { lang, t } = useI18n();
   const wrapRef = useRef<HTMLDivElement>(null);
   const [hover, setHover] = useState<Hover | null>(null);
@@ -272,7 +274,14 @@ export function UsageBoard({ skills, priority, activePriority, unusedN }: Props)
           )}
         </div>
       )}
-      {graphOpen && <UsageGraphDrawer skills={skills} onClose={() => setGraphOpen(false)} />}
+      {graphOpen && <UsageGraphDrawer
+          skills={skills}
+          onClose={() => setGraphOpen(false)}
+          onGoHub={(name) => {
+            setGraphOpen(false);
+            onGoHub(name);
+          }}
+        />}
     </div>
   );
 }

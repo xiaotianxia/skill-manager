@@ -20,6 +20,51 @@ export interface ScanSkill {
   fingerprint?: { hash: string; first_seen?: string; changed_at?: string };
   /** 卡片之外它还在哪些位置（软链、同内容副本）；只有一处时没有这个字段 */
   also?: Array<{ path: string; source: string; link?: boolean }>;
+  /** frontmatter 的 allowed-tools；null / 缺省表示没有声明 */
+  allowed_tools?: string[] | null;
+  /** 能力清单（skillmanager/capabilities.py）：只展示，不出问题、不扣分 */
+  capabilities?: ScanCapabilities;
+}
+
+/** 能力清单的一条证据。where：script 脚本 / skill SKILL.md 代码块 / doc 其他文档代码块（只算示例） */
+export interface CapItem {
+  file: string;
+  line: number;
+  where: "script" | "skill" | "doc";
+  snippet: string;
+  linked?: boolean;
+  host?: string;
+  method?: string;
+  via?: string;
+  /** file：这一行没写地址，取的是同一文件里出现的地址 */
+  from?: string;
+  path?: string;
+  class?: string;
+  op?: string;
+  cmd?: string;
+  name?: string;
+}
+
+export interface CapSummary {
+  hosts: string[];
+  host_count: number;
+  net: boolean;
+  net_write: boolean;
+  secret_reads: number;
+  outside_writes: number;
+  exec: string[];
+  env: string[];
+}
+
+export interface ScanCapabilities {
+  net?: CapItem[];
+  read?: CapItem[];
+  write?: CapItem[];
+  exec?: CapItem[];
+  env?: CapItem[];
+  summary?: CapSummary;
+  needs?: { network: boolean; write_outside: boolean };
+  truncated?: boolean;
 }
 
 export interface ScanIssue {
@@ -65,6 +110,8 @@ export interface ScanResult {
   history?: HealthSnapshot[];
   /** 标为「不是问题」的条目（已从 issues 里去掉） */
   ignored?: IgnoredEntry[];
+  /** 只有启动时读的缓存结果才有：那次扫描的时间（秒级时间戳） */
+  scanned_at?: number;
 }
 
 export interface FixItem {
@@ -153,12 +200,21 @@ export interface HubInstall {
 }
 
 export interface HubGroup {
+  /** 组的唯一标识：无冲突时就是 skill 名，同名不同内容时带内容 hash 前 8 位 */
+  id: string;
   name: string;
+  /** 和另一组同名但内容不同：不能一起收拢，要由用户选一个版本保留，其余版本被换成软链 */
+  conflict: boolean;
   content_hash: string;
-  /** 可写副本（user/project），收拢会动这些 */
+  /** 代表副本 SKILL.md 的最后修改时间（秒），用来提示哪个版本更新 */
+  mtime: number;
+  /** SKILL.md frontmatter 里的 version，没写就是空串 */
+  version: string;
+  /** 同名冲突里的建议保留项：reason 为 version（版本号最高）或 mtime（修改最新） */
+  recommended: boolean;
+  reason: 'version' | 'mtime' | '';
+  /** 副本（user/project 两层可写的），收拢会动这些 */
   writable: HubInstall[];
-  /** 只读副本（plugin/builtin/runtime、.app 内），只展示不动作 */
-  readonly: HubInstall[];
   canonical: string;
   target: string;
 }

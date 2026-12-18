@@ -402,8 +402,14 @@ class Fixer:
             return res(SKIPPED, f"受保护，不修改：{reason}")
         if not os.path.isdir(root):
             return res(SKIPPED, "找不到这个 skill 的目录（扫描之后被改动过），不处理")
-        if not hidden.strippable(hidden.scan_skill(root)):
+        hits = hidden.scan_skill(root)
+        if not hidden.strippable(hits):
             return res(SKIPPED, "有命中在脚本或代码块里，不能只删语句：请禁用，或打开文件自己改")
+        n_hits = len([h for h in hits if h.get('level') != 'info'])
+        if not n_hits:
+            return res(SKIPPED, "没有可以安全删除的语句")
+        if dry_run:
+            return res(PLANNED, f"将删除 {n_hits} 处涉嫌语句（先备份，可恢复）")
         try:
             plans = hidden.strip_skill(root)
         except hidden.StripError as e:
@@ -413,8 +419,6 @@ class Fixer:
         n = sum(len(x["changes"]) for x in plans)
         if not n:
             return res(SKIPPED, "没有可以安全删除的语句")
-        if dry_run:
-            return res(PLANNED, f"将删除 {n} 处涉嫌语句（先备份，可恢复）")
         where = self.backup_dir.name if self.backup_dir else "?"
         # 两阶段写入：先把全部新内容写成临时文件（此阶段原文件一个都没动），
         # 全部成功后再统一 os.replace 落盘。中途失败只清理临时文件，原文件保持原样。

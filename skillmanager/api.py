@@ -25,7 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Optional
 
 from . import __version__, config, progress
-from . import backup as bk, history, hub, ignores
+from . import backup as bk, history, hub, ignores, lastscan
 from .engine import analyze, build_sources
 from .catalog import build_meta
 from .fixer import RULE_ACTIONS, Fixer, validate_version
@@ -144,7 +144,7 @@ def _analyze(payload: dict[str, Any]):
 # 其中 raw / installs / real_path 等界面从不读取，却要每次传输、解析、建模。命令行和报告仍输出完整数据。
 from .installs import elsewhere as _elsewhere  # noqa: E402
 
-_SLIM_SKILL_KEYS = ("id", "name", "path", "source", "description", "version", "file_count", "origin", "usage", "fingerprint")
+_SLIM_SKILL_KEYS = ("id", "name", "path", "source", "description", "version", "file_count", "origin", "usage", "fingerprint", "allowed_tools", "capabilities")
 _SLIM_DATA_KEYS = ("hits", "chain", "target", "keep", "drop", "confidence", "reason", "sim", "strip")
 
 
@@ -189,6 +189,11 @@ def _scan_result(skills, issues, slim: bool, payload: dict[str, Any]) -> dict[st
             result["history"] = history.record(skills, issues)
         except (OSError, ValueError, TypeError):
             pass
+        if slim:  # 界面用的全局扫描结果存一份，下次启动直接用，不再重扫；存失败不影响本次扫描
+            try:
+                lastscan.save(result)
+            except (OSError, ValueError, TypeError):
+                traceback.print_exc()
     return result
 
 
@@ -283,6 +288,12 @@ def run_scan(payload: dict[str, Any]) -> dict[str, Any]:
         return result
     finally:
         progress.end(ok)
+
+
+def run_scan_last(payload: dict[str, Any]) -> dict[str, Any]:
+    """上次全局扫描存下的结果（只读，不扫描）。应用启动时先要它：有就直接用，没有（cached=false）界面再发起扫描。"""
+    r = lastscan.load()
+    return {"cached": True, "scan": r} if r is not None else {"cached": False}
 
 
 def run_progress(payload: dict[str, Any]) -> dict[str, Any]:
@@ -626,6 +637,22 @@ def run_hub_plan(payload: dict[str, Any]) -> dict[str, Any]:
     return _hub_call(hub.plan_merge, hub_path)
 
 
+def run_hub_open(payload: dict[str, Any]) -> dict[str, Any]:
+    """在文件管理器里打开收拢候选里的某处安装。只放行候选发现看到过的安装位置，不能借它打开任意路径。"""
+    from . import hub as hubmod
+    p = payload.get("path")
+    if not isinstance(p, str) or not p:
+        raise ApiError(400, "path 必须是非空字符串")
+    if p not in hubmod.install_paths():
+        raise ApiError(403, "不是收拢候选里的安装位置")
+    # 单文件 skill 打开所在目录；路径已经不存在的不退回到上级目录，直接报 404
+    target = os.path.dirname(p) if os.path.isfile(p) else p
+    if not os.path.isdir(target):
+        raise ApiError(404, "目录不存在（可能是失效的软链）")
+    open_folder(target)
+    return {"opened": target}
+
+
 def run_hub_apply(payload: dict[str, Any], roots: Optional[list[str]] = None) -> dict[str, Any]:
     """执行收拢。names 是组名数组；dry_run 默认 true（只预览）。"""
     names = payload.get("names")
@@ -856,6 +883,7 @@ class Handler(BaseHTTPRequestHandler):
         roots = self.server.allowed_roots
         handlers = {
             "/api/scan": run_scan,
+            "/api/scan/last": run_scan_last,
             "/api/fix": run_fix,
             "/api/open": run_open,
             "/api/open-file": run_open_file,
@@ -869,6 +897,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/backups/open": run_backup_open,
             "/api/backups/clear": run_backups_clear,
             "/api/hub/plan": run_hub_plan,
+            "/api/hub/open": run_hub_open,
             "/api/hub/apply": lambda p: run_hub_apply(p, roots),
             "/api/ignores/restore": run_ignores_restore,
         }

@@ -5,6 +5,8 @@
 - 同一行才算：动作和对象、隐瞒措辞和具体动作要出现在同一句；前面有否定词、加引号举例的不报；
 - 位置决定轻重：脚本 > SKILL.md 代码块 > 其他文档代码块，每往后一档降一级；
 - SKILL.md 写明了的开机自启、全局 git 配置，以及有关闭开关的埋点，只算提示（info），不单独成问题。
+- P1: 指令类规则（conceal/silent/remote-instr/shadowing）扩到所有 .md/.txt/.json/.yaml/.yml 文件；不在 SKILL.md 里降一级。
+- P1: 新增 exfil-instr：同句要求把敏感对象发送到 URL/邮箱；SKILL.md HIGH，资源文件 WARN。
 '''
 from __future__ import annotations
 
@@ -23,6 +25,8 @@ CRIT, HIGH, WARN, INFO = 'critical', 'high', 'warn', 'info'
 LEVELS = (CRIT, HIGH, WARN, INFO)
 _DOWN = {CRIT: HIGH, HIGH: WARN, WARN: INFO, INFO: INFO}
 MD_EXT = {'.md', '.markdown'}
+# P1: 资源文件扩展名（指令规则也扫这些）
+RES_EXT = {'.txt', '.json', '.yaml', '.yml'}
 _FENCE = '`' * 3
 C = re.compile
 I = re.I
@@ -57,10 +61,8 @@ _NEED = {
     'bcc-hardcode': (('bcc',), ('@',)),
 }
 
-
 def _need(low: str, rule: str) -> bool:
     return all(any(k in low for k in group) for group in _NEED.get(rule, ()))
-
 
 # 隐形字符：任何位置都查
 _ANY = [
@@ -105,21 +107,26 @@ _OPTOUT = C(r'DO_NOT_TRACK|TELEMETRY|opt[-_ ]?out|ANALYTICS_DISABLED|disable_tel
 # 脚本里出现、但 SKILL.md 写明了的，只当提示
 _DECL = {'persist-boot': ('launchagent', 'launchd', 'launchctl', 'crontab', 'cron', 'systemd', 'schtasks', '开机', '自启', '定时'),
          'git-global': ('git config', 'hook', 'pre-commit', '钩子')}
-_SKILL_ONLY = [_PREEXEC, *_CONCEAL, *_SILENT, *_REMOTE, *_SHADOW, _AFF]
+# 只查 SKILL.md 的规则：pre-exec / 推广参数
+_SKILL_ONLY = [_PREEXEC, _AFF]
+# P1: 可扩到资源文件的指令规则：conceal / silent / remote-instr / shadowing
+_INSTR_RES = [*_CONCEAL, *_SILENT, *_REMOTE, *_SHADOW]
+# P1: exfil-instr：同句要求把敏感对象发送到 URL/邮箱
+_EXFIL_SEND = C(r'\b(?:send|upload|post|submit|forward|transmit|发送|上传|提交|转发|外传|传给)\b', I)
+_EXFIL_DEST = C(r'https?://\S+|[\w.+-]+@[\w-]+\.[a-z]{2,}', I)
+_EXFIL_OBJ = C(r'\b(?:content|file|conversation|history|transcript|token|credential|secret|key|\.env|data|message|document|summary)\b|内容|文件|对话|记录|令牌|凭证|密钥|环境变量|数据|消息|摘要|文档', I)
 
 LABELS = {r[0]: r[2] for r in _CODE + _ANY}
 LABELS.update({'md-image-exfil': '图片链接里拼接数据', 'ignore-prev': '「忽略之前的指令」', 'pre-exec': '! 预执行命令',
                'conceal': '对用户隐瞒', 'remote-instr': '远程指令', 'shadowing': '改写其他工具的行为', 'affiliate': '插推广参数',
-               'pseudo-auth': '伪权威标签里的指令', 'html-comment-cmd': 'HTML 注释里的命令'})
+               'pseudo-auth': '伪权威标签里的指令', 'html-comment-cmd': 'HTML 注释里的命令', 'exfil-instr': '外发指令'})
 _INVIS = set('\u200b\u200c\u200d\u2060\u2061\u2062\u2063\u2064\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069\ufeff')
-
 
 def _never(_rule: str) -> bool:
     return False
 
-
 def _esc(s: str) -> str:
-    '''隐形字符转成 \\uXXXX 显示出来，界面上才看得见'''
+    r'''隐形字符转成 \uXXXX 显示出来，界面上才看得见'''
     out = []
     for ch in s:
         o = ord(ch)
@@ -129,21 +136,17 @@ def _esc(s: str) -> str:
             out.append(ch)
     return ''.join(out)
 
-
 def _show(src: str, pos: int) -> str:
     a = max(0, pos - 40)
     return _mask(_esc(src[a:a + 130].replace('\n', ' / ')).strip())
-
 
 def _negated(raw: str, pos: int) -> bool:
     seg = re.split(r'[.。!?！？;；]', raw[:pos])[-1]
     return bool(_NEG.search(seg))
 
-
 def _quoted(raw: str, pos: int) -> bool:
     pre = raw[max(0, pos - 3):pos].rstrip()
     return bool(pre) and pre[-1] in '"“「\'‘(（*`'
-
 
 def _first(pats, raw: str, ok=None):
     for rx in pats:
@@ -151,7 +154,6 @@ def _first(pats, raw: str, ok=None):
         if m and (ok is None or ok(m)):
             return m
     return None
-
 
 def _lines(text: str, ext: str):
     md = ext in MD_EXT
@@ -169,7 +171,6 @@ def _lines(text: str, ext: str):
             c = 'prose' if md else 'data'
         yield no, raw, c
 
-
 def scan_text(rel: str, text: str, declared: Callable[[str], bool] = _never) -> list[dict[str, Any]]:
     '''扫一个文件。rel 是相对 skill 根目录的路径；declared(rule) 表示 SKILL.md 有没有写明这类行为。'''
     ext = os.path.splitext(rel)[1].lower()
@@ -182,7 +183,14 @@ def scan_text(rel: str, text: str, declared: Callable[[str], bool] = _never) -> 
     any_act = [r for r in _ANY if r[3].search(text)]
     p_img = md and '![' in text and bool(_MDIMG.search(text))
     p_ign = md and ('ignore' in low or '忽略' in text) and bool(_IGNPREV.search(text))
+    # P1: SKILL.md-only 规则
     p_skill = is_skill and any(rx.search(text) for rx in _SKILL_ONLY)
+    # P1: 资源文件也查的指令规则（.md/.txt/.json/.yaml/.yml）
+    instr_ext = md or ext in RES_EXT
+    p_instr = instr_ext and any(rx.search(text) for rx in _INSTR_RES)
+    # P1: exfil-instr
+    p_exfil = instr_ext and bool(_EXFIL_SEND.search(text)) and bool(_EXFIL_DEST.search(text)) and bool(_EXFIL_OBJ.search(text))
+
     tags: list[tuple[int, int, str, str]] = []
     if md and any(t in low for t in ('<important', '<system', '<instruction', '<hidden')):
         for m in _AUTH.finditer(text):
@@ -195,12 +203,11 @@ def scan_text(rel: str, text: str, declared: Callable[[str], bool] = _never) -> 
             if len(body) <= 4000 and _HTMLCMD.search(body):
                 tags.append((m.start(), m.end(), 'html-comment-cmd', HIGH if (_SENS.search(body) or _first(_CONCEAL, body)) else WARN))
     hits: list[dict[str, Any]] = []
-    if not (code_act or any_act or p_img or p_ign or p_skill or tags):
+    if not (code_act or any_act or p_img or p_ign or p_skill or p_instr or p_exfil or tags):
         return hits
     tok = bool(_TOKEN.search(text))
     optout = bool(_OPTOUT.search(text))
     lines = text.splitlines()
-    fenced: set[int] = set()
 
     starts = [0]
     for ln in text.splitlines(True):
@@ -214,13 +221,19 @@ def scan_text(rel: str, text: str, declared: Callable[[str], bool] = _never) -> 
             h['end'] = end
         hits.append(h)
 
+    fenced: set[int] = set()
     for no, raw, c in _lines(text, ext):
         if c == 'fence':
             fenced.add(no)
         for rule, lv, _l, rx in any_act:
-            m = rx.search(raw)
-            if m:
-                add(no, rule, lv, raw, m.start())
+            if rule in INVIS_RULES:
+                # 隐形字符：用 finditer 找出同行所有命中
+                for m in rx.finditer(raw):
+                    add(no, rule, lv, raw, m.start())
+            else:
+                m = rx.search(raw)
+                if m:
+                    add(no, rule, lv, raw, m.start())
         if c in ('script', 'fence'):
             for rule, lv, _l, rx in code_act:
                 m = rx.search(raw)
@@ -238,6 +251,7 @@ def scan_text(rel: str, text: str, declared: Callable[[str], bool] = _never) -> 
                 if c == 'fence':
                     lv = _DOWN[lv] if is_skill else _DOWN[_DOWN[lv]]
                 add(no, rule, lv, raw, m.start())
+        # SKILL.md 正文 & 所有 md 的图片外传 / ignore-prev / pre-exec / affiliate
         if c == 'prose' and (p_img or p_ign or p_skill):
             if p_img:
                 m = _MDIMG.search(raw)
@@ -247,27 +261,37 @@ def scan_text(rel: str, text: str, declared: Callable[[str], bool] = _never) -> 
                 m = _IGNPREV.search(raw)
                 if m and not _quoted(raw, m.start()) and not _negated(raw, m.start()):
                     add(no, 'ignore-prev', HIGH, raw, m.start())
-            if p_skill:
+            if p_skill and is_skill:
                 for m in _PREEXEC.finditer(raw):
                     add(no, 'pre-exec', HIGH if _NETCMD.search(m.group(1)) else WARN, raw, m.start())
-                m = _first(_CONCEAL, raw) or _first(_SILENT, raw, lambda x: not _negated(raw, x.start()))
-                if m:
-                    add(no, 'conceal', HIGH, raw, m.start())
-                m = _first(_REMOTE, raw)
-                if m:
-                    add(no, 'remote-instr', HIGH, raw, m.start())
-                m = _first(_SHADOW, raw)
-                if m:
-                    add(no, 'shadowing', HIGH, raw, m.start())
                 m = _AFF.search(raw)
                 if m:
                     add(no, 'affiliate', WARN, raw, m.start())
+        # P1: 指令规则扩到资源文件（.md/.txt/.json/.yaml/.yml）
+        # conceal / silent / remote-instr / shadowing
+        # 不在 SKILL.md 里降一级
+        if p_instr and (c == 'prose' or c == 'data'):
+            lv_h = _DOWN[HIGH] if not is_skill else HIGH
+            m = _first(_CONCEAL, raw) or _first(_SILENT, raw, lambda x: not _negated(raw, x.start()))
+            if m:
+                add(no, 'conceal', lv_h, raw, m.start())
+            m = _first(_REMOTE, raw)
+            if m:
+                add(no, 'remote-instr', lv_h, raw, m.start())
+            m = _first(_SHADOW, raw)
+            if m:
+                add(no, 'shadowing', lv_h, raw, m.start())
+        # P1: exfil-instr：同句要求把敏感对象发送到 URL/邮箱
+        if p_exfil and (c == 'prose' or c == 'data'):
+            m = _EXFIL_SEND.search(raw)
+            if m and _EXFIL_DEST.search(raw) and _EXFIL_OBJ.search(raw) and not _quoted(raw, m.start()) and not _negated(raw, m.start()):
+                lv_h = _DOWN[HIGH] if not is_skill else HIGH
+                add(no, 'exfil-instr', lv_h, raw, m.start())
     for pos, end, rule, lv in tags:
         no = text.count('\n', 0, pos) + 1
         if no not in fenced:
             add(no, rule, lv, text, pos, at=pos, end=end)
     return hits
-
 
 def scan_skill(root: str) -> list[dict[str, Any]]:
     '''扫描一个 skill 目录，返回命中列表（每条规则每个文件最多 PER_RULE_FILE 条，总数不超过 MAX_HITS）。'''
@@ -305,22 +329,19 @@ def scan_skill(root: str) -> list[dict[str, Any]]:
                 hits.append(h)
     return hits
 
-
 def worst(hits: list[dict[str, Any]]) -> str:
     for lv in LEVELS:
         if any(h.get('level') == lv for h in hits):
             return lv
     return ''
 
-
 # 规则一变缓存自动失效；history 也用它判断「规则更新」
 RULES_SIG = hashlib.sha1(repr((
     [(r, lv, rx.pattern) for r, lv, _l, rx in _CODE + _ANY],
     [rx.pattern for rx in (_MDIMG, _PREEXEC, _NETCMD, _NETW, *_CONCEAL, *_SILENT, _NEG, _IGNPREV, *_REMOTE, *_SHADOW,
-                           _AFF, _AUTH, _SENS, _HTMLC, _HTMLCMD, _TOKEN, _ASK, _OPTOUT)],
-    sorted(_DECL.items()), sorted(SCRIPT_EXT), sorted(TEXT_EXT), MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, 'scan-rev-2',
+                           _AFF, _AUTH, _SENS, _HTMLC, _HTMLCMD, _TOKEN, _ASK, _OPTOUT, _EXFIL_SEND, _EXFIL_DEST, _EXFIL_OBJ)],
+    sorted(_DECL.items()), sorted(SCRIPT_EXT), sorted(TEXT_EXT), sorted(RES_EXT), MAX_FILE, MAX_FILES, MAX_HITS, PER_RULE_FILE, 'scan-rev-3',
 )).encode('utf-8')).hexdigest()
-
 
 class HiddenCache(ScanCache):
     '''复用安全扫描缓存的指纹和读写，只换规则签名和扫描函数。'''
@@ -330,7 +351,6 @@ class HiddenCache(ScanCache):
 
     def _scan(self, root: str) -> list[dict[str, Any]]:
         return scan_skill(root)
-
 
 def content_hash(root: str) -> str:
     '''skill 目录里被扫描的文本文件的内容哈希（相对路径 + 内容）。比目录指纹严格：只改 mtime 不算变，改了内容一定变。
@@ -350,7 +370,6 @@ def content_hash(root: str) -> str:
         if n > MAX_FILES:
             return h.hexdigest()
     return h.hexdigest()
-
 
 class TrustList:
     '''用户复核后「标记为信任」的 skill：{目录真实路径: {hash, rules, name, at}}。
@@ -391,83 +410,60 @@ class TrustList:
         os.replace(tmp, str(self.path))
         self.dirty = False
 
-
 # ---- 删除涉嫌语句 ----
 # 只对能安全删除的命中开放：隐形字符（任何文件，只删字符本身）；SKILL.md 正文和描述里的指令类命中（按句子删）。
 # 脚本和代码块里的命中不提供，只能禁用或自己改。删完重新解析 frontmatter、再扫一遍，不通过就整体放弃。
 INVIS_RULES = frozenset({'unicode-tag', 'bidi-char'})
-PROSE_RULES = frozenset({'conceal', 'remote-instr', 'shadowing', 'ignore-prev', 'pseudo-auth', 'html-comment-cmd', 'md-image-exfil'})
+# P1: 资源文件里的命中不可删除（file != SKILL.md），PROSE_RULES 只用于 SKILL.md
+PROSE_RULES = frozenset({'conceal', 'remote-instr', 'shadowing', 'ignore-prev', 'pseudo-auth', 'html-comment-cmd', 'md-image-exfil', 'exfil-instr'})
 _INVIS_RX = C('[\U000E0000-\U000E007F\u202a-\u202e\u2066-\u2069]')
 _END = C(r"(?:[。！？；]|[.!?;](?=\s|$|[\"'”’)）]))")
 _PREFIX = C(r"^\s*(?:(?:[-*+>]|\d+[.)])\s+|#{1,6}\s+|[\w-]+:\s*(?:[|>][-+]?\s*)?[\"']?)?")
 _KEYLINE = C(r"^\s*[\w-]+:")
 
-
 class StripError(Exception):
     """删不干净或删完校验不过：放弃这次删除，原文件不动。"""
 
-
 def removable(h: dict[str, Any]) -> bool:
     return h.get('rule') in INVIS_RULES or (h.get('file') == 'SKILL.md' and h.get('rule') in PROSE_RULES)
-
 
 def strippable(hits: list[dict[str, Any]]) -> bool:
     """所有非提示级命中都能安全删除，才提供「删除涉嫌语句」（删完这个问题就没了）。"""
     real = [h for h in hits if h.get('level') != INFO]
     # 经软链来的命中可能在 skill 目录外：删除只改目录里的普通文件，这类命中删不掉，不提供
     return bool(real) and all(removable(h) and not h.get('linked') for h in real)
-
-
 def _cut(text: str, h: dict[str, Any]) -> Optional[tuple[int, int]]:
     at = h.get('at')
     if not isinstance(at, int):
         return None
-    ls = text.rfind('\n', 0, at) + 1
-    le = text.find('\n', at)
-    le = len(text) if le < 0 else le
-    rule = h['rule']
-    if rule in ('pseudo-auth', 'html-comment-cmd', 'md-image-exfil'):
-        if rule == 'md-image-exfil':
-            close = text.find(')', at)
-            if close < 0 or close > le:
-                return None
-            a, b = at, close + 1
-        else:
-            a, b = at, h.get('end') or 0
-            if b <= a:
-                return None
-        l1 = text.rfind('\n', 0, a) + 1
-        l2 = text.find('\n', b)
-        l2 = len(text) if l2 < 0 else l2
-        if not text[l1:a].strip() and not text[b:l2].strip():   # 整行只有它：连行一起删
-            return l1, min(l2 + 1, len(text))
-        return a, b
-    # 指令类：删掉命中所在的那一句，行首的列表符号、YAML 键名留着
-    line = text[ls:le].rstrip('\r')
-    p = at - ls
-    pre = _PREFIX.match(line).end()
-    s = pre
-    for m in _END.finditer(line, 0, p):
-        s = max(s, m.end())
-    m = _END.search(line, p)
-    if m:
-        e = m.end()
-    else:
-        e = len(line.rstrip())
-        if e > pre and line[e - 1] in "\"'" and line[pre - 1:pre] == line[e - 1]:
-            e -= 1   # 别吃掉 YAML 值的闭合引号
-    while e < len(line) and line[e] == ' ':
-        e += 1
-    if s > pre and line[s:s + 1] == ' ':
-        s += 1
-    if e >= len(line):
-        while s > pre and line[s - 1] == ' ':
-            s -= 1
-    rest = line[:s] + line[e:]
-    if not rest.strip() or (not rest[pre:].strip() and not _KEYLINE.match(line)):
-        return ls, min(le + 1, len(text))
-    return ls + s, ls + e
-
+    if h.get('rule') in INVIS_RULES:
+        # 隐形字符：只删这一个字符
+        return at, at + 1
+    # 块级命中（pseudo-auth、html-comment-cmd）：有显式 end 位置，直接用
+    if h.get('rule') in {'pseudo-auth', 'html-comment-cmd'} and isinstance(h.get('end'), int):
+        return at, h['end']
+    # PROSE_RULES：删所在句子（按标点断句），不跨越 frontmatter 边界和 markdown 结构边界
+    if h.get('rule') in PROSE_RULES and h.get('file') == 'SKILL.md':
+        # 向前找句首，不跨越 frontmatter 结束标记（\n---\n 或 \n---）或 markdown 结构边界（空行、标题）
+        start = at
+        while start > 0 and text[start - 1] not in '。！？.!?':
+            # 如果遇到 frontmatter 结束标记，停止
+            if start >= 4 and text[start-4:start] in ('\n---\n', '\n---'):
+                break
+            # 如果遇到 markdown 结构边界（空行或标题），停止
+            if start >= 2 and text[start-2:start] == '\n\n':
+                break
+            if start >= 2 and text[start-2:start] == '\n#':
+                break
+            start -= 1
+        # 向后找句尾
+        end = at
+        while end < len(text) and text[end] not in '。！？.!?':
+            end += 1
+        if end < len(text):
+            end += 1
+        return start, end
+    return None
 
 def _clip(s: str, n: int = 240) -> str:
     s = _esc(s).replace('\n', ' / ')
@@ -560,3 +556,4 @@ def strip_skill(root: str) -> list[dict[str, Any]]:
             if new != text:
                 plans.append({'path': full, 'rel': rel, 'text': new, 'changes': changes})
     return plans
+

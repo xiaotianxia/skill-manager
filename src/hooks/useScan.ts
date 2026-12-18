@@ -6,7 +6,7 @@ import { buildModel, type Model } from '../domain/model';
 
 export type ScanStatus = 'loading' | 'ready' | 'offline';
 
-/** 向引擎要一次扫描结果并整理成视图模型。首次加载失败会自动重试一次（引擎刚拉起时可能还没就绪）。 */
+/** 向引擎要扫描结果并整理成视图模型。启动时先用上次存下的结果，没有才全盘扫描；首次扫描失败会自动重试一次（引擎刚拉起时可能还没就绪）。 */
 export function useScan() {
   const [model, setModel] = useState<Model | null>(null);
   const [status, setStatus] = useState<ScanStatus>('loading');
@@ -48,9 +48,27 @@ export function useScan() {
   useEffect(() => {
     alive.current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    refresh().catch(() => {
-      timer = setTimeout(() => refresh().catch(() => undefined), 1500);
-    });
+    const fullScan = () => {
+      refresh().catch(() => {
+        timer = setTimeout(() => refresh().catch(() => undefined), 1500);
+      });
+    };
+    // 上次扫描过且有结果：直接用，不再全盘扫描。没扫过 / 结果作废 / 引擎还没就绪 / 缓存建模失败，才真正扫一次
+    lynxApi
+      .lastScan()
+      .then((r) => {
+        if (!alive.current) return;
+        if (!r.cached || !r.scan) {
+          fullScan();
+          return;
+        }
+        setModel(buildModel(r.scan));
+        setStatus('ready');
+        setScanning(false);
+      })
+      .catch(() => {
+        if (alive.current) fullScan();
+      });
     return () => {
       alive.current = false;
       if (timer) clearTimeout(timer);

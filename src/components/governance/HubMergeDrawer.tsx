@@ -4,13 +4,14 @@ import { isTauri } from '@tauri-apps/api/core';
 import { open as openDialog } from '@tauri-apps/plugin-dialog';
 import { lynxApi } from '../../api/client';
 import { invalidateHubPlan, loadHubPlan, peekHubPlan } from '../../api/hubPlanCache';
-import type { HubApplyResult, HubPlan, ScanResult } from '../../api/types';
+import type { HubApplyResult, HubGroup, HubPlan, ScanResult } from '../../api/types';
 import { useEntered } from '../../hooks/useEntered';
 import { useI18n } from '../../i18n/I18nProvider';
 import { errorText } from '../../utils/errorText';
 import type { UiKey } from '../../i18n/ui';
 import { useToast } from '../common/Toast';
 import { CheckIcon, UndoIcon } from '../common/Icons';
+import { InstallsTip } from './InstallsTip';
 import { WizardHeader } from '../wizard/WizardHeader';
 import { Stepper } from '../wizard/Stepper';
 
@@ -20,10 +21,15 @@ interface Props {
   onApplied: (scan?: ScanResult) => void;
   /** 完成页「查看操作记录」：关掉本抽屉，打开备份与回滚抽屉 */
   onOpenBackups: () => void;
+  /** 从图谱跳进来：滚到这个技能名并闪一下 */
+  focus?: string | null;
 }
 
 /** 只留路径最后两段，完整路径放在 title 里 */
 const tail = (path: string) => path.split('/').filter(Boolean).slice(-2).join('/');
+
+/** 秒级时间戳 → 本地日期 */
+const fmtDate = (sec: number) => new Date(sec * 1000).toLocaleDateString();
 
 
 /** 从默认共享目录推出主目录（/Users/x 或 /home/x）；推不出来就不做主目录校验，交给引擎 */
@@ -45,11 +51,11 @@ function validateHub(path: string, home: string | null): UiKey | null {
 
 /** 收拢向导：选副本（含目标位置）→ 预检确认 → 收拢。候选来自 /api/hub/plan，写盘走 /api/hub/apply。
  *
- * /api/hub/plan 要对全部来源（含只读）做一次全量扫描，机器上 skill 多时实测要 10+ 秒；引擎侧
+ * /api/hub/plan 要对可写来源做一次扫描，机器上 skill 多时实测要 10+ 秒；引擎侧
  * 有短 TTL 缓存，Governance 页进来就会预热一次，这里大概率直接命中缓存。加载期间显示明确的
  * 「正在扫描…」提示而不是一行安静的「正在读取…」，避免用户在等待时误以为功能是空的。
  */
-export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
+export function HubMergeDrawer({ onClose, onApplied, onOpenBackups, focus }: Props) {
   const { t } = useI18n();
   const toast = useToast();
   const entered = useEntered();
@@ -61,6 +67,8 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
   const [step, setStep] = useState(0);
   const [phase, setPhase] = useState<'edit' | 'run' | 'done'>('edit');
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
+  // 同名不同内容：每个技能名选一个要保留的版本（组 id），空就是不处理
+  const [picks, setPicks] = useState<Readonly<Record<string, string>>>({});
   const [hubMode, setHubMode] = useState<'default' | 'custom'>('default');
   const [customHub, setCustomHub] = useState('');
   const [ack, setAck] = useState(false);
@@ -82,6 +90,34 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
   const [result, setResult] = useState<HubApplyResult | null>(null);
 
   const busy = phase === 'run';
+
+  // 从图谱跳进来：等抽屉入场动画走完，把对应技能滚到列表顶部并高亮几秒
+  const [flash, setFlash] = useState<string | null>(null);
+  const hasPlan = !!plan;
+  useEffect(() => {
+    if (!focus || !hasPlan) return;
+    const go = window.setTimeout(() => {
+      const el = panel.current?.querySelector(`[data-hm="${CSS.escape(focus)}"]`);
+      if (!el) return;
+      // 只滚内容区 .wb：scrollIntoView 会连 overflow:hidden 的抽屉外壳一起滚，把标题顶出去
+      const box = panel.current?.querySelector<HTMLElement>('.wb');
+      if (box && el instanceof HTMLElement) {
+        const top = el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop - 8;
+        box.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
+      }
+      // 之前若已把外壳滚偏，复位
+      if (panel.current) {
+        panel.current.scrollTop = 0;
+        panel.current.scrollLeft = 0;
+      }
+      setFlash(focus);
+    }, 350);
+    const off = window.setTimeout(() => setFlash(null), 3600);
+    return () => {
+      window.clearTimeout(go);
+      window.clearTimeout(off);
+    };
+  }, [focus, hasPlan]);
 
   const load = useCallback(async () => {
     setFailed(false);
@@ -106,7 +142,26 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
   useDialog(panel, close);
 
   const groups = plan?.groups ?? [];
-  const selectedGroups = useMemo(() => groups.filter((g) => selected.has(g.name)), [groups, selected]);
+  // 同名但内容不同的分组会抢同一个目标目录，只展示、不能选
+  const mergeable = useMemo(() => groups.filter((g) => !g.conflict), [groups]);
+  // 同名不同内容的分组按技能名归成一组，让用户选一个版本保留；建议保留的版本（版本号最高，没有就看修改时间）由引擎标出
+  const conflictSets = useMemo(() => {
+    const by = new Map<string, HubGroup[]>();
+    for (const g of groups) if (g.conflict) by.set(g.name, [...(by.get(g.name) ?? []), g]);
+    return [...by.entries()].map(([name, versions]) => {
+      return { name, versions };
+    });
+  }, [groups]);
+  const picked = useMemo(() => conflictSets.flatMap((cs) => cs.versions.filter((v) => v.id === picks[cs.name])), [conflictSets, picks]);
+  const selectedGroups = useMemo(() => [...mergeable.filter((g) => selected.has(g.id)), ...picked], [mergeable, selected, picked]);
+  const pick = (name: string, id: string) => setPicks((prev) => ({ ...prev, [name]: id }));
+  const hasRec = conflictSets.some((cs) => cs.versions.some((v) => v.recommended));
+  // 一键按建议选：每个技能名选引擎建议保留的那个版本，没有建议的保持不处理
+  const pickRecommended = () =>
+    setPicks(Object.fromEntries(conflictSets.flatMap((cs) => { const r = cs.versions.find((v) => v.recommended); return r ? [[cs.name, r.id]] : []; })));
+  /** 选定某个版本保留后，会被它覆盖（换成软链）的其他版本的可写副本 */
+  const overwriteOf = (g: HubGroup) =>
+    g.conflict ? groups.filter((x) => x.conflict && x.name === g.name && x.id !== g.id).flatMap((x) => x.writable) : [];
   const home = homeOf(plan?.hub_default);
   const customError = hubMode === 'custom' ? validateHub(customHub, home) : null;
   const customEmpty = hubMode === 'custom' && !customHub.trim();
@@ -135,11 +190,11 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
       return next;
     });
 
-  const allSelected = groups.length > 0 && groups.every((g) => selected.has(g.name));
+  const allSelected = mergeable.length > 0 && mergeable.every((g) => selected.has(g.id));
   // 全选 / 取消全选：已全选时再点就清空
-  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(groups.map((g) => g.name)));
+  const toggleAll = () => setSelected(allSelected ? new Set() : new Set(mergeable.map((g) => g.id)));
   // 反选：选中的取消，没选的选上
-  const invert = () => setSelected(new Set(groups.filter((g) => !selected.has(g.name)).map((g) => g.name)));
+  const invert = () => setSelected(new Set(mergeable.filter((g) => !selected.has(g.id)).map((g) => g.id)));
 
   const apply = async () => {
     if (selectedGroups.length === 0) return;
@@ -147,7 +202,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
     try {
       const hub = hubMode === 'custom' ? customHub.trim() : undefined;
       const r = await lynxApi.hubApply(
-        selectedGroups.map((g) => g.name),
+        selectedGroups.map((g) => g.id),
         { dryRun: false, hub },
       );
       setResult(r);
@@ -299,7 +354,7 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
               <div className="hm-selhd">
                 <h4 className="hm-sub">
                   {t('hm.sel.h')}
-                  <em className="hm-selcnt">{t('hm.selOf', { n: selected.size, m: groups.length })}</em>
+                  <em className="hm-selcnt">{t('hm.selOf', { n: selected.size + picked.length, m: mergeable.length + conflictSets.length })}</em>
                 </h4>
                 <span className="hm-selact">
                   <button type="button" className="hm-all" onClick={invert}>
@@ -312,23 +367,71 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
               </div>
               <p className="wlead">{t('hm.sel.lead')}</p>
               <div className="hm-list">
-                {groups.map((g) => {
-                  const on = selected.has(g.name);
+                {mergeable.map((g) => {
+                  const on = selected.has(g.id);
                   return (
-                    <label key={g.name} className={`hm-g${on ? ' on' : ''}`}>
+                    <label key={g.id} data-hm={g.name} className={`hm-g${on ? ' on' : ''}${flash === g.name ? ' flash' : ''}`}>
                       <span className="hm-box">{on ? <CheckIcon /> : null}</span>
-                      <input type="checkbox" checked={on} onChange={() => toggle(g.name)} />
-                      <span className="hm-gi">
+                      <input type="checkbox" checked={on} onChange={() => toggle(g.id)} />
+                      <InstallsTip group={g}>
                         <b>{g.name}</b>
                         <span>
-                          {t('hm.copies', { n: g.writable.length + g.readonly.length })}
-                          {g.readonly.length > 0 && <em>{t('hm.ro')}</em>}
+                          {t('hm.copies', { n: g.writable.length })}
                         </span>
-                      </span>
+                      </InstallsTip>
                     </label>
                   );
                 })}
               </div>
+              {conflictSets.length > 0 && (
+                <>
+                  <div className="hm-selhd">
+                    <h4 className="hm-sub">{t('hm.cs.h')}</h4>
+                    {hasRec && (
+                      <span className="hm-selact">
+                        <button type="button" className="hm-all" onClick={pickRecommended}>
+                          {t('hm.cs.rec')}
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                  <p className="wlead">{t('hm.conflict.note', { n: conflictSets.length })}</p>
+                  <div className="hm-list">
+                    {conflictSets.map((cs) => (
+                      <div key={cs.name} data-hm={cs.name} className={`hm-cs${flash === cs.name ? ' flash' : ''}`} role="radiogroup" aria-label={cs.name}>
+                        <div className="hm-cst">
+                          <b>{cs.name}</b>
+                          <em>{t('hm.cs.n', { n: cs.versions.length })}</em>
+                        </div>
+                        {cs.versions.map((v) => {
+                          const on = picks[cs.name] === v.id;
+                          return (
+                            <label key={v.id} className={`hm-cv${on ? ' on' : ''}`}>
+                              <span className="hm-dot" />
+                              <input type="radio" name={`hm-cs-${cs.name}`} checked={on} onChange={() => pick(cs.name, v.id)} />
+                              <InstallsTip group={v}>
+                                <b>{v.version ? t('hm.cv.verv', { v: v.version, h: v.content_hash.slice(0, 4) }) : t('hm.cv.ver', { h: v.content_hash.slice(0, 4) })}</b>
+                                <span>
+                                  {t('hm.copies', { n: v.writable.length })}
+                                  {v.mtime > 0 && <em>{t('hm.cv.mtime', { d: fmtDate(v.mtime) })}</em>}
+                                  {v.recommended && <em className="k">{t(v.reason === 'version' ? 'hm.cv.recV' : 'hm.cv.recM')}</em>}
+                                </span>
+                              </InstallsTip>
+                            </label>
+                          );
+                        })}
+                        <label className={`hm-cv${picks[cs.name] ? '' : ' on'}`}>
+                          <span className="hm-dot" />
+                          <input type="radio" name={`hm-cs-${cs.name}`} checked={!picks[cs.name]} onChange={() => pick(cs.name, '')} />
+                          <span className="hm-gi">
+                            <b>{t('hm.cv.skip')}</b>
+                          </span>
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
 
             </div>
           ) : (
@@ -339,10 +442,10 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
                 <code>{hubMode === 'custom' ? customHub.trim() : plan.hub_default}</code>
               </p>
               {selectedGroups.map((g) => (
-                <div key={g.name} className="hm-conf">
+                <div key={g.id} className="hm-conf">
                   <div className="hm-ct">
                     <b>{g.name}</b>
-                    <span>{t('hm.copies', { n: g.writable.length + g.readonly.length })}</span>
+                    <span>{t('hm.copies', { n: g.writable.length })}</span>
                   </div>
                   <div className="dv keep" title={g.target}>
                     <i>+</i>
@@ -358,15 +461,16 @@ export function HubMergeDrawer({ onClose, onApplied, onOpenBackups }: Props) {
                         <span>{t('hm.link')}</span>
                       </div>
                     ))}
-                  {g.readonly.map((c) => (
-                    <div key={c.id} className="dv" title={c.path}>
-                      <i>·</i>
+                  {overwriteOf(g).map((c) => (
+                    <div key={`${c.id}|${c.path}`} className="dv del" title={c.path}>
+                      <i>×</i>
                       <b>{tail(c.path)}</b>
-                      <span>{t('hm.ro')}</span>
+                      <span>{t('hm.overwrite')}</span>
                     </div>
                   ))}
                 </div>
               ))}
+              {selectedGroups.some((g) => g.conflict) && <p className="wlead hm-note">{t('hm.ow.note')}</p>}
               <label className="hm-ack">
                 <input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />
                 <span>{t('hm.ack')}</span>

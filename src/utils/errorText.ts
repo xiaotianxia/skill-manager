@@ -5,6 +5,8 @@ import type { UiKey } from '../i18n/ui';
 const CODES: Record<string, UiKey> = {
   'engine-unreachable': 'offline',
   'engine-timeout': 'err.timeout',
+  // 引擎不认识这个接口：前端热更新了、引擎还是旧进程（引擎不会热更新）
+  'not found': 'err.oldEngine',
 };
 
 export function errorText(err: unknown, t: (key: UiKey) => string): string {

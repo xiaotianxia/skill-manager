@@ -28,7 +28,7 @@ def _inst(path, scope="user", agent="a"):
     return {"id": f"t:{os.path.basename(path)}", "path": path, "source": "t", "agent": agent, "scope": scope}
 
 
-def test_plan_finds_writable_groups_and_classifies_readonly(tmp_path):
+def test_plan_finds_writable_groups_and_drops_readonly_sources(tmp_path):
     hub_path = str(tmp_path / "hub")
     user_a = _mk(tmp_path, "a/skills/foo")
     user_b = _mk(tmp_path, "b/skills/foo")
@@ -39,8 +39,9 @@ def test_plan_finds_writable_groups_and_classifies_readonly(tmp_path):
     g = groups[0]
     assert g["name"] == "foo"
     assert len(g["writable"]) == 2
-    assert len(g["readonly"]) == 1
-    assert g["readonly"][0]["scope"] == "plugin"
+    # 只读来源（plugin）不进候选组，也没有 readonly 字段
+    assert "readonly" not in g
+    assert all(w["scope"] in hub.WRITABLE_SCOPES for w in g["writable"])
 
 
 def test_plan_ignores_single_writable_and_all_readonly(tmp_path):
@@ -132,3 +133,105 @@ def test_apply_skips_collision_at_target(tmp_path):
 def test_apply_unknown_names_raise(tmp_path):
     with pytest.raises(hub.HubError):
         hub.apply_merge(["nope"], hub=str(tmp_path / "hub"))
+
+
+def test_same_name_different_content_is_conflict(tmp_path):
+    hub_path = str(tmp_path / 'hub')
+    a1 = _mk(tmp_path, 'a/skills/foo')
+    a2 = _mk(tmp_path, 'b/skills/foo')
+    b1 = _mk(tmp_path, 'c/skills/foo', SAME + 'more\n')
+    b2 = _mk(tmp_path, 'd/skills/foo', SAME + 'more\n')
+    skills = [_skill('foo', [_inst(a1), _inst(a2, 'project')]),
+              _skill('foo', [_inst(b1), _inst(b2, 'project')])]
+    groups = hub._groups(skills, hub_path)
+    assert len(groups) == 2
+    assert all(g['conflict'] for g in groups)
+    assert len({g['id'] for g in groups}) == 2          # id 区分同名分组
+    assert all(g['mtime'] >= 0 for g in groups)
+    for g in groups:
+        assert hub._apply_group(g, hub_path, dry_run=True)['status'] == 'skipped'
+        assert hub._apply_group(g, hub_path, dry_run=False)['status'] == 'skipped'
+    # 什么都没动
+    assert all(os.path.isdir(p) and not os.path.islink(p) for p in (a1, a2, b1, b2))
+
+
+def test_unique_name_group_id_is_name(tmp_path):
+    hub_path = str(tmp_path / 'hub')
+    a = _mk(tmp_path, 'a/skills/foo')
+    b = _mk(tmp_path, 'b/skills/foo')
+    g = hub._groups([_skill('foo', [_inst(a), _inst(b, 'project')])], hub_path)[0]
+    assert g['id'] == 'foo' and g['conflict'] is False
+    assert g['target'] == os.path.join(hub_path, 'foo')
+
+
+def _conflict_groups(tmp_path, hub_path):
+    a1 = _mk(tmp_path, 'a/skills/foo')
+    a2 = _mk(tmp_path, 'b/skills/foo')
+    b1 = _mk(tmp_path, 'c/skills/foo', SAME + 'more\n')
+    b2 = _mk(tmp_path, 'd/skills/foo', SAME + 'more\n')
+    skills = [_skill('foo', [_inst(a1), _inst(a2, 'project')]),
+              _skill('foo', [_inst(b1), _inst(b2, 'project')])]
+    return hub._groups(skills, hub_path), (a1, a2, b1, b2)
+
+
+def test_resolve_conflict_merges_other_versions_into_choice(tmp_path):
+    hub_path = str(tmp_path / 'hub')
+    groups, (a1, a2, b1, b2) = _conflict_groups(tmp_path, hub_path)
+    chosen = next(g for g in groups if {w['path'] for w in g['writable']} == {a1, a2})
+    merged = hub._resolve_conflict(chosen, groups)
+    assert merged['conflict'] is False
+    assert [w['path'] for w in merged['writable']][:2] == [a1, a2]       # 选定版本排在最前
+    assert set(merged['overwrite']) == {b1, b2}
+    r = hub._apply_group(merged, hub_path, dry_run=True)
+    assert r['status'] == 'planned' and r['links'] == 4
+    assert '覆盖其他版本 2 处' in r['detail']
+    assert all(os.path.isdir(p) and not os.path.islink(p) for p in (a1, a2, b1, b2))
+
+
+def test_resolve_conflict_refuses_when_target_holds_overwritten_version(tmp_path):
+    hub_path = str(tmp_path / 'hub')
+    a1 = _mk(tmp_path, 'a/skills/foo')
+    a2 = _mk(tmp_path, 'b/skills/foo')
+    h = _mk(tmp_path, 'hub/foo', SAME + 'more\n')       # hub 里现在放的是另一个版本
+    b2 = _mk(tmp_path, 'd/skills/foo', SAME + 'more\n')
+    skills = [_skill('foo', [_inst(a1), _inst(a2, 'project')]),
+              _skill('foo', [_inst(h), _inst(b2, 'project')])]
+    groups = hub._groups(skills, hub_path)
+    chosen = next(g for g in groups if a1 in {w['path'] for w in g['writable']})
+    r = hub._apply_group(hub._resolve_conflict(chosen, groups), hub_path, dry_run=True)
+    assert r['status'] == 'skipped' and '另一个版本' in r['detail']
+
+
+def _ver(v):
+    return f"---\nname: foo\nversion: {v}\ndescription: d\n---\nbody {v}\n"
+
+
+def _two_versions(tmp_path, v1, v2, tag=''):
+    a = [_mk(tmp_path, f'a{tag}/skills/foo', _ver(v1)), _mk(tmp_path, f'b{tag}/skills/foo', _ver(v1))]
+    b = [_mk(tmp_path, f'c{tag}/skills/foo', _ver(v2)), _mk(tmp_path, f'd{tag}/skills/foo', _ver(v2))]
+    skills = [_skill('foo', [_inst(a[0]), _inst(a[1], 'project')]), _skill('foo', [_inst(b[0]), _inst(b[1], 'project')])]
+    return hub._groups(skills, str(tmp_path / 'hub'))
+
+
+def test_recommend_prefers_higher_version_over_mtime(tmp_path):
+    groups = _two_versions(tmp_path, '1.4.0', '1.0.5')
+    rec = [g for g in groups if g['recommended']]
+    assert len(rec) == 1 and rec[0]['version'] == '1.4.0' and rec[0]['reason'] == 'version'
+    # 1.10 比 1.9 高（按数字比，不是按字符串）
+    rec = [g for g in _two_versions(tmp_path, '1.9', '1.10', 'x') if g['recommended']]
+    assert rec[0]['version'] == '1.10'
+
+
+def test_recommend_falls_back_to_mtime_when_versions_tie_or_missing(tmp_path):
+    groups = _two_versions(tmp_path, '1.0', '1.0.0')   # 数值相等：分不出版本高低
+    paths = {g['id']: g['writable'][0]['path'] for g in groups}
+    old, new = sorted(paths.values())[0], sorted(paths.values())[1]
+    os.utime(os.path.join(old, 'SKILL.md'), (1000, 1000))
+    os.utime(os.path.join(new, 'SKILL.md'), (2000, 2000))
+    skills = [_skill('foo', [_inst(old), _inst(old + '2' if False else old, 'project')])]
+    groups = _two_versions(tmp_path, '1.0', '1.0.0', 'm')
+    for g in groups:
+        os.utime(os.path.join(g['writable'][0]['path'], 'SKILL.md'), (1000 if g['version'] == '1.0' else 2000,) * 2)
+    groups = hub._groups([_skill('foo', [_inst(g['writable'][0]['path']), _inst(g['writable'][1]['path'], 'project')]) for g in groups], str(tmp_path / 'hub'))
+    rec = [g for g in groups if g['recommended']]
+    assert len(rec) == 1 and rec[0]['reason'] == 'mtime' and rec[0]['version'] == '1.0.0'

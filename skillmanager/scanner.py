@@ -108,6 +108,40 @@ def _as_bool(v: Any) -> bool:
     return bool(v)
 
 
+def _split_tools(text: str) -> list[str]:
+    """allowed-tools 的字符串写法：逗号或空白分隔，括号里的不拆（Bash(git add:*) 是一项）。"""
+    out: list[str] = []
+    cur = ''
+    depth = 0
+    for ch in text:
+        if ch == '(':
+            depth += 1
+        elif ch == ')':
+            depth = max(0, depth - 1)
+        if depth == 0 and (ch == ',' or ch.isspace()):
+            if cur.strip():
+                out.append(cur.strip())
+            cur = ''
+            continue
+        cur += ch
+    if cur.strip():
+        out.append(cur.strip())
+    return out
+
+
+def _allowed_tools(fm: dict[str, Any]) -> Optional[list[str]]:
+    """frontmatter 的 allowed-tools：没写返回 None（和写了空值区分开），列表和字符串两种写法都认。"""
+    key = next((k for k in ('allowed-tools', 'allowed_tools', 'allowedTools') if k in fm), None)
+    if key is None:
+        return None
+    v = fm.get(key)
+    if v is None:
+        return []
+    if isinstance(v, (list, tuple)):
+        return [str(x).strip() for x in v if str(x).strip()]
+    return _split_tools(str(v))
+
+
 def _count_files(root: Path) -> int:
     """统计文件数，跳过 .git / node_modules / .venv 等，且不跟随软链目录。"""
     n = 0
@@ -208,6 +242,7 @@ def scan_skill_dir(
             scope=scope,
             load_error=load_error,
             link_chain=_link_chain(entry),
+            allowed_tools=_allowed_tools(fm),
         )
         seen[real] = skill
         skills.append(skill)
